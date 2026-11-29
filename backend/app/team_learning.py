@@ -1,15 +1,15 @@
 """Group learning aggregates (TL1 to TL4) and stored events for the dashboard (T2).
 
-**Interim.** The release plan gives these aggregates to WS4 (TL0, and TL0b for the dashboard
-source). Until they are merged, this module computes them from what is already stored so the WS3
-screens can be built; replace ``group_learning`` and ``stored_events`` with WS4's functions then.
+The release plan gives these aggregates to WS4 (TL0, and TL0b for the dashboard source). This
+module computes them from what is already stored; if WS4 writes its own, swap ``group_learning``
+and ``stored_events`` for them.
 
 ADR-016 rules: aggregates only, at least ``k`` members behind every number, never task text, levels
 without hysteresis (``level_raw``). The learning aggregates read closed weeks only, and a member
 counts only if they joined before the last of them started. Not done here: frozen weekly snapshots
 (rule 7), so a membership change still recomputes closed weeks.
 
-E0b (``analyses.surface``, ``coach_uses``) is not merged either: both are read only if they exist.
+E0b (``analyses.surface``, ``coach_uses``) is not merged yet: both are read only if they exist.
 """
 
 from __future__ import annotations

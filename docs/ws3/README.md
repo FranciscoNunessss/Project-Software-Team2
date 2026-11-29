@@ -139,19 +139,24 @@ subtracted from each other. ADR-016 does not cover overlapping groups; to be dec
 
 ## Not done yet
 
-T2 on stored data, TL1 to TL5 and the web/IDE split wait for WS4 (TL0, E0b) and WS1 (I2).
+T2 on stored data, TL1 to TL5 and the web/IDE split: see the next section.
 M5 to M7 run after the AI freeze. T5 and T6 (Plus) are not started.
 
-# WS3: T2 on stored data, TL1 to TL5 and the web/IDE split (prepared, waiting on other workstreams)
+# WS3: T2 on stored data, TL1 to TL5 and the web/IDE split
 
-Not ready to merge as final. What waits for whom:
+Works on what is in develop. Without rubric-2.2 active there are no request-quality scores, so the
+radar, the level distribution, the "leaves out" patterns, the clearly-framed rate and the "state
+your ..." goals show "not assessed yet"; the rest uses choices and feedback. Follow-ups, none of
+them blocking:
 
-| Waits for | Then do |
+| When | Then do |
 |---|---|
-| WS4 TL0 and TL0b | Replace `app.team_learning.group_learning` and `stored_events` (interim) with WS4's |
-| WS4 E0b (migration 014) | Nothing: `analyses.surface` and `coach_uses` are read once they exist; check the column names |
-| WS1 I2 (C1 records) | Replace `MockSource` as the token and cost source |
-| Before merge | Frozen weekly snapshots (ADR-016 rule 7); seed learning data in the demo; renumber `017_team_goals.sql` if needed; an e2e spec for the learning panels |
+| WS4 decides on TL0 and TL0b | Keep `app.team_learning`, or swap `group_learning` and `stored_events` for WS4's |
+| WS4 E0b (migration 014) merges | Nothing: `analyses.surface` and `coach_uses.accepted` are read once they exist; check the names |
+| WS1 I2 (C1 records) merges | Replace `MockSource` as the token and cost source |
+| Later | Frozen weekly snapshots (ADR-016 rule 7); learning data in the demo seed; an e2e spec for the learning panels |
+
+`017_team_goals.sql` leaves 016 free for the privacy migration (P2).
 
 Built: real organisations read tasks, choices, feedback and request quality from stored data, each
 figure needing 5 people; `GET /api/groups/{id}/learning` (radar medians and trend, level

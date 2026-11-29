@@ -64,6 +64,9 @@ def create(client):
         assert response.status == 201
         assert "httponly" in response.headers.get("Set-Cookie", "").lower()
         state["user_id"] = json.load(response)["id"]
+    # The API refuses a user who has not accepted the Privacy Policy, as the app asks them to.
+    version = client.json("/api/account/privacy")["current_version"]
+    client.json("/api/account/policy-acceptance", {"version": version})
     try:
         client.open("/api/auth/logout", {}, headers={"Origin": "https://wrong-origin.example"})
     except urllib.error.HTTPError as exc:

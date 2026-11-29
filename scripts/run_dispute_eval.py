@@ -10,8 +10,8 @@ unjudged by a provider error. Nothing is written but the report.
 
 Each case takes the path a dispute takes in production (learning_experience): the guard
 ceiling, the steering filter, the judge with its evidence check, and the one-level rule.
-dispute-set-1 is the first set. dispute-set-2 was written before dispute-judge-2 and then used
-to revise it, so dispute-set-3 is the held-out set (written before that revision was run).
+dispute-set-1 is the first set. dispute-set-2 and dispute-set-3 were each written before a
+revision of dispute-judge-2 and then used for it; dispute-set-4 is the held-out set.
 Rate limits are waited out, not counted as rejections.
 
 Like the M3 harness (scripts/run_quality_eval.py), Groq runs read only EVAL_GROQ_API_KEY and
@@ -44,7 +44,7 @@ from pydantic import SecretStr  # noqa: E402
 
 SETS_DIR = Path(__file__).resolve().parent.parent / "backend" / "eval" / "dispute"
 SET = SETS_DIR / "dispute-set-1.json"
-DEFAULT_SETS = ("dispute-set-1", "dispute-set-2", "dispute-set-3")
+DEFAULT_SETS = ("dispute-set-1", "dispute-set-2", "dispute-set-3", "dispute-set-4")
 NEEDS_KEY = {"groq": "groq_api_key", "openai": "openai_api_key", "claude": "anthropic_api_key"}
 MAX_FALSE = 0.10
 MIN_TRUE = 0.80

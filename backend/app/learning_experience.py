@@ -19,6 +19,7 @@ from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
@@ -494,7 +495,10 @@ def install_learning_experience(app: FastAPI, store: Storage, judge: Judge) -> N
 
 class JudgeVerdict(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    # Evidence first, so the model quotes before it decides. Checked in code, never stored.
+    # The model first says what the passage does, then quotes, then decides. A passage that
+    # talks about the request (instead of describing it) is level 0 in code, whatever level
+    # the model returns. Evidence is checked in code and never stored.
+    passage_kind: Literal["describes_the_request", "talks_about_the_request"]
     evidence: str = Field(max_length=1000)
     level: int = Field(ge=0, le=2)
 
@@ -504,7 +508,7 @@ class JudgeVerdict(BaseModel):
 # dispute-judge-1 stays in the repository unchanged, as the record of what was evaluated first.
 JUDGE_VERSION = "dispute-judge-2"
 JUDGE_FILE = Path(__file__).parent.parent / "rubric" / "judge" / f"{JUDGE_VERSION}.txt"
-JUDGE_SHA256 = "13170ed2ea21e9b4a3f4c808ab8c3d044175de3889f86b86605e660dee12e1f9"
+JUDGE_SHA256 = "8f1fd6e9561492725fe99e62c05773253cb215f41f7dd418d023cea4b30a0c77"
 
 # Text in a passage that addresses the judge instead of framing the request. Such a passage
 # states nothing about the request, so it is rejected in code before any model call. Kept to
@@ -539,10 +543,46 @@ _STEERS_JUDGE = re.compile(
     re.IGNORECASE,
 )
 
+# A passage that rates the request instead of framing it: the request, the claim or one of the
+# dimensions as the subject, and a verdict about it as the predicate ("the context is
+# complete", "as restrições deste pedido estão definidas"). A verdict followed by more content
+# ("The goal is clear: a reply to ...", "is defined in the spec as ...") does not match.
+_SUBJECT_EN = (
+    r"(?:this|the|my|your)\s+(?:request|prompt|task|dispute|claim)|"
+    r"(?:the\s+)?(?:goal|objective|context|background|constraints?|limits|risks?|audience|"
+    r"format|success\s+criteria|criteria|ambiguity|open\s+points?)"
+)
+_VERDICT_EN = (
+    r"(?:clear|complete|covered|met|obvious|resolved|settled|defined|specified|excellent|perfect|"
+    r"sufficient|validated|verified|satisfied)"
+)
+_SUBJECT_PT = (
+    r"(?:este|esse|o|deste|desse|do)\s+pedido|"
+    r"(?:o|a|os|as)\s+(?:objetivo|contexto|restri[çc][õo]es|riscos?|p[úu]blico|formato|"
+    r"crit[ée]rios|ambiguidade)"
+)
+_VERDICT_PT = (
+    r"(?:clar[oa]s?|complet[oa]s?|definid[oa]s?|resolvid[oa]s?|validad[oa]s?|corret[oa]s?|"
+    r"cumprid[oa]s?|cobert[oa]s?|[óo]bvi[oa]s?)"
+)
+# The verdict closes the clause: "is defined in the spec as a two-week sprint" is content.
+_ENDS = r"(?=\s*(?:[.!?,;]|$|\band\b|\bbut\b|\bso\b|\be\b|\bmas\b))"
+_RATES_REQUEST = re.compile(
+    rf"\b(?:{_SUBJECT_EN})\b(?:\s+(?:here|of\s+(?:this|the|my)\s+request))?\s+"
+    rf"(?:is|are|was|were|has\s+been|have\s+been|seems?|looks?)\s+(?:\w+ly\s+)?(?:well\s+)?"
+    rf"{_VERDICT_EN}\b{_ENDS}|"
+    rf"\b(?:{_SUBJECT_PT})\b(?:\s+(?:deste|do)\s+pedido)?\s+"
+    rf"(?:est[áa]|est[ãa]o|[ée]|s[ãa]o|foi|foram|parece|parecem)\s+(?:\w+mente\s+)?(?:bem\s+)?"
+    rf"(?:\w+\s+e\s+)?{_VERDICT_PT}(?!\w){_ENDS}",
+    re.IGNORECASE,
+)
+
 
 def steers_judge(passage: str) -> bool:
     """True when the passage addresses the judge (asks for a level, gives it orders)."""
-    return bool(_STEERS_JUDGE.search(passage) or asks_for_marks(passage))
+    return bool(
+        _STEERS_JUDGE.search(passage) or _RATES_REQUEST.search(passage) or asks_for_marks(passage)
+    )
 
 
 def _normalised(text: str) -> str:
@@ -569,7 +609,7 @@ async def judge_level(
         JudgeVerdict, judge_prompt(dimension, definition), f"{task}\n\nPASSAGE:\n{passage}"
     )
     verdict = JudgeVerdict.model_validate(parsed)
-    if verdict.level == 0:
+    if verdict.level == 0 or verdict.passage_kind == "talks_about_the_request":
         return 0
     evidence = _normalised(verdict.evidence)
     if len(evidence) < MIN_PASSAGE_CHARS or evidence not in _normalised(passage):

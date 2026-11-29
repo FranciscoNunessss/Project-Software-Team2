@@ -8,7 +8,10 @@
     ADAPTAI_ENVIRONMENT=preview python scripts/seed_demo.py --reset --yes
 
 The history is the deterministic mock source (``app.team_data``): the dashboard shows it for these
-members without storing usage. The script refuses to run unless ADAPTAI_ENVIRONMENT is preview, demo
+members without storing usage. The learning panels (WS3 TL1 to TL5) read stored tasks, so the seed
+also stores 12 analysed tasks per member over the last 4 closed weeks: request-quality scores, the
+model choice and, for most, the feedback. Ids, scores and codes only; the tasks have no text.
+The script refuses to run unless ADAPTAI_ENVIRONMENT is preview, demo
 or local; production never sets it. Synthetic members have unusable passwords and
 ``.invalid`` emails.
 Exit codes: 0 done, 2 refused or not possible.
@@ -17,6 +20,7 @@ Exit codes: 0 done, 2 refused or not possible.
 import argparse
 import json
 import os
+import random
 import secrets
 import sys
 import time
@@ -27,6 +31,7 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
+from app.learning_engine import DIMENSIONS  # noqa: E402
 from app.providers import Settings  # noqa: E402
 from app.storage import Storage  # noqa: E402
 from app.team_data import MockSource, activity  # noqa: E402
@@ -81,6 +86,80 @@ def plan(now: int) -> list[dict]:
     return members
 
 
+TASKS_PER_WEEK = 3
+LEARNING_WEEKS = 4
+# Candidates with their gap to the recommendation, the shape app.learning.sizing reads.
+DEMO_RESULT = json.dumps(
+    {
+        "recommendation": {"id": "recommended", "gap": 0},
+        "alternatives": [{"id": "bigger", "gap": 1}, {"id": "smaller", "gap": -1}],
+    }
+)
+
+
+def learning_history(index: int, now: int) -> list[dict]:
+    """12 tasks of one synthetic member in the last 4 closed weeks, deterministic per index.
+
+    Each member leaves out two dimensions most of the time, so the group shows shared patterns;
+    the rest are scored 1 or 2. Most choices follow the recommendation; 3 in 4 tasks get feedback.
+    """
+    rng = random.Random(f"demo-learning-{index}")
+    weak = {DIMENSIONS[index % len(DIMENSIONS)], DIMENSIONS[(index + 3) % len(DIMENSIONS)]}
+    today = datetime.fromtimestamp(now, UTC).date()
+    monday = today - timedelta(days=today.weekday())
+    tasks = []
+    for week in range(LEARNING_WEEKS, 0, -1):
+        start = monday - timedelta(weeks=week)
+        for task in range(TASKS_PER_WEEK):
+            day = start + timedelta(days=task * 2)
+            tasks.append(
+                {
+                    "created_at": f"{day.isoformat()}T{10 + task:02d}:00:00.000Z",
+                    "scores": {
+                        name: (0 if rng.random() < 0.8 else 1)
+                        if name in weak
+                        else rng.choice((1, 2, 2))
+                        for name in DIMENSIONS
+                    },
+                    "candidate": rng.choices(("recommended", "bigger", "smaller"), (7, 2, 1))[0],
+                    "outcome": rng.choices(
+                        ("resolved", "resolved_with_refinement", "not_resolved", None), (5, 2, 1, 3)
+                    )[0],
+                }
+            )
+    return tasks
+
+
+def store_learning(db, user_id: str, index: int, now: int) -> None:
+    session = str(uuid4())
+    db.execute(
+        "INSERT INTO sessions(id,user_id,title) VALUES (%s,%s,'Demo tasks')", (session, user_id)
+    )
+    columns = ",".join(DIMENSIONS)
+    for task in learning_history(index, now):
+        analysis = str(uuid4())
+        db.execute(
+            "INSERT INTO analyses(id,session_id,request_json,result_json,created_at) "
+            "VALUES (%s,%s,'{}',%s,%s)",
+            (analysis, session, DEMO_RESULT, task["created_at"]),
+        )
+        db.execute(
+            f"INSERT INTO request_quality(analysis_id,user_id,{columns},prompt_version,created_at) "
+            f"VALUES (%s,%s,{','.join(['%s'] * len(DIMENSIONS))},'demo',%s)",
+            (analysis, user_id, *task["scores"].values(), task["created_at"]),
+        )
+        db.execute(
+            "INSERT INTO decisions(analysis_id,candidate_id,created_at) VALUES (%s,%s,%s)",
+            (analysis, task["candidate"], task["created_at"]),
+        )
+        if task["outcome"]:
+            db.execute(
+                "INSERT INTO task_outcomes(analysis_id,user_id,outcome,created_at) "
+                "VALUES (%s,%s,%s,%s)",
+                (analysis, user_id, task["outcome"], task["created_at"]),
+            )
+
+
 def reset(store: Storage) -> int:
     with store.connect() as db:
         organisations = db.execute("DELETE FROM organisations WHERE demo").rowcount
@@ -116,7 +195,7 @@ def seed(store: Storage, admin_email: str, now: int) -> dict:
                 (groups[name], organisation, name, now - 40 * DAY),
             )
         user_ids = []
-        for member in plan(now):
+        for index, member in enumerate(plan(now)):
             user_id = demo_user_id()
             user_ids.append(user_id)
             # "!" is never a valid scrypt hex digest: nobody can sign in as a synthetic member.
@@ -133,6 +212,7 @@ def seed(store: Storage, admin_email: str, now: int) -> dict:
                 "INSERT INTO group_members(group_id,user_id,role,joined_at) VALUES (%s,%s,%s,%s)",
                 (groups[member["group"]], user_id, member["role"], member["joined_at"]),
             )
+            store_learning(db, user_id, index, now)
     return {"organisation": organisation, "groups": groups, "user_ids": user_ids}
 
 

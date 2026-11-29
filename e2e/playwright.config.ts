@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { defineConfig } from '@playwright/test'
 
 // Starts the real backend with fake models (e2e/server.py) and the Vite frontend, then runs
@@ -5,6 +6,8 @@ import { defineConfig } from '@playwright/test'
 // on 8000/8443 must never be tested by mistake (it has real models and real data).
 export const API_PORT = '8100'
 export const WEB_PORT = '8543'
+// The backend's schema, set once here so the workers (which inherit it) can seed the same one.
+process.env.E2E_SCHEMA ??= `e2e_${randomUUID().replace(/-/g, '')}`
 export default defineConfig({
   testDir: '.',
   timeout: 60_000,

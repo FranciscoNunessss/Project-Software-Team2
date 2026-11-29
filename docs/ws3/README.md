@@ -154,7 +154,7 @@ them blocking:
 | WS4 decides on TL0 and TL0b | Keep `app.team_learning`, or swap `group_learning` and `stored_events` for WS4's |
 | WS4 E0b (migration 014) merges | Nothing: `analyses.surface` and `coach_uses.accepted` are read once they exist; check the names |
 | WS1 I2 (C1 records) merges | Replace `MockSource` as the token and cost source |
-| Later | Frozen weekly snapshots (ADR-016 rule 7); learning data in the demo seed; an e2e spec for the learning panels |
+| Later | Frozen weekly snapshots (ADR-016 rule 7) |
 
 `017_team_goals.sql` leaves 016 free for the privacy migration (P2).
 
@@ -162,4 +162,7 @@ Built: real organisations read tasks, choices, feedback and request quality from
 figure needing 5 people; `GET /api/groups/{id}/learning` (radar medians and trend, level
 distribution, pattern shares with the Educator card, feedback response rate, Coach adoption);
 team goal (`/api/groups/{id}/goal`, `/api/progress/team-goals`, migration 017).
-Tests: `backend/tests/test_team_learning.py`.
+Demo: `scripts/seed_demo.py` also stores 12 analysed tasks per synthetic member (scores, choice,
+feedback; no text) over the last 4 closed weeks, so Engineering and Support show the learning panels
+and Interns does not. Tests: `backend/tests/test_team_learning.py`, `backend/tests/test_seed_demo.py`,
+`e2e/team-learning.spec.ts` (seeds the demo into the e2e schema, `E2E_SCHEMA`).

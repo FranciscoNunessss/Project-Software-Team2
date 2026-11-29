@@ -1,7 +1,9 @@
 """Team goal (WS3 TL5): a manager picks one goal for the week, suggested from the group's patterns.
 
 The group's progress is how many of this week's counted tasks met the goal, shown only when at
-least ``k`` members have counted tasks this week. Members of the group read the same body.
+least ``k`` members have counted tasks this week. As on the dashboard (ADR-016 rule 7), a member
+counts only if they joined before the week started, so a newcomer's tasks never move the number.
+Members of the group read the same body.
 """
 
 from __future__ import annotations
@@ -59,10 +61,14 @@ def install_team_goals(app: FastAPI, store: Storage, clock=None) -> None:
             ).fetchone()
         result = {"group": group["name"], "week": week, "goal": None}
         if row:
-            monday = (now - timedelta(days=now.weekday())).strftime("%Y-%m-%dT00:00:00")
+            start = (now - timedelta(days=now.weekday())).replace(
+                hour=0, minute=0, second=0, microsecond=0
+            )
+            monday = start.strftime("%Y-%m-%dT00:00:00")
             tasks = [
                 [task for at, task in counted_tasks(store, m["user_id"]) if at >= monday]
                 for m in members
+                if m["joined_at"] < start.timestamp()
             ]
             active = [member for member in tasks if member]
             enough = len(active) >= MIN_GROUP_SIZE

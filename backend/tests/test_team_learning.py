@@ -20,7 +20,7 @@ def team():
     return build_team(make_app())
 
 
-def add_members(team, count, at=LAST_WEEK, score=0, outcome="resolved", tasks=5):
+def add_members(team, count, at=LAST_WEEK, score=0, outcome="resolved", tasks=5, joined=OLD):
     """Synthetic members of the first group, each with ``tasks`` analysed tasks."""
     ids = []
     result = json.dumps({"recommendation": {"id": "a"}, "alternatives": [], "note": MARKER})
@@ -35,7 +35,7 @@ def add_members(team, count, at=LAST_WEEK, score=0, outcome="resolved", tasks=5)
             db.execute(
                 "INSERT INTO group_members(group_id,user_id,role,joined_at) "
                 "VALUES (%s,%s,'member',%s)",
-                (team["group"], owner, OLD),
+                (team["group"], owner, joined),
             )
             session = str(uuid4())
             db.execute(
@@ -180,6 +180,16 @@ def test_the_manager_picks_a_goal_and_members_see_it_with_the_group_progress(tea
     assert "suggestions" not in team["member"].get(path).json()
     assert team["member"].put(path, json={"code": "state_context"}).status_code == 403
     assert team["manager"].put(path, json={"code": "write_more"}).status_code == 422
+
+
+def test_members_who_joined_this_week_do_not_count_in_the_goal_progress(team):
+    # Five active newcomers: the dashboard ignores them this week, so the goal must too.
+    add_members(team, 5, at=THIS_WEEK, score=2, tasks=2, joined=int(NOW.timestamp()) - 60)
+    team["manager"].put(f"/api/groups/{team['group']}/goal", json={"code": "state_context"})
+
+    goal = team["manager"].get(f"/api/groups/{team['group']}/goal").json()["goal"]
+
+    assert goal["enough_members"] is False and goal["met"] is None
 
 
 def test_goal_progress_is_hidden_when_few_people_worked_this_week(team):

@@ -12,7 +12,7 @@ section.my-learning { padding: 1.25rem; }
 .learning-radar .radar-ring { fill: none; stroke: var(--border, #ddd); stroke-width: 1; }
 .learning-radar .radar-axis { stroke: var(--border, #ddd); stroke-width: 1; }
 .learning-radar .radar-shape { fill: var(--accent-soft, rgba(70, 110, 220, 0.25)); stroke: var(--accent, #466edc); stroke-width: 2; }
-.learning-radar .radar-label { font-size: 9px; fill: var(--text, #333); }
+.learning-radar .radar-label { font-size: 9px; fill: var(--color-text, #333); }
 .learning-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 .learning-table th, .learning-table td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--border, #eee); }
 .learning-table caption { text-align: left; caption-side: bottom; padding-top: 0.35rem; }

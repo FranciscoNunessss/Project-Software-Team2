@@ -63,7 +63,7 @@ export function TeamLearning({ groupId, weeks }: { groupId: string; weeks: numbe
       <Card className="team-card">
         <div className="team-learning-body">
           <Radar dimensions={radar} />
-          <table className="team-table">
+          <div className="team-learning-table"><table className="team-table">
             <caption className="visually-hidden">Typical level, trend and number of members at each level</caption>
             <thead><tr><th scope="col">Dimension</th><th scope="col">Typical level</th><th scope="col">Trend</th>{LEVEL_NAMES.slice(1).map(name => <th scope="col" key={name}>{name}</th>)}</tr></thead>
             <tbody>{Object.keys(DIMENSION_LABELS).map(name => {
@@ -74,7 +74,7 @@ export function TeamLearning({ groupId, weeks }: { groupId: string; weeks: numbe
                   : <td colSpan={6} className="muted">Not enough members</td>}
               </tr>
             })}</tbody>
-          </table>
+          </table></div>
         </div>
       </Card>}
     <Card className="team-card">

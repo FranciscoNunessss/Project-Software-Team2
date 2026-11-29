@@ -173,3 +173,33 @@ def test_a_login_that_races_an_account_deletion_is_refused_not_a_server_error(mo
         "/api/auth/login", json={"email": "alice@example.com", "password": PASSWORD}
     )
     assert response.status_code == 401
+
+
+def test_the_policy_states_the_limits_the_learning_code_enforces():
+    from app.learning_experience import DISPUTE_WINDOW, DISPUTES_PER_DAY
+    from app.team_dashboard import MIN_GROUP_SIZE
+
+    hours = int(DISPUTE_WINDOW.total_seconds() // 3600)
+    assert f"{hours} hours" in POLICY, "the dispute window and fingerprint retention"
+    assert f"up to {DISPUTES_PER_DAY} times a day".replace("5", "five") in POLICY
+    assert MIN_GROUP_SIZE == 5 and "at least five contributing members" in POLICY
+
+
+def test_the_policy_covers_each_kind_of_data_the_current_product_stores():
+    for heading in ("4.1 How AdaptAI assesses how you ask", "4.2 Teams and managers"):
+        assert heading in POLICY
+    for phrase in (
+        "Request-quality scores",
+        "Request fingerprint",
+        "Score disputes",
+        "Learning record",
+        "Start over",
+        "Share my learning with the managers",
+        "adaptai.projectContext",
+        "never offers files that hold secrets",
+    ):
+        assert phrase in POLICY, phrase
+
+
+def test_the_policy_never_promises_that_text_of_requests_is_stored_for_learning():
+    assert "It keeps scores, levels and counts, never the text of your requests" in POLICY

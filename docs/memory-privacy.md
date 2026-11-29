@@ -252,7 +252,7 @@ When the **Selection** button of the extension's chat is On, or when the command
 
 ## Privacy Policy acceptance (17 November 2026)
 
-- `users.policy_version` and `users.policy_accepted_at` (migration 014) record which version of
+- `users.policy_version` and `users.policy_accepted_at` (migration 016) record which version of
   the Privacy Policy the user accepted and when (GDPR Art. 7(1)). Nothing else is stored for
   consent. The version the server asks for is `PRIVACY_POLICY_VERSION` in `backend/app/privacy.py`;
   a test keeps it equal to the "Version" line of `frontend/src/content/privacy-policy.md`. Raising
@@ -260,3 +260,17 @@ When the **Selection** button of the extension's chat is On, or when the command
 - The acceptance record is deleted with the account (`DELETE /api/auth/account`, see above).
 - The policy is readable without signing in at `/privacy`.
 
+
+## Policy 1.0 and the current product (29 November 2026, plan task P1)
+
+`frontend/src/content/privacy-policy.md` (version 1.0, not yet accepted by anyone, so the version
+stays 1.0) now covers what develop stores for learning and teams: request-quality scores and
+reason codes (`request_quality`), the 24-hour request fingerprint (`task_salt`, `task_hash`),
+disputes, goals, hints, exclusions and the pause setting (WS4); organisations, groups, roles,
+hashed invites and the member's consent (`group_consents`, WS3); and what the VS Code extension
+sends (selection, project-context line, secrets never sent). Tests in
+`test_privacy_account.py` keep the policy equal to the limits in code: the 24-hour window, five
+disputes a day and the minimum group of five. Account deletion already removes all of these rows
+(cascade; `test_the_acceptance_record_is_erased_with_the_account` and the per-table checks).
+When token metering (I2) or Coach-use records (E0b) land, the policy must be raised to 1.1 so
+everyone is asked to accept it again.

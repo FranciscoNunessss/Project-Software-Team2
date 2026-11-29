@@ -16,6 +16,7 @@ test('every error code the backend uses has a plain message, and LM Studio ones 
     assert.doesNotMatch(core.describeFailure(502, code), /answered 502/, code)
   }
   assert.match(core.describeFailure(401, 'authentication_required'), /Sign in/)
+  assert.match(core.describeFailure(403, 'policy_acceptance_required'), /Privacy Policy/)
   assert.match(core.describeFailure(502, 'provider_unavailable', 'lmstudio'), /LM Studio could not be reached/)
   assert.match(core.describeFailure(502, 'provider_unavailable', 'groq'), /Groq/)
   assert.match(core.describeFailure(502, 'something_new'), /answered 502 \(something_new\)/)

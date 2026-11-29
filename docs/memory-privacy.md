@@ -261,6 +261,17 @@ When the **Selection** button of the extension's chat is On, or when the command
 - The policy is readable without signing in at `/privacy`.
 
 
+## The API enforces the acceptance (29 November 2026)
+
+The acceptance screen is only the first line. `require_accepted_policy` in `accounts.py` runs inside
+`current_user` and `session_user`, so every data route answers `403 policy_acceptance_required` for a
+user whose `users.policy_version` is not the current `PRIVACY_POLICY_VERSION`. This covers browser
+sessions, cloud (Supabase) sign-in and personal tokens (the VS Code extension). A token cannot accept;
+the person accepts in the browser and the token works again. Open to everyone: `/api/auth/*` (sign in,
+who am I, sign out, delete the account) and `/api/account/*` (read the state, accept). Setting:
+`ADAPTAI_REQUIRE_POLICY_ACCEPTANCE` (default true). Tests: `test_privacy_enforcement.py`; the other test
+files run with it off (`conftest.py`).
+
 ## Policy 1.0 and the current product (29 November 2026, plan task P1)
 
 `frontend/src/content/privacy-policy.md` (version 1.0, not yet accepted by anyone, so the version

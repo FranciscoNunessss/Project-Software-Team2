@@ -48,7 +48,7 @@ TOKEN_PREFIX = "adaptai_pat_"
 TOKEN_TOUCH_SECONDS = 60
 
 
-def session_user(request: Request):
+def browser_session_user(request: Request):
     """The browser session: the local cookie, or a Supabase access token in cloud mode."""
     if request.app.state.settings.auth_mode == "supabase":
         from app.supabase_auth import resolve_user
@@ -83,6 +83,30 @@ def token_user(request: Request, token: str):
     return {"id": row["id"], "email": row["email"]}
 
 
+# Sign-in, sign-out, account deletion and the acceptance itself stay open to a user who has not
+# accepted the current Privacy Policy: without them the user could neither accept nor leave.
+POLICY_OPEN = ("/api/auth/", "/api/account/")
+
+
+def require_accepted_policy(request: Request, user: dict) -> dict:
+    """Refuse every other request, from the app or a token, until the current policy is accepted.
+
+    The app asks for the acceptance before it opens, but the API is the boundary: an IDE token or
+    a script of a user who never accepted version N must not keep working (GDPR Art. 7(1)).
+    """
+    if not request.app.state.settings.require_policy_acceptance:
+        return user
+    if request.url.path.startswith(POLICY_OPEN):
+        return user
+    from app import privacy  # imported here: privacy.py imports this module
+
+    with request.app.state.storage.connect() as db:
+        row = db.execute("SELECT policy_version FROM users WHERE id=%s", (user["id"],)).fetchone()
+    if not row or row["policy_version"] != privacy.PRIVACY_POLICY_VERSION:
+        raise HTTPException(403, "policy_acceptance_required")
+    return user
+
+
 def current_user(request: Request):
     """Who is calling: a personal API token when the request carries one, else the session.
 
@@ -92,9 +116,14 @@ def current_user(request: Request):
     scheme, _, value = request.headers.get("authorization", "").partition(" ")
     if scheme.lower() == "bearer" and value.strip().startswith(TOKEN_PREFIX):
         request.state.auth = "token"
-        return token_user(request, value.strip())
+        return require_accepted_policy(request, token_user(request, value.strip()))
     request.state.auth = "session"
-    return session_user(request)
+    return require_accepted_policy(request, browser_session_user(request))
+
+
+def session_user(request: Request):
+    """The browser session, for routes a token must not reach; the policy must be accepted."""
+    return require_accepted_policy(request, browser_session_user(request))
 
 
 AuthenticatedUser = Annotated[dict, Depends(current_user)]

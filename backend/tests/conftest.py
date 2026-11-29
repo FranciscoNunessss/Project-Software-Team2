@@ -69,6 +69,9 @@ def isolated_database(tmp_path, monkeypatch):
     monkeypatch.setenv("ADAPTAI_DATABASE_SCHEMA", schema)
     monkeypatch.setenv("ADAPTAI_CREDENTIALS_KEY_PATH", str(tmp_path / "credentials.key"))
     monkeypatch.delenv("ADAPTAI_CREDENTIALS_KEY", raising=False)
+    # Most tests register through the API without the app's acceptance step; the tests of the
+    # acceptance rule itself turn it back on (test_privacy_enforcement.py).
+    monkeypatch.setenv("ADAPTAI_REQUIRE_POLICY_ACCEPTANCE", "false")
     yield
     drop_test_schema(schema)
 

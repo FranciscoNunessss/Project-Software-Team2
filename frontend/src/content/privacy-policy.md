@@ -156,4 +156,4 @@ AdaptAI is not intended for anyone under the age of 16, and you confirm that you
 
 ## 13. Changes to this policy
 
-We will update this page whenever the product or its data handling changes, and we will revise the version and date at the top. When a change is material, the app will ask you to read and accept the new version before you continue, and we will keep a record of the version you accepted and when.
+We will update this page whenever the product or its data handling changes, and we will revise the version and date at the top. When a change is material, the app will ask you to read and accept the new version before you continue, and we will keep a record of the version you accepted and when. Until you have accepted the current version, the service refuses data requests, including those from tools that use your personal token, such as the VS Code extension; accepting in the browser lets them work again.

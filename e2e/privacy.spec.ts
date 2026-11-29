@@ -114,3 +114,17 @@ test('the policy has its own address and can be read without signing in', async 
   await page.getByRole('button', { name: /Open AdaptAI/ }).click()
   await expect(page.getByLabel('Email address')).toBeVisible()
 })
+
+test('the API refuses data requests of an account that has not accepted the policy, until it does', async ({ page }) => {
+  await registerOnly(page)
+  const refused = await page.request.get('/api/context')
+  expect(refused.status()).toBe(403)
+  expect((await refused.json()).detail).toBe('policy_acceptance_required')
+  // The acceptance screen is what the person sees, and the account state stays readable.
+  await page.reload()
+  await expect(page.getByRole('heading', { name: /privacy policy/i }).first()).toBeVisible()
+  const state = await (await page.request.get('/api/account/privacy')).json()
+  expect(state.needs_acceptance).toBe(true)
+  await page.request.post('/api/account/policy-acceptance', { data: { version: state.current_version }, headers: { Origin: 'http://127.0.0.1:8543' } })
+  expect((await page.request.get('/api/context')).status()).toBe(200)
+})

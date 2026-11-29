@@ -68,6 +68,14 @@ def test_seed_then_reset_creates_and_removes_only_the_demo(tmp_path):
         presenter.get(f"/api/groups/{by_name['Interns']}/dashboard").json()["enough_members"]
         is False
     )
+    # The learning panels have numbers for the two groups with 5 eligible members (Engineering's
+    # late joiner does not count yet), and none for Interns.
+    for name in ("Engineering", "Support"):
+        body = presenter.get(f"/api/groups/{by_name[name]}/learning").json()
+        assert all(item["enough"] for item in body["dimensions"].values())
+        assert body["patterns"] and body["feedback"]["enough"]
+    interns = presenter.get(f"/api/groups/{by_name['Interns']}/learning").json()
+    assert not any(item["enough"] for item in interns["dimensions"].values())
     assert (tmp_path / "c1-usage.jsonl").read_text(encoding="utf-8").strip()
     assert seed.reset(store) == 0
     assert presenter.get("/api/organisations").json() == []

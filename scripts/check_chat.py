@@ -60,6 +60,10 @@ def register(client: httpx.Client) -> None:
         },
     )
     check("throwaway account", response.status_code == 201, str(response.status_code))
+    # The API refuses a user who has not accepted the Privacy Policy, as the app asks them to.
+    version = client.get("/api/account/privacy").json()["current_version"]
+    accepted = client.post("/api/account/policy-acceptance", json={"version": version})
+    check("policy accepted", accepted.status_code == 200, str(accepted.status_code))
 
 
 def run(client: httpx.Client, provider: str, live: bool, other: httpx.Client) -> None:

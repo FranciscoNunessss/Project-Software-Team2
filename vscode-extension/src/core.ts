@@ -217,6 +217,8 @@ const LM_STUDIO: Record<string, string> = {
 
 /** A message for an HTTP status and backend `detail` code. `provider` makes LM Studio errors specific. */
 export function describeFailure(status: number, detail: string, provider?: string): string {
+  if (status === 403 && detail === 'policy_acceptance_required')
+    return 'Accept the current Privacy Policy first: open AdaptAI in the browser, sign in and accept it, then try again.'
   if (status === 401) return 'You are signed out, or the token was revoked or expired. Run "AdaptAI: Sign in".'
   if (provider === 'lmstudio' && LM_STUDIO[detail]) return LM_STUDIO[detail]
   if (provider === 'groq' && detail === 'provider_unavailable') return 'Groq could not be reached or failed. Check your connection and the API key, then retry.'

@@ -188,6 +188,7 @@ const errorMessages: Record<string, string> = {
   previous_analysis_requires_session: 'Re-analysis needs its saved session. Start a new task and try again.',
   previous_analysis_other_session: 'The previous analysis belongs to another session. Start a new task and try again.',
   previous_analysis_incompatible: 'The previous analysis used an older profile version. Start a new task to compare from here.',
+  policy_acceptance_required: 'Please read and accept the current Privacy Policy to continue.',
   analysis_not_found: 'This analysis no longer exists, possibly because its history was deleted. Analyse the task again to continue.',
   no_eligible_candidate: 'No catalogue model meets the required capabilities. Review the task requirements or update the catalogue.',
 }
@@ -205,6 +206,8 @@ export async function api<T>(path: string, body?: unknown, signal?: AbortSignal,
   if (!response.ok) {
     const failure = await response.json().catch(() => ({}))
     const detail = typeof failure.detail === 'string' ? failure.detail : undefined
+    // A newer policy version arrived while the app was open: reload to show the acceptance screen.
+    if (detail === 'policy_acceptance_required') window.location.reload()
     throw new ApiError(detail ? errorMessages[detail] ?? detail.replace(/_/g, ' ') : 'Request failed', response.status, detail)
   }
   return response.json()

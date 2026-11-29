@@ -67,6 +67,8 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     browser_origin: str = "http://127.0.0.1:8443"
     auth_mode: Literal["local", "supabase"] = "local"
+    # On: the API refuses a user who has not accepted the current Privacy Policy (403).
+    require_policy_acceptance: bool = True
     database_pool_size: int = Field(default=4, ge=0)
     supabase_url: str = ""
     supabase_publishable_key: SecretStr = SecretStr("")

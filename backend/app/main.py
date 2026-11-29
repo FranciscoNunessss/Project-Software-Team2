@@ -35,6 +35,7 @@ from app.llm_config import ModelConfigurations, install_routes
 from app.models import AnalysisRequest, AnalysisResult, Decision
 from app.openrouter import CatalogueUnavailable, OpenRouterCatalogue, fetch_models
 from app.outcomes import install_outcomes, record_decision
+from app.privacy import install_privacy
 from app.prompt_builder import active_rubric, load_rubric, public_rubric
 from app.providers import (
     DemonstrationProvider,
@@ -54,6 +55,7 @@ from app.retention import install_retention
 from app.storage import Storage, history_result, stored_result
 from app.team_consent import install_team_consent
 from app.team_dashboard import install_team_dashboard
+from app.team_goals import install_team_goals
 from app.team_policy import is_paused
 from app.teams import install_teams
 from app.tokens import install_tokens
@@ -167,6 +169,7 @@ def create_app(
         )
     app.include_router(accounts_router)
     install_tokens(app, store)
+    install_privacy(app, store)
     install_relay(app)
     schedule_coaching = install_coaching(app, store, settings)
     install_outcomes(
@@ -174,6 +177,7 @@ def create_app(
     )
     install_teams(app, store)
     install_team_dashboard(app, store)
+    install_team_goals(app, store)
     install_team_consent(app, store, settings.team_member_view)
     install_learning(app, store)
     install_learning_experience(app, store, lambda *args: quality_judge(*args))
@@ -196,6 +200,7 @@ def create_app(
                 "/api/prompt-coach",
                 "/api/chat",
                 "/api/tokens",
+                "/api/account",
             )
         ):
             response.headers["Cache-Control"] = "no-store"

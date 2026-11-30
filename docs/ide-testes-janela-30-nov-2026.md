@@ -4,10 +4,11 @@
 
 ## Resumo
 
-1. Autoteste longo no VS Code real: **35/40** na primeira corrida e **40/40** nas duas corridas completas seguintes. As 5 falhas da primeira não voltaram a aparecer e **a causa não é conhecida**.
+1. Autoteste longo no VS Code real: **35/40** na primeira corrida e **40/40** nas duas corridas completas seguintes. As 5 falhas da primeira voltaram a aparecer numa repetição no código final (secção 4) e **a causa não é conhecida**.
 2. Nos cliques feitos nos painéis, Analyse (Coach), Progress, Team, a dica no editor e a barra de estado funcionaram.
-3. Encontraram-se **2 problemas menores** que já vinham da `develop`, **corrigidos depois destes testes** (secção 4), e 2 reparos por corrigir.
+3. Encontraram-se **2 problemas menores** que já vinham da `develop`, **corrigidos depois destes testes** (secção 4), e 2 reparos (R1 corrigido depois, secção 6).
 4. Ficou por testar tudo o que exige escrever na janela, o walkthrough e os temas claros.
+5. Uma procura de bugs no código encontrou e corrigiu mais defeitos; no código final o autoteste passou **40/40** (secção 6).
 
 ## Ambiente
 
@@ -65,7 +66,7 @@ Em "Tasks without feedback" apareceu 0, por isso responder a feedback não foi t
 | --- | --- | --- | --- | --- |
 | P1 | Menor | O participante de chat é registado duas vezes; o VS Code regista `Agent already has implementation: "adaptai.chat"` em cada arranque e o primeiro registo nunca é libertado | `vscode-extension/src/extension.ts:69` | já na `develop` |
 | P2 | Menor | A confirmação do Coach diz que o LM Studio local fica "outside your machine"; o backend marca-o como não externo | `vscode-extension/src/analyse.ts:692-693` (todo o fornecedor que não é `demo` conta como externo) | já na `develop` |
-| R1 | Reparo | Sem backend, o Progress mostra dois avisos seguidos sobre o mesmo, cada um com **Try again** | separador Progress | não verificado |
+| R1 | Reparo, corrigido depois (secção 6) | Sem backend, o Progress mostra dois avisos seguidos sobre o mesmo, cada um com **Try again** | separador Progress | não verificado |
 | R2 | Reparo | O autoteste num perfil novo precisa de um clique humano | `vscode-extension/src/selftest.ts` | não verificado |
 
 ## 4. Correção de P1 e P2
@@ -88,6 +89,22 @@ Feita a 30 nov sobre o mesmo código, no ramo `fix/ide-chat-participant-local-mo
 
 O reparo R2 deixa de se verificar no autoteste com o modelo local. No ramo do fix, os testes da extensão e os testes de página em Chromium foram corridos outra vez e passaram. Os testes do backend e os cliques da secção 2 não foram repetidos (o backend e a página não mudaram).
 
+### Repetição no código final (`a4c4635`)
+
+Perfil novo, modelo local, backend local.
+
+| Corrida | Condições | Resultado |
+| --- | --- | --- |
+| A | completa, extensão do repositório | **35/40**: C01 a C05 falham só em `oneUndo` |
+| B | completa, cópia da extensão com mais registo no autoteste | **38/40**: L08 e L11 falham; C01 a C05 passam |
+| C | só L08, L10, L11 e C01 a C05, com a cópia | as 8 passam |
+
+* **C01 a C05.** É o mesmo sintoma da primeira corrida da secção 1, feita antes de qualquer correção, e o ramo não altera o código que sugere e aceita alterações. É portanto uma falha **intermitente, com causa desconhecida**. Nas corridas B e C o registo extra mostra o texto reposto logo após o undo, também com a janela sem foco; a falha não se repetiu com esse registo, por isso não há dados do caso que falha.
+* **L08.** O backend respondeu **502** a um `/api/analyze` com o modelo local, como na corrida anterior.
+* **L11.** O pedido ao Coach chegou ao backend e teve resposta 200, por isso nenhuma confirmação o bloqueou, mas não apareceu proposta em 150 s. A explicação provável é o modelo não ter devolvido uma reescrita; a resposta não ficou guardada, por isso não está confirmado.
+* Nenhuma corrida completa no código final passou as 40. Cada verificação que falhou passou pelo menos uma vez noutra corrida.
+* Na corrida A, o registo do VS Code não tem o erro `already has implementation`.
+
 ## 5. Não testado
 
 * Walkthrough (UX3).
@@ -96,3 +113,29 @@ O reparo R2 deixa de se verificar no autoteste com o modelo local. No ramo do fi
 * Tema claro: a captura de ecrã satura os tons claros (também os do próprio VS Code), por isso não dá para avaliar. Precisa de uma pessoa a olhar. Alto contraste claro e um painel mais estreito também ficaram por ver.
 * Vista **Sharing** como membro e escolha de modelo externo.
 * Avaliação do E5 no modelo de produção: dois exemplos num modelo local não são uma avaliação (o achado B1 da revisão continua aberto).
+
+## 6. Procura de bugs e correções (depois das secções acima)
+
+Revisão do código da extensão pelo agente. Cada defeito abaixo foi reproduzido por um teste que falhou antes da correção e passa depois. Requisitos em [vscode-extension.md](vscode-extension.md) (FIX-01 a FIX-06 e UI-05).
+
+| Requisito | O que estava mal |
+| --- | --- |
+| FIX-01 | Depois de um `@adaptai /analyse` falhado, **Retry** voltava a enviar um texto mais antigo. Depois de um **Improve the prompt** falhado, a pergunta do Retry anunciava um pedido ao Coach que não era feito |
+| FIX-02 | Uma falha do Coach numa análise reutilizada não aparecia em lado nenhum |
+| FIX-03 | Um segundo **Improve** que falhava, ou **Tips** pedidas pela análise, apagavam a proposta ainda à espera; o **Apply** não fazia nada |
+| FIX-04 | Depois de um pedido ao Coach falhado ou cancelado, era oferecido o texto do pedido anterior |
+| FIX-05 | Abrir o relatório a partir do histórico substituía a análise da janela, que perdia o texto, o Coach e as contestações |
+| FIX-06 | Terminar a sessão logo após uma verificação não parava o relay |
+| UI-05 (era R1) | Sem backend, dois avisos sobre a mesma falha, cada um com **Try again** |
+
+| Verificação, depois das correções | Resultado |
+| --- | --- |
+| Testes da extensão (`pnpm test`) | 389: 377 passam, 0 falham, 12 saltam sem backend |
+| Testes de página em Chromium | passam |
+| Integração contra um backend em modo de demonstração | 12/12 |
+| Autoteste longo no VS Code real, perfil novo, modelo local, avaliação automática desligada | **40/40** em duas corridas; a segunda no código final |
+| Backend (`pytest`, sem alterações no backend) | 1054 passam; 4 falham em `test_postgres.py` com o erro do Windows `WinError 32` |
+
+* **L08 e L11** passaram com a avaliação automática do backend desligada. A explicação provável das falhas anteriores é o modelo local estar ocupado com essa avaliação; não está provado.
+* **C01 a C05** passaram nas duas corridas. A falha intermitente continua **sem causa conhecida**.
+* **Por decidir:** a pré-visualização da análise fica com o foco. Numa experiência à parte, quando isso acontece o **Ctrl+Z** não chega ao editor. Não está provado que seja a causa de C01 a C05.

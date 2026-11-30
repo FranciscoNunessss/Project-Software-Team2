@@ -66,7 +66,7 @@ test('Analyse (demonstration) goes through the real API and opens as a document 
   global.result = result
 })
 
-test('the Prompt Coach answers on that analysis, and the outcome is recorded once', { skip }, async () => {
+test('the Prompt Coach answers on that analysis, and a second outcome replaces the first', { skip }, async () => {
   const result = global.result
   await backend.api('/api/prompt-coach/settings', 'PUT', { enabled: true })
   await analyser.coach(result, 'rewrite', true)
@@ -75,8 +75,13 @@ test('the Prompt Coach answers on that analysis, and the outcome is recorded onc
   ui.quickPick = items => items.find(item => item.outcome === 'resolved')
   await analyser.taskOutcome(result.analysis.id)
   assert.match(log.info.at(-1), /saved/)
+  // Feedback can be changed (task L6 of the Learning plan): the task still counts once.
+  ui.quickPick = items => items.find(item => item.outcome === 'resolved_with_refinement')
+  const errors = log.error.length
   await analyser.taskOutcome(result.analysis.id)
-  assert.match(log.error.at(-1), /409|already/i)
+  assert.equal(log.error.length, errors)
+  const outcomes = await backend.api('/api/progress/outcomes')
+  assert.deepEqual([outcomes.tasks, outcomes.resolved, outcomes.resolved_with_refinement], [1, 0, 1])
 })
 
 test('the chat streams a real answer, keeps the chat on the backend, lists it and renames it', { skip }, async () => {

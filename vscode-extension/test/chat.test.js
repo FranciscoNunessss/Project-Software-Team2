@@ -285,6 +285,12 @@ test('/analyse runs inside the chat session, shows the result, and a later messa
   }
 })
 
+test('par_01 the extension registers the chat participant once', () => {
+  // A second registration of the same id is an error in VS Code, and only a real window reports it.
+  const activation = require('node:fs').readFileSync(require.resolve('../dist/extension.js'), 'utf8')
+  assert.equal(activation.match(/registerParticipant\)?\(/g)?.length, 1)
+})
+
 test('the participant routes /new, /retry, /analyse and plain messages, and Stop cancels the request', async () => {
   reset()
   const { server, chat, state } = await backendStub()

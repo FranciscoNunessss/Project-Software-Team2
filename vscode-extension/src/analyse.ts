@@ -9,6 +9,7 @@ import {
   destination,
   fileName,
   improvedText,
+  isLocalProvider,
   isSecretFile,
   lmStudioModelsUrl,
   secretsIn,
@@ -61,6 +62,8 @@ export type Result = {
   project?: string
   /** This analysis was made earlier for the same text and is used again, so the Coach request is the only one sent now (IMP-02). */
   reused?: boolean
+  /** Set when the text analysed, now or again, was a whole file: sending it always asks (RES-01). */
+  wholeFile?: { name?: string }
   coach?: Coach
   coachMode?: CoachMode
   improved?: string
@@ -454,6 +457,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
         prior.coach = undefined
         prior.error = undefined
         prior.reused = true
+        prior.wholeFile = request.source === 'file' ? { name: request.name } : undefined
         return prior
       }
     }
@@ -490,6 +494,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
         source: request.source === 'file' ? `file ${request.name ?? ''}`.trim() : request.source === 'selection' ? 'selection' : request.source === 'clipboard' ? 'clipboard' : 'typed text',
         coachAvailable: Boolean(features.prompt_coach),
         project,
+        wholeFile: request.source === 'file' ? { name: request.name } : undefined,
       }
       if (this.continueFrom) this.continueFrom = { ...this.continueFrom, previousId: analysis.id }
       if (request.quiet) {
@@ -689,9 +694,12 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
         if (!turnOn) return changed()
         await this.backend.api('/api/prompt-coach/settings', 'PUT', { enabled: true })
       }
-      const external = result.analysis.provider !== 'demo'
-      const pretend: LlmOption | undefined = external ? { ...(result.via ?? { id: '', provider: result.analysis.provider, label: result.analysis.provider, model: null, source: '' }), external: true } : undefined
-      if (!consented && !(await this.confirmSend({ source: 'selection', characters: result.task.length }, pretend))) return changed()
+      const { provider } = result.analysis
+      const external = !isLocalProvider(provider)
+      // The model the question names: the one that made the analysis, with this rule's answer to "does it leave?" (RES-02).
+      const model: LlmOption = { ...(result.via ?? { id: '', provider, label: provider, model: null, source: '' }), external }
+      const what = result.wholeFile ? { source: 'file' as const, name: result.wholeFile.name } : { source: 'selection' as const }
+      if (!consented && !(await this.confirmSend({ ...what, characters: result.task.length }, model))) return changed()
       const coach = await this.cancellable('AdaptAI: asking the Prompt Coach', signal =>
         this.backend.api<Coach>('/api/prompt-coach', 'POST', { analysis_id: result.analysis.id, task: result.task, mode, allow_external: external }, signal, result.analysis.provider),
       )

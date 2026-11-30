@@ -133,6 +133,12 @@ export function analysisPlan(
   }
 }
 
+/** The providers whose model runs on the backend machine, or that call no model (backend/app/llm_config.py). */
+const LOCAL_PROVIDERS = ['demo', 'ollama', 'lmstudio']
+
+/** True when the text stays with the backend. A provider that is not known here counts as external. */
+export const isLocalProvider = (provider: string): boolean => LOCAL_PROVIDERS.includes(provider)
+
 export function destination(option: LlmOption | undefined): string {
   if (!option) return 'the selected model'
   return option.model ? `${option.label} · ${option.model}` : option.label

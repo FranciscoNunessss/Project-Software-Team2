@@ -716,6 +716,57 @@ test('imp_04 the same text is analysed once: a second Improve reuses it and asks
   }
 })
 
+// A second Improve of the same text is the one where the Coach decides alone whether to ask.
+async function coachTwice(provider, { selected = true, confirmExternal = true } = {}) {
+  reset()
+  config.confirmExternal = confirmExternal
+  if (selected) {
+    editor.selection.isEmpty = false
+    editor.selectedText = 'write something about dogs'
+  }
+  const lm = OPTIONS.options[1]
+  const { server, analyser } = await backendStub({
+    options: { ...OPTIONS, assessment: lm, assessment_chain: [lm.id] },
+    analyze: (_body, send) => send(fixture({ provider, configuration_id: `server:${provider}` })),
+  })
+  try {
+    await analyser.improveInEditor()
+    const first = log.warning.length
+    editor.document.text = 'write something about dogs'
+    await analyser.improveInEditor()
+    const messages = log.warning.map(item => item.message)
+    return { asked: messages, again: messages.slice(first), consent: bodies(server, '/api/prompt-coach').map(body => body.allow_external) }
+  } finally {
+    editor.selection.isEmpty = true
+    await server.close()
+  }
+}
+
+test('res_02 with a model that is not external the Coach asks nothing about a selection and sends no consent', async () => {
+  for (const provider of ['lmstudio', 'ollama', 'demo']) {
+    const { asked, consent } = await coachTwice(provider)
+    assert.deepEqual(asked, [], `${provider}: a question was asked`)
+    assert.deepEqual(consent, [false, false], `${provider}: consent was sent`)
+  }
+})
+
+test('res_02 a provider the extension does not know still asks before the Coach', async () => {
+  const { again, consent } = await coachTwice('somebody-else')
+  assert.equal(again.length, 1)
+  assert.match(again[0], /outside your machine/)
+  assert.deepEqual(consent, [true, true])
+})
+
+test('res_02 a whole file still asks when its analysis is used again for the Coach', async () => {
+  const local = await coachTwice('lmstudio', { selected: false })
+  assert.equal(local.again.length, 1)
+  assert.match(local.again[0], /whole content of prompt\.md/)
+  assert.doesNotMatch(local.again[0], /outside your machine/)
+  const external = await coachTwice('somebody-else', { selected: false, confirmExternal: false })
+  assert.equal(external.again.length, 1)
+  assert.match(external.again[0], /whole content of prompt\.md.*outside your machine/s)
+})
+
 test('imp_02 a mode named by the caller (a key binding or a script) is used without asking', async () => {
   reset()
   const { server, analyser } = await backendStub()

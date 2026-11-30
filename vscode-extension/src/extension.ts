@@ -56,6 +56,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const relayStatus = new RelayStatus(relay)
   relay.watch()
   void relay.refresh()
+  // Once: VS Code refuses a second participant with the same id (PAR-01).
+  const participant = registerParticipant(chat)
 
   context.subscriptions.push(
     dashboard,
@@ -66,7 +68,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     relay.onDidChange(() => void dashboard.reload()),
     vscode.window.registerWebviewViewProvider(Dashboard.viewType, dashboard, { webviewOptions: { retainContextWhenHidden: true } }),
     vscode.workspace.registerTextDocumentContentProvider(PROGRESS_SCHEME, progress),
-    ...(registerParticipant(chat) ? [registerParticipant(chat) as vscode.Disposable] : []),
+    ...(participant ? [participant] : []),
     vscode.workspace.registerTextDocumentContentProvider(DIFF_SCHEME, analyser),
     vscode.workspace.registerTextDocumentContentProvider(ANALYSIS_SCHEME, analyser),
     vscode.languages.registerCodeLensProvider({ scheme: ANALYSIS_SCHEME }, analyser),

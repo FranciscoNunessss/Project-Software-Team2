@@ -16,7 +16,7 @@ import {
   taskFrom,
   type Connection,
 } from './core'
-import { assessedBy, renderAnalysis, summaryLine, textSummary } from './format'
+import { assessedBy, renderAnalysis, summaryLine, textSummary, type Disputes } from './format'
 import { describeProject, detectProject } from './projectcontext'
 import { readProjectFiles } from './projectfiles'
 
@@ -54,6 +54,8 @@ export type Result = {
   at: string
   source: string
   coachAvailable: boolean
+  /** The answers to the disputes of this analysis (PRG-05). */
+  disputes?: Disputes
   /** The project line that went with the analysis (PRJ-02), or an empty text. */
   project?: string
   /** This analysis was made earlier for the same text and is used again, so the Coach request is the only one sent now (IMP-02). */

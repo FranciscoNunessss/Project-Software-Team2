@@ -13,6 +13,8 @@ import type { RelayAgent } from './relay'
 import { assessedBy, modelName, price, qualityView, summaryLine } from './format'
 import type { Result } from './analyse'
 import { beginTiming } from './diagnostics'
+import { DIMENSION_LABELS, DISPUTE_REFUSALS, learningView, type Inbox, type Indicators, type Surface, type WeeklyGoal } from './learning'
+import type { QualityDimension } from './api'
 
 type Tab = 'analyse' | 'progress' | 'profile' | 'models' | 'shortcuts'
 const TABS: Tab[] = ['analyse', 'progress', 'profile', 'models', 'shortcuts']
@@ -20,6 +22,10 @@ const TABS: Tab[] = ['analyse', 'progress', 'profile', 'models', 'shortcuts']
 const RUNNABLE = ['analyseSelection', 'analyseClipboard', 'analyseInput', 'improvePrompt', 'coachClipboard', 'testConnection', 'checkConnection', 'openProgress', 'chatNew', 'openSettings']
 const SWITCHES = ['save_enabled', 'use_enabled', 'conversation_memory_enabled', 'coaching_auto_enabled', 'coach', 'auto_analyse'] as const
 const DELETES = ['memory', 'conversations', 'history'] as const
+const OUTCOMES = ['resolved', 'resolved_with_refinement', 'not_resolved', 'skipped']
+const REASONS = ['quality', 'instructions', 'description', 'other']
+/** The providers the backend counts as external when it judges a dispute (backend/app/main.py). */
+const EXTERNAL_PROVIDERS = ['openai', 'claude', 'groq', 'openrouter']
 const RESULT_ACTIONS = new Set(['adaptai.copySummary', 'adaptai.taskOutcome', 'adaptai.useModel', 'adaptai.coachResult'])
 const TAB_TTL_MS = 15_000
 
@@ -85,6 +91,12 @@ export class Dashboard implements vscode.WebviewViewProvider {
   private lastStatus: Status | undefined
   private authRejected = false
 
+  /** The filter of the Progress tab (PRG-02). */
+  private surface: Surface = 'all'
+  /** The tasks the Progress tab listed as waiting for feedback: only those can be answered from it. */
+  private awaitingFeedback = new Set<string>()
+  /** Called after an answer or a dispute changed the learning figures. */
+  onLearningChange: (() => void) | undefined
   constructor(
     private readonly backend: Backend,
     private readonly analyser: Analyser,
@@ -379,9 +391,18 @@ export class Dashboard implements vscode.WebviewViewProvider {
         api<{ result: Analysis; session_title: string }[]>('/api/progress/pending?limit=10').catch(() => []),
         get('/api/progress/activity'), get('/api/progress'), get('/api/progress/dashboard'), get('/api/progress/outcomes'), get('/api/progress/learning'), get('/api/progress/coaching'),
       ])
+      const surface = this.surface
+      const optional = <T>(path: string) => api<T>(path).catch(() => undefined)
+      const [indicators, goal, inbox] = await Promise.all([
+        optional<Indicators>(surface === 'ide' ? '/api/progress/indicators?surface=ide' : '/api/progress/indicators'),
+        optional<WeeklyGoal>('/api/progress/goal'),
+        optional<Inbox>('/api/progress/feedback'),
+      ])
+      const mine = learningView(surface, indicators, goal, inbox)
+      if (current()) this.awaitingFeedback = new Set(mine.pending.map(item => item.id))
       // Every figure failed: that is a backend problem, not an empty page.
       if (firstError && activity === undefined && progress === undefined && dashboard === undefined) throw firstError
-      return { activity, pending: pending.map(item => ({ id: item.result.id, title: item.session_title, recommended: modelName(item.result.recommendation), options: [item.result.recommendation, ...item.result.alternatives].filter(candidate => candidate.id).map(candidate => ({ id: candidate.id, name: modelName(candidate) })) })), sessions: sessions.map(item => ({ id: item.id, title: item.title, count: item.analysis_count, at: item.created_at })), progress, dashboard, outcomes, learning, coaching }
+      return { mine, activity, pending: pending.map(item => ({ id: item.result.id, title: item.session_title, recommended: modelName(item.result.recommendation), options: [item.result.recommendation, ...item.result.alternatives].filter(candidate => candidate.id).map(candidate => ({ id: candidate.id, name: modelName(candidate) })) })), sessions: sessions.map(item => ({ id: item.id, title: item.title, count: item.analysis_count, at: item.created_at })), progress, dashboard, outcomes, learning, coaching }
     }
     if (tab === 'models') {
       const [options, configs, evaluated] = await Promise.all([
@@ -597,9 +618,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
         extra: cloud ? [{ key: 'web', label: 'Open the web app' }] : undefined,
       })
       if (answer?.__extra !== 'web') break
-      const web = vscode.workspace.getConfiguration('adaptai').get<string>('webAppUrl', '')
-      if (/^https:\/\//i.test(web)) await vscode.env.openExternal(vscode.Uri.parse(web))
-      else this.toast('err', 'Set adaptai.webAppUrl to the https address of the web app.')
+      await this.openWebApp()
     }
     if (!answer) return
     try {
@@ -864,7 +883,49 @@ export class Dashboard implements vscode.WebviewViewProvider {
     })
     if (!form) return
     const reason = form.outcome === 'not_resolved' && form.reason ? String(form.reason) : undefined
-    await this.act(() => this.backend.api(`/api/analyses/${encodeURIComponent(id)}/outcome`, 'PUT', { outcome: String(form.outcome), reason }), 'Saved.')
+    await this.answer(id, String(form.outcome), reason)
+  }
+
+  /** Records whether a task was solved; the status bar counts the tasks still waiting. */
+  private async answer(id: string, outcome: string, reason: string | undefined): Promise<void> {
+    if (await this.act(() => this.backend.api(`/api/analyses/${encodeURIComponent(id)}/outcome`, 'PUT', { outcome, reason }), 'Saved.')) this.onLearningChange?.()
+  }
+
+  private async openWebApp(): Promise<void> {
+    const web = vscode.workspace.getConfiguration('adaptai').get<string>('webAppUrl', '')
+    // Plain http only for a web app on this machine.
+    if (/^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1)([:/]|$))/i.test(web)) await vscode.env.openExternal(vscode.Uri.parse(web))
+    else this.toast('err', 'Set adaptai.webAppUrl to the https address of the web app.')
+  }
+
+  /** PRG-05: the user points at the passage of their request that covers a part scored too low. */
+  private async dispute(id: string, dimension: string): Promise<void> {
+    const result = this.analyser.results.get(id)
+    if (!result) return
+    const row = qualityView(result.analysis, { task: result.task, disputes: result.disputes })?.rows.find(item => item.key === dimension)
+    if (!row?.dispute) return
+    const form = await this.ask({
+      title: `Dispute: ${DIMENSION_LABELS[row.key]}`,
+      text: 'Only a passage of your own request counts. A model checks it against this part and can raise the score by one level at most.',
+      fields: [{ name: 'passage', label: 'Copy here the part of your message that covers this:', type: 'textarea', required: true }],
+      confirm: 'Send dispute',
+    })
+    if (!form) return
+    const passage = String(form.passage ?? '').trim()
+    if (passage.length < 3 || passage.length > 1000) return this.toast('err', 'Copy between 3 and 1000 characters of your request.')
+    if (!result.task.includes(passage)) return this.toast('err', 'That passage is not in the request you analysed.')
+    const provider = result.analysis.provider
+    const external = EXTERNAL_PROVIDERS.includes(provider)
+    if (external && !(await this.confirm('Send to an external model?', `Your request and the passage are sent to ${provider}${result.analysis.assessment_model ? ` (${result.analysis.assessment_model})` : ''} to check this part.`, 'Send'))) return
+    try {
+      const answer = await this.backend.api<{ accepted: boolean; score_after: number }>(`/api/analyses/${encodeURIComponent(id)}/quality-dispute`, 'POST', { dimension, task: result.task, passage, allow_external: external }, AbortSignal.timeout(120_000))
+      result.disputes = { ...result.disputes, [dimension as QualityDimension]: { accepted: answer.accepted, after: answer.score_after } }
+      this.invalidateTabs()
+      this.onLearningChange?.()
+    } catch (error) {
+      this.toast('err', (error instanceof ApiError && DISPUTE_REFUSALS[error.detail]) || explain(error, provider))
+    }
+    this.postAssistant()
   }
 
   private async choose(analysisId: string, candidateId: string): Promise<void> {
@@ -1102,6 +1163,23 @@ export class Dashboard implements vscode.WebviewViewProvider {
         return
       case 'progress':
         return this.progress.open()
+      case 'progressFilter': {
+        const surface = str('surface')
+        if (surface !== 'all' && surface !== 'ide') return
+        this.surface = surface
+        return this.reload(true)
+      }
+      case 'feedback': {
+        const id = str('id')
+        const outcome = str('outcome')
+        if (!this.awaitingFeedback.has(id) || !OUTCOMES.includes(outcome)) return
+        const reason = outcome === 'not_resolved' && REASONS.includes(str('reason')) ? str('reason') : undefined
+        return this.answer(id, outcome, reason)
+      }
+      case 'openWeb':
+        return this.openWebApp()
+      case 'dispute':
+        return this.dispute(str('id'), str('dimension'))
       case 'export':
         return this.exportData()
       case 'choose':
@@ -1264,7 +1342,7 @@ export function richResult(result: Result): unknown {
     alternatives: a.alternatives.map(item => ({ name: item.name, short: shortText(item) + (item.status !== 'short' && item.gap === 1 ? ', more than needed' : ''), cost: costText(item) })),
     suggestion: a.suggestion ? { name: a.suggestion.name, reason: a.suggestion_reason ?? '', sub: [a.suggestion.model ?? '', a.suggestion.cost_band ? `${a.suggestion.cost_band} cost` : '', a.suggestion.levels_from ? `Levels from: ${a.suggestion.levels_from}` : ''].filter(Boolean).join(' · ') } : null,
     questions: a.clarification_questions,
-    quality: qualityView(a),
+    quality: qualityView(a, { task: result.task, disputes: result.disputes }),
     guidance: a.guidance,
     tips: a.tips.map(tip => ({ title: tip.dimension ? TIP_LABELS[tip.dimension] ?? tip.dimension : 'General', text: tip.text })),
     assessor: assessedBy(a),
@@ -1461,6 +1539,10 @@ function page(nonce: string, csp: string, tab: Tab): string {
   body[class*=vscode-high-contrast] :is(.card, .composer2, .side, button, input, select, textarea, .opt, .pop, .dialog, .drawer, .toast, .bubble, .hint, .override, .banner) { border: 1px solid var(--vscode-contrastBorder, CanvasText); }
   body[class*=vscode-high-contrast] :is(.nav button.on, .tabsmall button.on, .opt.on, [aria-pressed=true], .btn.primary) { border: 2px solid var(--vscode-contrastActiveBorder, var(--focus)); }
   body[class*=vscode-high-contrast] :is(.track, .dots i) { outline: 1px solid var(--vscode-contrastBorder, CanvasText); }
+  .metrics.top3 p { margin-top: 4px; } details.more > summary { cursor: pointer; font-weight: 600; margin: 6px 0 12px; }
+  svg.radar { width: 100%; max-width: 430px; height: auto; display: block; margin: 8px auto; } .radar-ring { fill: none; stroke: var(--line); } .radar-shape { fill: color-mix(in srgb, var(--bar) 25%, transparent); stroke: var(--bar); stroke-width: 2; } .radar-label { fill: var(--ink); font-size: 13px; }
+  table.levels th p { font-weight: 400; } table.levels th { color: var(--ink); } table.levels thead th { color: var(--muted); }
+  .fb { border-top: 1px solid var(--line); padding: 12px 0; display: grid; gap: 6px; } .fb:first-of-type { border-top: 0; } .fbtitle { font-weight: 600; overflow-wrap: anywhere; }
   [hidden] { display: none !important; }
 </style></head>
 <body>
@@ -1537,7 +1619,7 @@ function page(nonce: string, csp: string, tab: Tab): string {
       if (r.quality.title) q.append(el('h2', { text: r.quality.title, style: 'margin-bottom:8px' }))
       if (r.quality.hint) q.append(el('div', { class: 'banner', style: 'display:block;margin-bottom:8px' }, el('p', { text: r.quality.hint })))
       const qt = el('table', { class: 'cov' })
-      for (const row of r.quality.rows) qt.append(el('tr', null, el('th', { text: row.name }), el('td', { text: row.word }), el('td', { class: 'muted', text: row.reason })))
+      for (const row of r.quality.rows) qt.append(el('tr', null, el('th', { text: row.name }), el('td', { text: row.word }), el('td', { class: 'muted' }, row.reason, row.note ? el('div', { role: 'status', text: row.note }) : null, row.dispute ? el('div', null, el('button', { class: 'btn small', type: 'button', text: 'Dispute', 'aria-label': 'Dispute', onclick: () => send('dispute', { id: r.id, dimension: row.key }) })) : null)))
       q.append(qt)
       out.push(q)
     }
@@ -1907,9 +1989,50 @@ function page(nonce: string, csp: string, tab: Tab): string {
   }
   const card_ = (eyebrow, title) => card(eyebrow, title)
 
+  // My progress in the IDE (PRG-01 to PRG-04): the compact view first, the other figures folded under it.
+  let moreOpen = false
+  function radar(axes) {
+    const centre = 130, radius = 90
+    const point = (i, value) => { const a = -Math.PI / 2 + (2 * Math.PI * i) / axes.length; return [centre + Math.cos(a) * radius * (value / 4), centre + Math.sin(a) * radius * (value / 4)] }
+    const ring = value => axes.map((_, i) => point(i, value).join(',')).join(' ')
+    const svg = sv('svg', { class: 'radar', viewBox: '-75 0 410 260', role: 'img', 'aria-label': 'Your level on each of the 7 dimensions: ' + axes.map(a => a.name + ' ' + (a.level ? a.word : 'no level yet')).join('; ') })
+    for (const value of [1, 2, 3, 4]) svg.append(sv('polygon', { class: 'radar-ring', points: ring(value) }))
+    axes.forEach((a, i) => {
+      const end = point(i, 4), at = point(i, 4.9)
+      const label = sv('text', { class: 'radar-label', x: at[0], y: at[1], 'text-anchor': at[0] < centre - 5 ? 'end' : at[0] > centre + 5 ? 'start' : 'middle', 'dominant-baseline': 'middle' }, a.name)
+      svg.append(sv('line', { class: 'radar-ring', x1: centre, y1: centre, x2: end[0], y2: end[1] }), label)
+    })
+    svg.append(sv('polygon', { class: 'radar-shape', points: axes.map((a, i) => point(i, a.level).join(',')).join(' ') }))
+    return svg
+  }
+  function feedbackRow(item) {
+    const answer = (outcome, extra) => send('feedback', Object.assign({ id: item.id, outcome }, extra))
+    const why = el('select', { 'aria-label': 'Why was it not solved? ' + item.title }, [['', 'Why not? (optional)'], ['quality', 'The model fell short'], ['instructions', 'It ignored my instructions'], ['description', 'I described the task poorly'], ['other', 'Something else']].map(o => el('option', { value: o[0], text: o[1] })))
+    const choice = (label, outcome) => el('button', { class: 'btn small', type: 'button', text: label, onclick: () => answer(outcome) })
+    return el('div', { class: 'fb' }, el('div', { class: 'fbtitle', text: item.title }), el('p', { class: 'muted', text: new Date(item.when).toLocaleString() }),
+      el('div', { class: 'btns' }, choice('Solved', 'resolved'), choice('After refining', 'resolved_with_refinement'), choice('Skip', 'skipped')),
+      el('div', { class: 'btns' }, why, el('button', { class: 'btn small', type: 'button', text: 'Not solved', onclick: () => answer('not_resolved', why.value ? { reason: why.value } : {}) })))
+  }
+  function mineCards(v) {
+    const out = []
+    const filter = (label, surface) => el('button', { type: 'button', class: v.surface === surface ? 'on' : '', 'aria-pressed': String(v.surface === surface), text: label, onclick: () => send('progressFilter', { surface }) })
+    out.push(el('div', { class: 'tabsmall', role: 'group', 'aria-label': 'Which tasks' }, filter('All tasks', 'all'), filter('IDE tasks', 'ide')))
+    if (v.note) out.push(el('p', { class: 'banner', role: 'status', text: v.note }))
+    if (v.numbers) out.push(el('dl', { class: 'metrics top3' }, v.numbers.map(n => el('div', null, el('dt', { text: n.label }), el('dd', { text: n.value }), el('p', { class: 'muted', text: n.sub })))))
+    if (v.axes) {
+      const table = el('table', { class: 'levels' }, el('thead', null, el('tr', null, el('th', { text: 'Dimension' }), el('th', { text: 'Level' }))), el('tbody', null, v.axes.map(a => el('tr', null, el('th', null, a.name, el('p', { class: 'muted', text: a.basis + (a.confidence === '—' ? '' : ' · confidence ' + a.confidence) })), el('td', { text: a.word })))))
+      out.push(card('Your 7 dimensions', 'How you describe tasks', radar(v.axes), table))
+    } else if (v.radarNote) out.push(card('Your 7 dimensions', 'How you describe tasks', el('p', { class: 'muted', text: v.radarNote })))
+    if (v.goal) out.push(card("This week's goal", null, el('p', null, el('strong', { text: v.goal.text }), v.goal.suggested ? el('span', { class: 'muted', text: ' (suggested)' }) : null), el('div', { class: 'track', role: 'progressbar', 'aria-label': 'Goal progress', 'aria-valuemin': 0, 'aria-valuemax': v.goal.target, 'aria-valuenow': v.goal.progress }, el('span', { class: 'fill', style: 'width:' + Math.min(100, (100 * v.goal.progress) / v.goal.target) + '%' })), el('p', { class: 'muted', text: v.goal.line })))
+    if (v.pattern) out.push(card('Latest pattern', null, el('p', { text: v.pattern })))
+    out.push(card('Feedback', 'Tasks without feedback (' + v.pendingCount + ')', ...(v.pending.length ? v.pending.map(feedbackRow) : [el('p', { class: 'muted', text: 'No task is waiting for your answer.' })])))
+    out.push(el('div', { class: 'btns', style: 'margin-bottom:14px' }, el('button', { class: 'btn small', type: 'button', text: 'Open the web app', onclick: () => send('openWeb') })))
+    return out
+  }
+
   function progressTab(d) {
-    const out = intro('My progress', 'Your judgement over time.', 'Computed by the backend from your saved metadata. Agreement measures how often your choice matched the recommendation, not whether it was right.')
-    out.push(el('div', { class: 'btns', style: 'margin:-10px 0 16px' }, el('button', { class: 'btn small', text: 'Export my data', onclick: () => send('export') })))
+    const head = intro('My progress', 'Your judgement over time.', 'Computed by the backend from your saved metadata. Agreement measures how often your choice matched the recommendation, not whether it was right.')
+    const out = [el('div', { class: 'btns', style: 'margin:0 0 16px' }, el('button', { class: 'btn small', text: 'Export my data', onclick: () => send('export') }))]
     const p = d.progress, o = d.outcomes, l = d.learning, c = d.coaching
     const stats = el('div', { class: 'stats' })
     const stat = (label, value) => stats.append(el('div', { class: 'card' }, el('p', { class: 'eyebrow', text: label }), el('div', { class: 'stat', text: String(value) })))
@@ -1958,7 +2081,14 @@ function page(nonce: string, csp: string, tab: Tab): string {
     const H = card('Saved work', 'Session history'); H.style.marginTop = '14px'
     if (!d.sessions || !d.sessions.length) H.append(el('p', { class: 'muted', text: 'No analyses yet.' }))
     else for (const x of d.sessions) H.append(row(x.title, x.count + ' analyses · ' + x.at, el('button', { class: 'btn small', text: 'Open', onclick: () => send('sessionOpen', { id: x.id }) })))
-    out.push(H); return out
+    out.push(H)
+    if (!d.mine) return head.concat(out)
+    if (!d.mine.available) return head.concat(mineCards(d.mine), out)
+    const fold = el('summary', { text: 'More figures (all tasks)' }); const more = el('details', { class: 'more' }, fold, out)
+    more.open = moreOpen
+    // Kept at the click (also fired by the keyboard): the next refresh draws the section again.
+    fold.addEventListener('click', () => { moreOpen = !more.open })
+    return head.concat(mineCards(d.mine), more)
   }
 
   function shortcutsTab(d) {

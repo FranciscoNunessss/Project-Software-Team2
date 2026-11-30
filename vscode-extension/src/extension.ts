@@ -51,6 +51,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     : undefined
 
   const statusBar = new StatusBar(backend, status => dashboard.updateStatus(status))
+  dashboard.onLearningChange = () => void statusBar.refresh()
   const relayStatus = new RelayStatus(relay)
   relay.watch()
   void relay.refresh()

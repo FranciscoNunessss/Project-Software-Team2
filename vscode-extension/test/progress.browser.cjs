@@ -1,0 +1,115 @@
+// My progress and the disputes in a real browser (PRG-01 to PRG-05 of docs/vscode-extension.md).
+// Run with `pnpm run test:page`.
+const assert = require('node:assert/strict')
+const { chromium } = require('../../e2e/node_modules/@playwright/test')
+const { installVscode, fixture } = require('./helpers')
+const { vscode } = installVscode({})
+vscode.extensions = { getExtension: () => ({ packageJSON: { contributes: { commands: [], keybindings: [] } } }) }
+const { Dashboard, richResult } = require('../dist/dashboard')
+const { learningView } = require('../dist/learning')
+const dash = new Dashboard({ auth: 'none', onDidChangeSession: () => {} }, { results: new Map(), onDidAnalyse: () => {} }, {}, {})
+const view = { webview: { cspSource: 'https://synthetic.invalid', onDidReceiveMessage: () => {} }, onDidChangeVisibility: () => {}, onDidDispose: () => {} }
+dash.resolveWebviewView(view)
+
+const dimension = level => ({ level, level_raw: level, tasks: level ? 6 : 0, confidence: level ? 'medium' : null, confidence_reasons: [] })
+const indicators = {
+  tasks: 8, assessed_tasks: 8, overall_level: 3,
+  dimensions: { objective: dimension(4), context: dimension(2), constraints: dimension(3), risks: dimension(null), ambiguity: dimension(1), success_criteria: dimension(2), audience_format: dimension(3) },
+  patterns: [{ code: 'missing_dimension', kind: 'improve', hits: 3, window: 5, dimension: 'success_criteria', level_from: null, level_to: null, caveat: null }],
+  range: { last: null, days: null }, feedback: { answered: 4, solved: 3 }, previous: null,
+}
+const goal = { week: 'w', goal: { code: 'state_success_criteria', target: 3, progress: 1, met: false, chosen: true }, alternatives: [] }
+const inbox = { pending: [{ analysis_id: 'a1', title: 'Parse a very long log file name that goes on and on', created_at: '2026-11-29T10:00:00Z' }], pending_count: 1 }
+const data = surface => ({ type: 'data', tab: 'progress', mine: learningView(surface, indicators, goal, inbox), activity: [], pending: [], sessions: [], progress: null, dashboard: null, outcomes: null, learning: null, coaching: null })
+
+;(async () => {
+  const browser = await chromium.launch({ headless: true })
+  const failures = []
+  async function check(name, width, run) {
+    const page = await browser.newPage({ viewport: { width, height: 800 } })
+    const errors = []
+    page.on('pageerror', error => errors.push(error.message))
+    try {
+      await page.evaluate(() => {
+        window.__sent = []
+        window.acquireVsCodeApi = () => ({ postMessage: message => window.__sent.push(message), getState: () => ({}), setState: () => {} })
+      })
+      await page.setContent(view.webview.html)
+      const post = async message => {
+        await page.evaluate(message => window.dispatchEvent(new MessageEvent('message', { data: message })), message)
+        await page.evaluate(() => new Promise(requestAnimationFrame))
+      }
+      await page.click('[data-tab="progress"]')
+      await run(page, post, () => page.evaluate(() => window.__sent.filter(m => !['tab', 'ready', 'selectionAsk'].includes(m.type))))
+      assert.deepEqual(errors, [])
+      console.log('ok   ' + name)
+    } catch (error) {
+      failures.push(name)
+      console.error('FAIL ' + name + '\n' + error.stack)
+    } finally { await page.close() }
+  }
+  for (const width of [300, 900]) {
+    await check(`prg_01 at ${width}px the three numbers, the radar, its table, the goal and the pattern are shown and fit`, width, async (page, post) => {
+      await post(data('all'))
+      const text = await page.locator('#main').innerText()
+      for (const part of ['Estimated savings', 'Not measured yet', 'Tasks solved', '75%', 'Proficient', 'Say how you will judge the answer in 3 tasks', '1 of 3 this week', 'You left out success criteria in 3 of your last 5 tasks']) assert.ok(text.includes(part), part)
+      assert.equal(await page.locator('svg.radar text').count(), 7)
+      assert.equal(await page.locator('table.levels tbody tr').count(), 7)
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, 'no sideways scroll')
+    })
+  }
+  await check('prg_02 the filter sends the choice and an unfiltered server shows the note and no numbers', 400, async (page, post, sent) => {
+    await post(data('all'))
+    await page.getByRole('button', { name: 'IDE tasks' }).click()
+    assert.deepEqual(await sent(), [{ type: 'progressFilter', surface: 'ide' }])
+    await post(data('ide'))
+    const text = await page.locator('#main').innerText()
+    assert.match(text, /cannot filter IDE tasks yet/)
+    assert.doesNotMatch(text, /75%|this week/)
+    assert.equal(await page.locator('svg.radar').count(), 0)
+    assert.equal(await page.getByRole('button', { name: 'IDE tasks' }).getAttribute('aria-pressed'), 'true')
+  })
+  await check('prg_03 and prg_04 a task is answered with its reason, and the link opens the web app', 340, async (page, post, sent) => {
+    await post(data('all'))
+    await page.getByRole('button', { name: 'Solved', exact: true }).click()
+    await page.getByLabel(/Why was it not solved/).selectOption('instructions')
+    await page.getByRole('button', { name: 'Not solved' }).click()
+    await page.getByRole('button', { name: 'Open the web app' }).click()
+    assert.deepEqual(await sent(), [
+      { type: 'feedback', id: 'a1', outcome: 'resolved' },
+      { type: 'feedback', id: 'a1', outcome: 'not_resolved', reason: 'instructions' },
+      { type: 'openWeb' },
+    ])
+  })
+  await check('prg_01 the other figures stay folded until asked for, and stay open after a refresh', 600, async (page, post) => {
+    await post(data('all'))
+    assert.equal(await page.getByText('Choices to confirm (0)').isVisible(), false)
+    await page.getByText('More figures (all tasks)').click()
+    assert.equal(await page.getByText('Choices to confirm (0)').isVisible(), true)
+    await post(data('all'))
+    assert.equal(await page.getByText('Choices to confirm (0)').isVisible(), true)
+  })
+  await check('prg_01 a server without the learning views keeps the other figures in sight', 600, async (page, post) => {
+    await post({ ...data('all'), mine: learningView('all', undefined, undefined, undefined) })
+    assert.match(await page.locator('#main').innerText(), /not available from this server/)
+    assert.equal(await page.getByText('Choices to confirm (0)').isVisible(), true)
+  })
+  await check('prg_05 the analysis panel offers the dispute only where it is allowed', 1000, async (page, post, sent) => {
+    const analysis = fixture()
+    analysis.profile.request_quality = Object.fromEntries(['objective', 'context', 'constraints', 'risks', 'ambiguity', 'success_criteria', 'audience_format'].map(name => [name, { score: name === 'context' ? 0 : name === 'constraints' ? 1 : 2, reason: 'why' }]))
+    analysis.request_quality_summary = { clear: 5, applicable: 7, ceilings: { constraints: 1 } }
+    const last = richResult({ task: 'A request', analysis, truncated: false, at: 'now', source: 'typed text', coachAvailable: false })
+    const assistant = { type: 'data', tab: 'analyse', options: [], chats: [], messages: [], chatModel: '', auto: null, assessment: null, streaming: false, analysing: false, last }
+    await page.click('[data-tab="analyse"]')
+    await post(assistant)
+    await page.locator('.composer2 textarea').fill('A request')
+    await page.locator('.composer2').getByRole('button', { name: 'Analyse' }).click()
+    await post(assistant)
+    assert.equal(await page.getByRole('button', { name: 'Dispute' }).count(), 1)
+    assert.match(await page.locator('body').innerText(), /too short to be clear/)
+    await page.getByRole('button', { name: 'Dispute' }).click()
+    assert.deepEqual((await sent()).filter(m => m.type === 'dispute'), [{ type: 'dispute', id: 'a1', dimension: 'context' }])
+  })
+  await browser.close()
+  if (failures.length) process.exit(1)
+})()

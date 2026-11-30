@@ -419,6 +419,44 @@
       }
     },
     "viewsWelcome": [],
+    "walkthroughs": [
+      {
+        "id": "adaptai.welcome",
+        "title": "Get started with AdaptAI",
+        "description": "Sign in, analyse a request, improve a prompt and follow your progress.",
+        "icon": "media/icon.png",
+        "steps": [
+          {
+            "id": "signIn",
+            "title": "Sign in",
+            "description": "Connect to your AdaptAI server.\n[Sign in](command:adaptai.signIn)\n[Sign in with a token](command:adaptai.signInWithToken)",
+            "media": { "markdown": "media/walkthrough/sign-in.md" },
+            "completionEvents": ["onCommand:adaptai.signIn", "onCommand:adaptai.signInWithToken"]
+          },
+          {
+            "id": "firstAnalysis",
+            "title": "Analyse your first request",
+            "description": "See what a request leaves open and which model fits it.\n[Open Analyse](command:adaptai.openAnalyse)",
+            "media": { "markdown": "media/walkthrough/first-analysis.md" },
+            "completionEvents": ["onCommand:adaptai.openAnalyse"]
+          },
+          {
+            "id": "coach",
+            "title": "Improve a prompt with the Coach",
+            "description": "Select a prompt in a file, then ask the Coach.\n[Ask the Prompt Coach](command:adaptai.improvePrompt)",
+            "media": { "markdown": "media/walkthrough/coach.md" },
+            "completionEvents": ["onCommand:adaptai.improvePrompt"]
+          },
+          {
+            "id": "progress",
+            "title": "Follow My progress",
+            "description": "Answer whether your tasks were solved and watch your level.\n[Open My progress](command:adaptai.openProgress)",
+            "media": { "markdown": "media/walkthrough/progress.md" },
+            "completionEvents": ["onCommand:adaptai.openProgress"]
+          }
+        ]
+      }
+    ],
     "keybindings": [
       {
         "command": "adaptai.analyseSelection",

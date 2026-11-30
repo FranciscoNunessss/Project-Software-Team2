@@ -572,7 +572,7 @@ Requirements for the cards of the plan "What Remains". The tasks that change wha
 
 | Id | Requirement |
 |---|---|
-| COD-01 | A request is treated as a code task by fixed rules on its text (a code fence, a source file name, or code words in English or Portuguese) or when its analysis asked for the `code` capability. No model call decides it. |
+| COD-01 | A request is treated as a code task by fixed rules on its text (a code fence, a source file name, a call such as `load()`, an error type written with its capitals, or phrases about code in English or Portuguese) or when its analysis asked for the `code` capability. A word that also has an everyday meaning (script, function, code, query, endpoint, bug) counts only next to programming context, and a library name such as Node.js is not a file name. No model call decides it. |
 | COD-02 | For a code task the Coach also checks the expected behaviour, the constraints and an acceptance test. They are asked under the existing dimension `ambiguity`, so the response keeps its shape and the apply-on-click rule is the same as for any suggestion. |
 | COD-03 | For a request that is not a code task the system prompt and the message sent to the model are exactly the same as before. |
 | COD-04 | When the model cannot answer, a code task gets one fixed question for each of the three checks. |

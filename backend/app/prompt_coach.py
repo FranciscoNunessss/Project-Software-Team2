@@ -154,20 +154,55 @@ def select_targets(profile: dict, rubric: Rubric) -> list[dict]:
 # --- code requests ------------------------------------------------------------------------------
 
 # Fixed rules, no model call: a code fence, a source file name, a call such as load(), an error
-# type, or words that ask for work on code (English and Portuguese). Single words such as
-# "code", "class", "method" or "função" are left out: they are common in other requests.
+# type written with its capitals, or phrases about code (English and Portuguese). Words with an
+# everyday meaning (script, function, code, query, endpoint, bug) count only next to
+# programming context: a film script, a dress code or bugs in a garden are not code.
+_LANGUAGE = (
+    r"(?:python|javascript|typescript|java|bash|powershell|shell|sql|ruby|perl|php|rust|c\+\+|c#)"
+)
+_FUNCTION_PT = r"(?:função|funcao)"
+_CODE_PT = r"(?:código|codigo)"
 _CODE_SIGNS = re.compile(
-    r"```"
-    r"|\b[\w-]+\.(?:py|js|mjs|cjs|ts|tsx|jsx|java|go|rs|cs|cpp|rb|php|kt|swift|sql|sh|ps1|vue)\b"
-    r"|\b\w+\(\)"
-    r"|\b[A-Z]\w*(?:Error|Exception)\b"
-    r"|\b(?:refactor(?:s|ed|ing)?|debug(?:s|ged|ging)?|stack ?trace|unit tests?|endpoint|regex"
-    r"|source code|pull request|compil(?:e|es|ation) errors?|bugs?)\b"
-    r"|\b(?:write|fix|implement|add|review|test)\b[^.\n]{0,40}\b(?:function|script"
-    r"|query|code\b(?! of conduct))\b"
-    r"|\b(?:escrev\w+|corrig\w+|implement\w+|acrescent\w+|adicion\w+|rev[eê]\w*|test\w+)\b"
-    r"[^.\n]{0,40}\b(?:função|funcao|script|código|codigo)\b"
-    r"|\b(?:refator\w+|refactoriz\w+|depurar|código[- ]fonte|testes? unitários?)\b",
+    "|".join(
+        (
+            r"```",
+            # A source file name; library names such as Node.js are not files.
+            r"\b(?!(?:node|vue|next|nuxt|react|express|three|chart|d3)\.js\b)[\w-]+"
+            r"\.(?:py|js|mjs|cjs|ts|tsx|jsx|java|go|rs|cs|cpp|rb|php|kt|swift|sql|sh|ps1|vue)\b",
+            r"\b\w+\(\)",
+            # Case matters here: "terror" is not an error type.
+            r"(?-i:\b[A-Z]\w*(?:Error|Exception)\b)",
+            r"\b(?:refactor(?:s|ed|ing)?|debug(?:s|ged|ging)?|stack ?trace|unit tests?|regex"
+            r"|source code|pull request|compil(?:e|es|ation) errors?)\b",
+            r"\b(?:refator\w+|refactoriz\w+|depurar|código[- ]fonte|testes? unitários?)\b",
+            # A programming language beside the word.
+            rf"\b{_LANGUAGE}\s+(?:script|function|code|query)\b",
+            rf"\b(?:script|query|consulta|{_FUNCTION_PT}|{_CODE_PT})\s+{_LANGUAGE}(?!\w)",
+            rf"\b(?:script|function|query|code|{_FUNCTION_PT}|{_CODE_PT})\s+(?:in|em)\s+"
+            rf"{_LANGUAGE}(?!\w)",
+            # Function.
+            r"\b(?:write|fix|implement|add|review|test)\s+(?:a|an|the|this|my|our)\s+"
+            r"function\b(?!\s+of\b)",
+            r"\b(?:write|implement)\b[^.\n]{0,20}\bfunction\s+(?:that|which|to)\b",
+            r"\b(?:escrev\w+|corrig\w+|implement\w+|rev[eê]\w*|test\w+|acrescent\w+|adicion\w+)"
+            rf"\s+(?:(?:a|uma|esta|essa|minha)\s+{_FUNCTION_PT}\s+(?:que|em)\b"
+            rf"|(?:esta|essa)\s+{_FUNCTION_PT}\b(?!\s+d[eao]\b))",
+            # A script that works on files or systems.
+            r"\bscript\s+(?:that|which|to|que|para)\s+(?:delet|renam|cop[yi]|download|upload"
+            r"|pars|automat|convert|install|deploy|apag|renome|descarreg|instal)\w*",
+            # Code.
+            r"\b(?:write|fix|review|test|improve)\s+(?:this|my|the|our)\s+code\b(?!\s+of\b)",
+            r"\b(?:corrig\w+|rev[eê]\w*|test\w+|melhor\w+)\s+(?:o\s+meu|o\s+nosso|este|esse|o)"
+            rf"\s+{_CODE_PT}\b(?!\s+(?:postal|de|da|do|civil|penal|deontológico)\b)",
+            # Endpoint and bug.
+            r"\b(?:api|rest|http|graphql)\s+endpoints?\b",
+            r"\b(?:write|implement|add|create|fix)\s+(?:a|an|the|this)\s+(?:new\s+)?"
+            r"endpoint\s+(?:that|which)\b",
+            r"\b(?:fix|debug|corrig\w+)\s+(?:the|this|a|my|o|um|este)\s+(?:[\w-]+\s+)?bugs?\b",
+            r"\bbugs?\s+(?:in|no|na)\s+(?:(?:the|this|my|our|este|esta|meu|minha)\s+)?"
+            r"(?:code|app|program|software|website|código|aplicação|programa)\b",
+        )
+    ),
     re.IGNORECASE,
 )
 

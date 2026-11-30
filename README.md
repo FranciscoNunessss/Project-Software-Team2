@@ -427,8 +427,10 @@ ADR-010) were dropped on 10 November 2026: they would store more data, with its 
 decision, for a measure the product already has.
 
 **Code requests.** When a request asks for work on code (fixed rules on its text: a code
-fence, a source file name, a call such as `load()`, an error type or words such as
-"refactor" and "corrige a função"; or an analysis that asked for the `code` capability),
+fence, a source file name, a call such as `load()`, an error type such as `ValueError`, or
+phrases such as "refactor", "Python script" and "corrige a função"; or an analysis that asked
+for the `code` capability. Words with an everyday meaning, such as "script" or "function",
+count only next to programming context, so the rules can miss a request),
 the Coach also checks the expected behaviour, the constraints and an acceptance test. The
 three are asked under the `ambiguity` dimension, so the response and the apply-on-click rule
 do not change, and a code request is coached even when the analysis left nothing uncertain.

@@ -538,6 +538,74 @@ ADAPTAI_URL=http://127.0.0.1:8033 ADAPTAI_TOKEN=adaptai_pat_... ADAPTAI_MODELS=<
 
 **Known limits.** The diff shows only the file as it was when the proposal was made; if lines outside the selection change meanwhile, Accept still replaces only the selected lines. The tests use a stand-in for VS Code; checks 31 to 36 of the [acceptance run](vscode-extension-acceptance-codex.md) are the only proof in a real window. The change prompt has not been measured with a real model.
 
+## WS2 tasks to the AI freeze and after (plan of 28 November 2026)
+
+Requirements for the cards of the plan "What Remains". The tasks that change what the model receives (E0, E5, the AI log) come first.
+
+**Coach use from the IDE (ACC, task E0).** The Learning views need to know whether a Coach suggestion was accepted. The backend side (migration 014, `coach_uses`, the endpoint) is task E0b of WS4.
+
+| Id | Requirement |
+|---|---|
+| ACC-01 | Apply on the Coach diff (the title bar button, the command or the notice) sends `PUT /api/prompt-coach/{analysis_id}/accepted` with `{"accepted": true}` after the text was applied. Dismiss sends `{"accepted": false}`. One request per proposal, and no text in it. |
+| ACC-02 | Nothing is sent when there is no proposal waiting, when the notice is closed or answered "Not now", or when `adaptai.improveApply` is `replace` (no button was pressed). |
+| ACC-03 | A backend that answers 404 or 405 (older than E0b) is ignored: no message. Any other failure shows one warning and never undoes or delays Apply or Dismiss. |
+
+**Coach for code requests (COD, task E5).** This changes a prompt, in the backend (`backend/app/prompt_coach.py`).
+
+| Id | Requirement |
+|---|---|
+| COD-01 | A request is treated as a code task by fixed rules on its text (a code fence, a source file name, or code words in English or Portuguese) or when its analysis asked for the `code` capability. No model call decides it. |
+| COD-02 | For a code task the Coach also checks the expected behaviour, the constraints and an acceptance test. They are asked under the existing dimension `ambiguity`, so the response keeps its shape and the apply-on-click rule is the same as for any suggestion. |
+| COD-03 | For a request that is not a code task the system prompt and the message sent to the model are exactly the same as before. |
+| COD-04 | When the model cannot answer, a code task gets one fixed question for each of the three checks. |
+
+**Theme colours (THM, task UX2).**
+
+| Id | Requirement |
+|---|---|
+| THM-01 | The page takes every colour from the VS Code theme variables, so it follows light, dark and high contrast themes. No fixed colour is left in the page style. |
+| THM-02 | In high contrast themes cards, buttons and fields have a visible border (`--vscode-contrastBorder`) and the focused control has a visible outline. |
+
+**Status bar (SBR, task UX5).**
+
+| Id | Requirement |
+|---|---|
+| SBR-01 | When signed in, the status bar shows the level (Starting, Developing, Proficient, Expert) once there is one, and the number of tasks without feedback when it is not zero. |
+| SBR-02 | A click opens the Progress tab. |
+| SBR-03 | Signed out, offline or with an older backend, the item shows only AdaptAI and the connection state, with no error. |
+
+**My progress in the IDE (PRG, task L18).**
+
+| Id | Requirement |
+|---|---|
+| PRG-01 | The Progress tab shows three numbers (estimated savings, tasks solved, level with its trend) in the web app's words, the radar of the 7 dimensions with a text table, the weekly goal and the latest pattern with its sentence. Savings say "Not measured yet" until the backend measures them. |
+| PRG-02 | A filter chooses all tasks or IDE tasks. IDE tasks are shown only when the backend says it filtered (`range.surface` is `ide`); otherwise the page says the server cannot filter yet and shows no number as if it were filtered. |
+| PRG-03 | Tasks without feedback are listed and can be answered there (solved, solved after refining, not solved with a reason, skip). |
+| PRG-04 | A link opens the web app. |
+| PRG-05 | In the analysis panel, a dimension scored Missing or Partial can be disputed with a passage of the request, when the request is still in this window and the score is below its ceiling. The page shows the outcome. An external model asks for consent first. |
+
+**One side panel (VIEW, task UX1).**
+
+| Id | Requirement |
+|---|---|
+| VIEW-01 | The AdaptAI view in the activity bar has three main tabs: Analyse, Chat and Progress. Profile, LLM config and Shortcuts stay as secondary tabs. |
+| VIEW-02 | Analyse works without the command palette: analyse the typed text, the selection, the file or the clipboard, coach the selection, and read the result in the tab. |
+| VIEW-03 | Every command keeps working for keyboard users; the commands that open the page open the matching tab. |
+
+**Welcome walkthrough (WLK, task UX3).**
+
+| Id | Requirement |
+|---|---|
+| WLK-01 | A VS Code walkthrough has four steps (sign in, first analysis, Prompt Coach, My progress), each with a button that runs the command and completes the step. |
+
+**Coach hint in the editor (HNT, task UX4).**
+
+| Id | Requirement |
+|---|---|
+| HNT-01 | While text is selected in a prompt (a plain text, Markdown or untitled document), the status bar says which parts seem to be missing (expected result, constraints, how to check it), from fixed local rules. Nothing is sent. |
+| HNT-02 | Before the Coach is asked from the editor, the list of modes shows the same missing parts. When the same text was analysed and the backend scored it, its Missing and Partial dimensions are named instead. |
+| HNT-03 | The setting `adaptai.editorHints` (on by default) turns the hint off. |
+
 ## Known limits today
 
 * No part of the page has been clicked through by a person in a real window yet (see the manual checklist).

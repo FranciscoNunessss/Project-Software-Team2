@@ -308,8 +308,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
       return
     }
     await this.settleImprovement()
-    await this.apply(result)
-    void this.reportCoach(result, true)
+    if (await this.apply(result)) void this.reportCoach(result, true)
   }
 
   /** Dismiss from the diff's title bar: the text stays as it is and the buttons go away. */
@@ -666,7 +665,11 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
     if (result.improved) {
       const choice = await vscode.window.showInformationMessage('AdaptAI: improved text ready.', 'Show diff', result.target ? 'Apply' : 'Open as new file', 'Copy')
       if (choice === 'Show diff') await this.diff(result)
-      else if (choice === 'Apply' || choice === 'Open as new file') await this.apply(result)
+      else if ((choice === 'Apply' || choice === 'Open as new file') && (await this.apply(result))) {
+        // The diff of this proposal may still be waiting: it is answered now.
+        if (this.improving === result) await this.settleImprovement()
+        void this.reportCoach(result, true)
+      }
       else if (choice === 'Copy') await vscode.env.clipboard.writeText(result.improved)
     }
   }
@@ -713,8 +716,9 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
     await vscode.commands.executeCommand('vscode.diff', left, right, 'AdaptAI: original ↔ improved')
   }
 
-  async apply(result: Result): Promise<void> {
-    if (!result.improved) return
+  /** True when the text was replaced where it was; false when the proposal was not used there. */
+  async apply(result: Result): Promise<boolean> {
+    if (!result.improved) return false
     const target = result.target
     if (target) {
       const document = await vscode.workspace.openTextDocument(target.uri)
@@ -725,7 +729,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
         edit.replace(target.uri, target.range, lead + result.improved + trail)
         if (await vscode.workspace.applyEdit(edit)) {
           void vscode.window.showInformationMessage('AdaptAI: the improved text is in the editor. Undo (Ctrl+Z) brings the original back.')
-          return
+          return true
         }
       } else {
         void vscode.window.showWarningMessage('AdaptAI: the text changed since the analysis, so it was not replaced. Opened as a new file instead.')
@@ -733,6 +737,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
     }
     const created = await vscode.workspace.openTextDocument({ content: result.improved, language: 'plaintext' })
     await vscode.window.showTextDocument(created, { viewColumn: vscode.ViewColumn.Beside })
+    return false
   }
 
   // ---- connection test -------------------------------------------------------------------------

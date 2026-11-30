@@ -365,6 +365,66 @@ test('acc_01 the Apply button of the notice counts as accepted', async () => {
   }
 })
 
+test('acc_01 a proposal that could not replace the text is not reported as accepted', async () => {
+  for (const cause of ['changed', 'refused']) {
+    reset()
+    const { server, analyser } = await backendStub({ accepted: (body, send) => send({ status: 'saved' }) })
+    const applyEdit = vscode.workspace.applyEdit
+    try {
+      config.improveApply = 'diff'
+      await analyser.improveInEditor()
+      if (cause === 'changed') editor.document.text = 'a completely different text'
+      else vscode.workspace.applyEdit = async () => false
+      await analyser.applyImprovement()
+      await settle()
+      assert.deepEqual(accepted(server), [], `reported although the text was ${cause}`)
+    } finally {
+      vscode.workspace.applyEdit = applyEdit
+      await server.close()
+    }
+  }
+})
+
+test('acc_01 Apply after asking the Coach from an analysis is reported; a new file is not', async () => {
+  reset()
+  const { server, analyser } = await backendStub({ accepted: (body, send) => send({ status: 'saved' }) })
+  try {
+    ui.info = message => (/improved text ready/i.test(message) ? 'Apply' : undefined)
+    ui.quickPick = items => items.find(item => item.mode === 'rewrite') ?? items[0]
+    const first = await analyser.fromEditor({ quiet: true })
+    await analyser.coachResult(first.analysis.id)
+    await settle()
+    assert.equal(editor.document.text, REWRITE)
+    assert.deepEqual(accepted(server).map(item => item.body), [{ accepted: true }])
+    // From the clipboard there is no text to replace.
+    ui.info = message => (/improved text ready/i.test(message) ? 'Open as new file' : undefined)
+    vscode.env.clipboard.text = 'write something about birds'
+    const second = await analyser.fromClipboard(false, true)
+    await analyser.coachResult(second.analysis.id)
+    await settle()
+    assert.equal(accepted(server).length, 1)
+  } finally {
+    await server.close()
+  }
+})
+
+test('acc_01 Apply from an analysis closes the waiting diff, so no second answer follows', async () => {
+  reset()
+  const { server, analyser } = await backendStub({ accepted: (body, send) => send({ status: 'saved' }) })
+  try {
+    config.improveApply = 'diff'
+    const result = await analyser.improveInEditor()
+    ui.info = message => (/improved text ready/i.test(message) ? 'Apply' : undefined)
+    ui.quickPick = items => items.find(item => item.mode === 'rewrite') ?? items[0]
+    await analyser.coachResult(result.analysis.id)
+    await analyser.dismissImprovement()
+    await settle()
+    assert.deepEqual(accepted(server).map(item => item.body), [{ accepted: true }])
+  } finally {
+    await server.close()
+  }
+})
+
 test('acc_02 nothing is sent for Not now, for a closed notice, with nothing waiting, or when the text is replaced at once', async () => {
   reset()
   const { server, analyser } = await backendStub({ accepted: (body, send) => send({ status: 'saved' }) })

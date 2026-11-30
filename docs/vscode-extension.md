@@ -564,7 +564,7 @@ Requirements for the cards of the plan "What Remains". The tasks that change wha
 
 | Id | Requirement |
 |---|---|
-| ACC-01 | Apply on the Coach diff (the title bar button, the command or the notice) sends `PUT /api/prompt-coach/{analysis_id}/accepted` with `{"accepted": true}` after the text was applied. Dismiss sends `{"accepted": false}`. One request per proposal, and no text in it. |
+| ACC-01 | Apply on a Coach proposal (the diff's title bar button, the command, the notice, or **Apply** after the Coach was asked from an analysis) sends `PUT /api/prompt-coach/{analysis_id}/accepted` with `{"accepted": true}`, only after the text was replaced where it was. When it could not be replaced (it changed meanwhile, or the editor refused the edit) or there is no place to replace, the proposal opens as a new file and nothing is sent. Dismiss sends `{"accepted": false}`. One request per proposal, and no text in it. |
 | ACC-02 | Nothing is sent when there is no proposal waiting, when the notice is closed or answered "Not now", or when `adaptai.improveApply` is `replace` (no button was pressed). |
 | ACC-03 | A backend that answers 404 or 405 (older than E0b) is ignored: no message. Any other failure shows one warning and never undoes or delays Apply or Dismiss. |
 

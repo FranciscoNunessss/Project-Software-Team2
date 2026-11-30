@@ -19,6 +19,7 @@ import {
 } from './core'
 import { assessedBy, renderAnalysis, summaryLine, textSummary, qualityView, type Disputes } from './format'
 import { hintsOn, missingParts } from './hints'
+import { PROVIDERS } from './models'
 import { describeProject, detectProject } from './projectcontext'
 import { readProjectFiles } from './projectfiles'
 
@@ -398,7 +399,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
    * how many characters, through which backend, and to which model. A whole file always asks; an external
    * model asks unless the user chose "do not ask again" for selections.
    */
-  async confirmSend(what: { source: Request['source']; name?: string; characters: number; noSelection?: boolean; thenCoach?: boolean }, option: LlmOption | undefined): Promise<boolean> {
+  async confirmSend(what: { source: Request['source']; name?: string; characters: number; noSelection?: boolean; thenCoach?: boolean; toCoach?: boolean }, option: LlmOption | undefined): Promise<boolean> {
     const external = Boolean(option?.external)
     const whole = what.source === 'file'
     const config = vscode.workspace.getConfiguration('adaptai')
@@ -413,9 +414,12 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
             ? `the clipboard text (${what.characters} characters)`
             : `the text you typed (${what.characters} characters)`
     const host = new URL(this.backend.url).host
-    const where = external ? `sent through the AdaptAI backend at ${host} to ${destination(option)}, outside your machine` : `analysed through the AdaptAI backend at ${host} with ${destination(option)}`
+    const outside = external ? ', outside your machine' : ''
+    const where = what.toCoach
+      ? `sent to the Prompt Coach through the AdaptAI backend at ${host}, which uses ${destination(option)}${outside}`
+      : external ? `sent through the AdaptAI backend at ${host} to ${destination(option)}${outside}` : `analysed through the AdaptAI backend at ${host} with ${destination(option)}`
     const twice = what.thenCoach ? ' The same text is sent twice: to analyse it, then to ask the Prompt Coach for an improved version.' : ''
-    const send = external ? 'Send' : 'Analyse'
+    const send = external || what.toCoach ? 'Send' : 'Analyse'
     const always = 'Send and do not ask again'
     const buttons = external && !whole ? [send, always] : [send]
     const choice = await vscode.window.showWarningMessage(`AdaptAI will have ${subject} ${where}.${twice} Files that hold secrets are never sent.`, { modal: true }, ...buttons)
@@ -697,10 +701,13 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
       }
       const { provider } = result.analysis
       const external = !isLocalProvider(provider)
-      // The model the question names: the one that made the analysis, with this rule's answer to "does it leave?" (RES-02).
-      const model: LlmOption = { ...(result.via ?? { id: '', provider, label: provider, model: null, source: '' }), external }
+      // The Coach uses the model that made the analysis. The planned one names it only when it is that very model: the assessor may have handed the task over (RES-04).
+      const asked = result.via && !servedBy(result.analysis, result.via)
+        ? result.via
+        : { id: result.analysis.configuration_id ?? '', provider, label: PROVIDERS.find(item => item.provider === provider)?.label ?? provider, model: result.analysis.assessment_model, source: '' }
+      const model: LlmOption = { ...asked, external }
       const what = result.sent ?? { source: 'selection' as const }
-      if (!consented && !(await this.confirmSend({ ...what, characters: result.task.length }, model))) return changed()
+      if (!consented && !(await this.confirmSend({ ...what, characters: result.task.length, toCoach: true }, model))) return changed()
       const coach = await this.cancellable('AdaptAI: asking the Prompt Coach', signal =>
         this.backend.api<Coach>('/api/prompt-coach', 'POST', { analysis_id: result.analysis.id, task: result.task, mode, allow_external: external }, signal, result.analysis.provider),
       )

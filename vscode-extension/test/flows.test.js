@@ -794,6 +794,47 @@ async function coachReused(provider, command, { confirmExternal = true, cancel =
 }
 const fromClipboard = analyser => analyser.coachClipboard()
 
+// The assessor plans one model and another may answer; then the Coach is asked about a whole file.
+async function coachQuestion(planned, answered = planned) {
+  reset()
+  const { server, analyser } = await backendStub({
+    options: { ...OPTIONS, assessment: planned, assessment_chain: [planned.id] },
+    analyze: (_body, send) => send(fixture({ provider: answered.provider, assessment_model: answered.model, configuration_id: answered.id })),
+  })
+  try {
+    const result = await analyser.fromEditor({ wholeFile: true })
+    const first = log.warning.length
+    let buttons
+    ui.warning = (_m, _o, offered) => (buttons = offered)[0]
+    await analyser.coach(result, 'rewrite')
+    return { question: log.warning[first].message, buttons }
+  } finally {
+    await server.close()
+  }
+}
+const [GROQ, LM_STUDIO] = OPTIONS.options
+
+test('res_04 after a handover the question names the model that made the analysis', async () => {
+  const local = await coachQuestion(GROQ, LM_STUDIO)
+  assert.match(local.question, /LM Studio · local-model/)
+  assert.doesNotMatch(local.question, /Groq|outside your machine/)
+  const external = await coachQuestion(GROQ, { id: 'server:openai', provider: 'openai', model: 'gpt-test' })
+  assert.match(external.question, /OpenAI · gpt-test, outside your machine/)
+  assert.doesNotMatch(external.question, /Groq/)
+  const sameProvider = await coachQuestion(GROQ, { ...GROQ, id: 'server:groq:other', model: 'other-test' })
+  assert.match(sameProvider.question, /Groq · other-test/)
+  assert.match((await coachQuestion(GROQ)).question, /Groq · llama-test/)
+})
+
+test('res_04 the question says the text goes to the Prompt Coach and its button is Send', async () => {
+  for (const planned of [GROQ, LM_STUDIO]) {
+    const { question, buttons } = await coachQuestion(planned)
+    assert.match(question, /whole content of prompt\.md \(26 characters\) sent to the Prompt Coach/)
+    assert.doesNotMatch(question, /analysed/)
+    assert.deepEqual(buttons, ['Send'])
+  }
+})
+
 test('res_03 Coach the clipboard asks an external model its own question when the analysis is used again', async () => {
   const { again, consent, analyses } = await coachReused('somebody-else', fromClipboard)
   assert.equal(analyses, 1)

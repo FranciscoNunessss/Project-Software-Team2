@@ -8,6 +8,7 @@ import { CodeAssist } from './codeassist'
 import { Dashboard } from './dashboard'
 import { PROGRESS_SCHEME, ProgressReport } from './profile'
 import { RelayAgent, RelayStatus } from './relay'
+import { EditorHint } from './hints'
 import { StatusBar } from './statusbar'
 import { diagnosticSamples, startDiagnostics, stopDiagnostics } from './diagnostics'
 
@@ -51,6 +52,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     : undefined
 
   const statusBar = new StatusBar(backend, status => dashboard.updateStatus(status))
+  dashboard.onLearningChange = () => void statusBar.refresh()
   const relayStatus = new RelayStatus(relay)
   relay.watch()
   void relay.refresh()
@@ -58,6 +60,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   context.subscriptions.push(
     dashboard,
     statusBar,
+    new EditorHint(),
     relay,
     relayStatus,
     relay.onDidChange(() => void dashboard.reload()),
@@ -115,7 +118,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand('adaptai.suggestChange', () => assist.suggestFromEditor()),
     vscode.commands.registerCommand('adaptai.acceptChange', () => changes.accept()),
     vscode.commands.registerCommand('adaptai.rejectChange', () => changes.reject()),
-    vscode.commands.registerCommand('adaptai.openProgress', () => progress.open()),
+    vscode.commands.registerCommand('adaptai.openAnalyse', () => dashboard.open('analysis')),
+    vscode.commands.registerCommand('adaptai.openProgress', () => dashboard.open('progress')),
     vscode.commands.registerCommand('adaptai.chatOpenView', () => vscode.commands.executeCommand('workbench.action.chat.open', { query: '@adaptai ', isPartialQuery: true })),
     vscode.commands.registerCommand('adaptai.chatSendText', (text: string) => vscode.commands.executeCommand('workbench.action.chat.open', { query: `@adaptai ${text}` })),
     vscode.commands.registerCommand('adaptai.chatRetry', () => vscode.commands.executeCommand('workbench.action.chat.open', { query: '@adaptai /retry' })),

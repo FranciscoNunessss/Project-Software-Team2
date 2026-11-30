@@ -1,7 +1,7 @@
 /** Opt-in, local timing only. Never pass request bodies, headers, URLs or errors here. */
 export type Timing = { sequence: number; startedMs: number; phase: 'api' | 'stream' | 'firstText' | 'reload'; route: string; method?: string; ms: number; status?: number; outcome: 'ok' | 'error' | 'cancelled' }
-const routes = new Set(['/api/health', '/api/features', '/api/providers', '/api/auth/me', '/api/llm-options', '/api/llm-configs', '/api/evaluations', '/api/chats', '/api/analyze', '/api/sessions', '/api/context', '/api/prompt-coach/settings', '/api/chat/settings', '/api/progress', '/api/progress/pending', '/api/progress/activity', '/api/progress/dashboard', '/api/progress/outcomes', '/api/progress/learning', '/api/progress/coaching'])
-const tabs = new Set(['analyse', 'progress', 'profile', 'models', 'shortcuts'])
+const routes = new Set(['/api/health', '/api/features', '/api/providers', '/api/auth/me', '/api/llm-options', '/api/llm-configs', '/api/evaluations', '/api/chats', '/api/analyze', '/api/sessions', '/api/context', '/api/prompt-coach/settings', '/api/chat/settings', '/api/progress', '/api/progress/pending', '/api/progress/activity', '/api/progress/dashboard', '/api/progress/outcomes', '/api/progress/learning', '/api/progress/coaching', '/api/progress/indicators', '/api/progress/goal', '/api/progress/feedback', '/api/progress/team-goals', '/api/organisations', '/api/teams/overview'])
+const tabs = new Set(['analysis', 'analyse', 'progress', 'team', 'profile', 'models', 'shortcuts'])
 let session = 0
 let enabled = false
 let sequence = 0
@@ -27,6 +27,8 @@ function safeRoute(route: string): string {
   if (/^\/api\/chats\/[^/]+\/messages(?:\/[^/]+\/retry)?$/.test(clean)) return '/api/chats/:id/messages'
   if (/^\/api\/chats\/[^/]+$/.test(clean)) return '/api/chats/:id'
   if (/^\/api\/sessions\/[^/]+$/.test(clean)) return '/api/sessions/:id'
+  const group = /^\/api\/groups\/[^/]+\/(dashboard|learning|goal|consent|consent\/view)$/.exec(clean)
+  if (group) return `/api/groups/:id/${group[1]}`
   return 'other'
 }
 

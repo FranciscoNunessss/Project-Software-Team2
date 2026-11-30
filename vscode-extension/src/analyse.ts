@@ -16,7 +16,8 @@ import {
   taskFrom,
   type Connection,
 } from './core'
-import { assessedBy, renderAnalysis, summaryLine, textSummary } from './format'
+import { assessedBy, renderAnalysis, summaryLine, textSummary, qualityView, type Disputes } from './format'
+import { hintsOn, missingParts } from './hints'
 import { describeProject, detectProject } from './projectcontext'
 import { readProjectFiles } from './projectfiles'
 
@@ -54,6 +55,8 @@ export type Result = {
   at: string
   source: string
   coachAvailable: boolean
+  /** The answers to the disputes of this analysis (PRG-05). */
+  disputes?: Disputes
   /** The project line that went with the analysis (PRJ-02), or an empty text. */
   project?: string
   /** This analysis was made earlier for the same text and is used again, so the Coach request is the only one sent now (IMP-02). */
@@ -142,19 +145,19 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
   // ---- entry points ------------------------------------------------------------------------
 
   /** The selection; with nothing selected, the whole file (the confirmation says so). */
-  async fromEditor(opts: { wholeFile?: boolean; thenCoach?: boolean } = {}): Promise<Result | undefined> {
+  async fromEditor(opts: { wholeFile?: boolean; thenCoach?: boolean; quiet?: boolean } = {}): Promise<Result | undefined> {
     const editor = vscode.window.activeTextEditor
     if (!editor) return void vscode.window.showInformationMessage('AdaptAI: open a file and select the prompt you want to analyse.')
     const name = fileName(editor.document.uri.path)
     if (isSecretFile(name)) return void vscode.window.showWarningMessage(`AdaptAI: ${name} holds secrets by convention and is never sent.`)
     const selected = opts.wholeFile ? '' : editor.document.getText(editor.selection)
     if (selected.trim()) {
-      return this.run({ raw: selected, source: 'selection', name, thenCoach: opts.thenCoach, target: { uri: editor.document.uri, range: editor.selection, original: selected } })
+      return this.run({ raw: selected, source: 'selection', name, quiet: opts.quiet, thenCoach: opts.thenCoach, target: { uri: editor.document.uri, range: editor.selection, original: selected } })
     }
     const range = editor.document.validateRange(new vscode.Range(0, 0, editor.document.lineCount, 0))
     const whole = editor.document.getText(range)
     if (!whole.trim()) return void vscode.window.showInformationMessage(`AdaptAI: ${name} is empty, so there is nothing to analyse.`)
-    return this.run({ raw: whole, source: 'file', name, noSelection: !opts.wholeFile, thenCoach: opts.thenCoach, target: { uri: editor.document.uri, range, original: whole } })
+    return this.run({ raw: whole, source: 'file', name, quiet: opts.quiet, noSelection: !opts.wholeFile, thenCoach: opts.thenCoach, target: { uri: editor.document.uri, range, original: whole } })
   }
 
   async fromUri(uri: vscode.Uri | undefined): Promise<Result | undefined> {
@@ -168,10 +171,10 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
     return this.run({ raw: Buffer.from(bytes).toString('utf8'), source: 'file', name })
   }
 
-  async fromClipboard(thenCoach = false): Promise<Result | undefined> {
+  async fromClipboard(thenCoach = false, quiet = false): Promise<Result | undefined> {
     const text = await vscode.env.clipboard.readText()
     if (!text.trim()) return void vscode.window.showInformationMessage('AdaptAI: the clipboard is empty. Copy the prompt first (Ctrl+A, Ctrl+C in its box), then run this again.')
-    return this.run({ raw: text, source: 'clipboard', thenCoach })
+    return this.run({ raw: text, source: 'clipboard', thenCoach, quiet })
   }
 
   /** Text typed in the AdaptAI panel: the same consent, secret check and request as a typed task. */
@@ -269,9 +272,29 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
       { label: 'Tips', description: 'Advice only; your text is not changed', mode: 'tips' },
     ]
     const items = [...all.filter(item => item.mode === first), ...all.filter(item => item.mode !== first)]
-    const chosen = await vscode.window.showQuickPick(items, { title: 'AdaptAI: Prompt Coach', placeHolder: 'How should the Prompt Coach help with the selected text?' })
+    const hint = this.coachHint()
+    const chosen = await vscode.window.showQuickPick(items, { title: 'AdaptAI: Prompt Coach', placeHolder: hint ? `${hint}. How should the Prompt Coach help?` : 'How should the Prompt Coach help with the selected text?' })
     if (chosen) this.lastCoachMode = chosen.mode
     return chosen?.mode
+  }
+
+  /** HNT-02: what the text the Coach is about to get seems to leave open. The backend's scores of the same text come before the local rules. */
+  private coachHint(): string {
+    const editor = vscode.window.activeTextEditor
+    if (!editor || !hintsOn()) return ''
+    const text = (editor.document.getText(editor.selection).trim() || editor.document.getText().trim())
+    if (!text || isSecretFile(fileName(editor.document.uri.path))) return ''
+    const scored = [...this.results.values()].reverse().find(result => result.task.trim() === text && result.analysis.profile.request_quality)
+    if (scored) {
+      const rows = qualityView(scored.analysis)?.rows ?? []
+      const parts = ['Missing', 'Partial'].map(word => {
+        const names = rows.filter(row => row.word === word).map(row => row.name)
+        return names.length ? `${word.toLowerCase()} ${names.join(', ')}` : ''
+      }).filter(Boolean)
+      return parts.length ? `Analysis: ${parts.join('; ')}` : ''
+    }
+    const missing = missingParts(text)
+    return missing.length ? `Missing: ${missing.join(', ')}` : ''
   }
 
   /** The improvement whose diff is open and waiting for Apply or Dismiss. */
@@ -285,12 +308,25 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
       return
     }
     await this.settleImprovement()
-    await this.apply(result)
+    if (await this.apply(result)) void this.reportCoach(result, true)
   }
 
   /** Dismiss from the diff's title bar: the text stays as it is and the buttons go away. */
   async dismissImprovement(): Promise<void> {
+    const result = this.improving
     await this.settleImprovement()
+    if (result) void this.reportCoach(result, false)
+  }
+
+  /** Tells the Learning views whether the Coach's proposal was used (ACC-01 to ACC-03). No text; never blocks Apply or Dismiss. */
+  private async reportCoach(result: Result, accepted: boolean): Promise<void> {
+    try {
+      await this.backend.api(`/api/prompt-coach/${encodeURIComponent(result.analysis.id)}/accepted`, 'PUT', { accepted }, AbortSignal.timeout(10_000))
+    } catch (error) {
+      // 404 and 405: a backend from before this endpoint (E0b).
+      if (error instanceof ApiError && (error.status === 404 || error.status === 405)) return
+      void vscode.window.showWarningMessage(`AdaptAI: your answer to the Coach could not be recorded. ${explain(error)}`)
+    }
   }
 
   private async settleImprovement(): Promise<void> {
@@ -629,7 +665,11 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
     if (result.improved) {
       const choice = await vscode.window.showInformationMessage('AdaptAI: improved text ready.', 'Show diff', result.target ? 'Apply' : 'Open as new file', 'Copy')
       if (choice === 'Show diff') await this.diff(result)
-      else if (choice === 'Apply' || choice === 'Open as new file') await this.apply(result)
+      else if ((choice === 'Apply' || choice === 'Open as new file') && (await this.apply(result))) {
+        // The diff of this proposal may still be waiting: it is answered now.
+        if (this.improving === result) await this.settleImprovement()
+        void this.reportCoach(result, true)
+      }
       else if (choice === 'Copy') await vscode.env.clipboard.writeText(result.improved)
     }
   }
@@ -676,8 +716,9 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
     await vscode.commands.executeCommand('vscode.diff', left, right, 'AdaptAI: original ↔ improved')
   }
 
-  async apply(result: Result): Promise<void> {
-    if (!result.improved) return
+  /** True when the text was replaced where it was; false when the proposal was not used there. */
+  async apply(result: Result): Promise<boolean> {
+    if (!result.improved) return false
     const target = result.target
     if (target) {
       const document = await vscode.workspace.openTextDocument(target.uri)
@@ -688,7 +729,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
         edit.replace(target.uri, target.range, lead + result.improved + trail)
         if (await vscode.workspace.applyEdit(edit)) {
           void vscode.window.showInformationMessage('AdaptAI: the improved text is in the editor. Undo (Ctrl+Z) brings the original back.')
-          return
+          return true
         }
       } else {
         void vscode.window.showWarningMessage('AdaptAI: the text changed since the analysis, so it was not replaced. Opened as a new file instead.')
@@ -696,6 +737,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
     }
     const created = await vscode.workspace.openTextDocument({ content: result.improved, language: 'plaintext' })
     await vscode.window.showTextDocument(created, { viewColumn: vscode.ViewColumn.Beside })
+    return false
   }
 
   // ---- connection test -------------------------------------------------------------------------

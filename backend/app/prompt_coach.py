@@ -151,6 +151,101 @@ def select_targets(profile: dict, rubric: Rubric) -> list[dict]:
     ]
 
 
+# --- code requests ------------------------------------------------------------------------------
+
+# Fixed rules, no model call: a code fence, a source file name, a call such as load(), an error
+# type written with its capitals, or phrases about code (English and Portuguese). Words with an
+# everyday meaning (script, function, code, query, endpoint, bug) count only next to
+# programming context: a film script, a dress code or bugs in a garden are not code.
+_LANGUAGE = (
+    r"(?:python|javascript|typescript|java|bash|powershell|shell|sql|ruby|perl|php|rust|c\+\+|c#)"
+)
+_FUNCTION_PT = r"(?:função|funcao)"
+_CODE_PT = r"(?:código|codigo)"
+_CODE_SIGNS = re.compile(
+    "|".join(
+        (
+            r"```",
+            # A source file name; library names such as Node.js are not files.
+            r"\b(?!(?:node|vue|next|nuxt|react|express|three|chart|d3)\.js\b)[\w-]+"
+            r"\.(?:py|js|mjs|cjs|ts|tsx|jsx|java|go|rs|cs|cpp|rb|php|kt|swift|sql|sh|ps1|vue)\b",
+            r"\b\w+\(\)",
+            # Case matters here: "terror" is not an error type.
+            r"(?-i:\b[A-Z]\w*(?:Error|Exception)\b)",
+            r"\b(?:refactor(?:s|ed|ing)?|debug(?:s|ged|ging)?|stack ?trace|unit tests?|regex"
+            r"|source code|pull request|compil(?:e|es|ation) errors?)\b",
+            r"\b(?:refator\w+|refactoriz\w+|depurar|código[- ]fonte|testes? unitários?)\b",
+            # A programming language beside the word.
+            rf"\b{_LANGUAGE}\s+(?:script|function|code|query)\b",
+            rf"\b(?:script|query|consulta|{_FUNCTION_PT}|{_CODE_PT})\s+{_LANGUAGE}(?!\w)",
+            rf"\b(?:script|function|query|code|{_FUNCTION_PT}|{_CODE_PT})\s+(?:in|em)\s+"
+            rf"{_LANGUAGE}(?!\w)",
+            # Function.
+            r"\b(?:write|fix|implement|add|review|test)\s+(?:a|an|the|this|my|our)\s+"
+            r"function\b(?!\s+of\b)",
+            r"\b(?:write|implement)\b[^.\n]{0,20}\bfunction\s+(?:that|which|to)\b",
+            r"\b(?:escrev\w+|corrig\w+|implement\w+|rev[eê]\w*|test\w+|acrescent\w+|adicion\w+)"
+            rf"\s+(?:(?:a|uma|esta|essa|minha)\s+{_FUNCTION_PT}\s+(?:que|em)\b"
+            rf"|(?:esta|essa)\s+{_FUNCTION_PT}\b(?!\s+d[eao]\b))",
+            # A script that works on files or systems.
+            r"\bscript\s+(?:that|which|to|que|para)\s+(?:delet|renam|cop[yi]|download|upload"
+            r"|pars|automat|convert|install|deploy|apag|renome|descarreg|instal)\w*",
+            # Code.
+            r"\b(?:write|fix|review|test|improve)\s+(?:this|my|the|our)\s+code\b(?!\s+of\b)",
+            r"\b(?:corrig\w+|rev[eê]\w*|test\w+|melhor\w+)\s+(?:o\s+meu|o\s+nosso|este|esse|o)"
+            rf"\s+{_CODE_PT}\b(?!\s+(?:postal|de|da|do|civil|penal|deontológico)\b)",
+            # Endpoint and bug.
+            r"\b(?:api|rest|http|graphql)\s+endpoints?\b",
+            r"\b(?:write|implement|add|create|fix)\s+(?:a|an|the|this)\s+(?:new\s+)?"
+            r"endpoint\s+(?:that|which)\b",
+            r"\b(?:fix|debug|corrig\w+)\s+(?:the|this|a|my|o|um|este)\s+(?:[\w-]+\s+)?bugs?\b",
+            r"\bbugs?\s+(?:in|no|na)\s+(?:(?:the|this|my|our|este|esta|meu|minha)\s+)?"
+            r"(?:code|app|program|software|website|código|aplicação|programa)\b",
+        )
+    ),
+    re.IGNORECASE,
+)
+
+# Release plan task E5: what a request for code should also say, as (title, question).
+CODE_CHECKS = (
+    (
+        "State the expected behaviour",
+        "What must the code do: which inputs, which outputs, and what happens with edge cases "
+        "and errors?",
+    ),
+    (
+        "State the constraints",
+        "Which constraints apply: language and version, allowed libraries, and what must not "
+        "change?",
+    ),
+    (
+        "Give an acceptance test",
+        "How will you check the work: a test, or an example with the result you expect?",
+    ),
+)
+
+_CODE_INSTRUCTIONS = (
+    "This task asks for work on code. Also check that the task text states: (1) the expected "
+    "behaviour, with inputs, outputs, edge cases and errors; (2) the constraints, such as "
+    "language, versions, libraries and what must not change; (3) an acceptance test, a test or "
+    "an example with the expected result. For each one that is missing, add a suggestion with "
+    "dimension 'ambiguity' that asks for it."
+)
+
+
+def is_code_task(task: str, capabilities: list[str] | None = None) -> bool:
+    """True when the request asks for work on code, by the rules above or its analysis."""
+    return "code" in (capabilities or []) or bool(_CODE_SIGNS.search(task))
+
+
+def with_code_target(targets: list[dict], rubric: Rubric) -> list[dict]:
+    """The code checks are asked under ``ambiguity``, so it is a target of every code task."""
+    if any(item["dimension"] == "ambiguity" for item in targets):
+        return targets
+    focus = rubric.dimension("ambiguity").coach_focus
+    return [{"dimension": "ambiguity", "effect": "lower_ambiguity", "coach_focus": focus}, *targets]
+
+
 # --- coach --------------------------------------------------------------------------------------
 
 MODE_INSTRUCTIONS = {
@@ -174,7 +269,7 @@ MODE_INSTRUCTIONS = {
 }
 
 
-def build_system_prompt(targets: list[dict], mode: Mode) -> str:
+def build_system_prompt(targets: list[dict], mode: Mode, code: bool = False) -> str:
     lines = [
         "You are AdaptAI's Prompt Coach. You help a person improve the text of a task they "
         "intend to give to an AI model, so the task becomes clearer for the dimensions listed "
@@ -194,6 +289,8 @@ def build_system_prompt(targets: list[dict], mode: Mode) -> str:
         "Target dimensions and what to focus on:",
     ]
     lines.extend(f"- {item['dimension']}: {item['coach_focus']}" for item in targets)
+    if code:
+        lines.append(_CODE_INSTRUCTIONS)
     lines.append(MODE_INSTRUCTIONS[mode])
     return "\n".join(lines)
 
@@ -206,9 +303,22 @@ def build_human_message(task: str, targets: list[dict], mode: Mode) -> str:
     )
 
 
-def fallback_suggestions(targets: list[dict]) -> list[dict]:
-    """One deterministic question per target, from its rubric ``coach_focus``."""
-    return [
+def fallback_suggestions(targets: list[dict], code: bool = False) -> list[dict]:
+    """One deterministic question per target, from its rubric ``coach_focus``; a code task
+    also gets one question for each of the code checks."""
+    checks = [
+        Suggestion(
+            dimension="ambiguity",
+            kind="question",
+            title=title,
+            rationale=question,
+            quote=None,
+            replacement=None,
+            expected_effect="lower_ambiguity",
+        ).model_dump()
+        for title, question in (CODE_CHECKS if code else ())
+    ]
+    return checks + [
         Suggestion(
             dimension=item["dimension"],
             kind="question",
@@ -325,6 +435,8 @@ class CoachState(TypedDict, total=False):
     settings: Settings
     model: str | None
     use_model: bool
+    capabilities: list[str]
+    code: bool
     targets: list[dict]
     output: dict
     response: CoachResponse
@@ -376,12 +488,17 @@ def build_coach_graph(
             "settings": settings,
             "model": model,
             "use_model": provider != "demo" and bool(model),
+            "capabilities": (result.get("needs") or {}).get("capabilities") or [],
         }
 
     def select(state: CoachState):
-        targets = select_targets(state["profile"], active_rubric())
+        rubric = active_rubric()
+        targets = select_targets(state["profile"], rubric)
+        code = is_code_task(state["request"].task, state["capabilities"])
+        if code:
+            targets = with_code_target(targets, rubric)
         if targets:
-            return {"targets": targets}
+            return {"targets": targets, "code": code}
         return {
             "targets": [],
             "response": CoachResponse(
@@ -395,20 +512,20 @@ def build_coach_graph(
         }
 
     async def coach(state: CoachState):
-        request, targets = state["request"], state["targets"]
+        request, targets, code = state["request"], state["targets"], state["code"]
         if not state["use_model"]:
-            return {"response": fallback_response(targets)}
+            return {"response": fallback_response(targets, code)}
         try:
             model = model_factory(state["provider"], state["settings"], state["model"])
             parsed, _usage = await model(
                 CoachLLMOutput,
-                build_system_prompt(targets, request.mode),
+                build_system_prompt(targets, request.mode, code),
                 build_human_message(request.task, targets, request.mode),
             )
             output = CoachLLMOutput.model_validate(parsed).model_dump()
         except Exception:
             # ProviderFailure, timeouts and invalid output alike; no detail is kept or logged.
-            return {"response": fallback_response(targets)}
+            return {"response": fallback_response(targets, code)}
         return {"output": output}
 
     def ground_node(state: CoachState):
@@ -427,7 +544,7 @@ def build_coach_graph(
         return {
             "response": CoachResponse(
                 status="ok",
-                suggestions=grounded["suggestions"] or fallback_suggestions(targets),
+                suggestions=grounded["suggestions"] or fallback_suggestions(targets, state["code"]),
                 rewrite=rewrite,
                 open_questions=grounded["open_questions"],
                 fallback=fallback,
@@ -450,10 +567,10 @@ def build_coach_graph(
     return graph.compile()  # No checkpoints: task text is transient.
 
 
-def fallback_response(targets: list[dict]) -> CoachResponse:
+def fallback_response(targets: list[dict], code: bool = False) -> CoachResponse:
     return CoachResponse(
         status="ok",
-        suggestions=fallback_suggestions(targets),
+        suggestions=fallback_suggestions(targets, code),
         rewrite=None,
         open_questions=[],
         fallback=True,

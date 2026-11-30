@@ -16,7 +16,8 @@ import {
   taskFrom,
   type Connection,
 } from './core'
-import { assessedBy, renderAnalysis, summaryLine, textSummary, type Disputes } from './format'
+import { assessedBy, renderAnalysis, summaryLine, textSummary, qualityView, type Disputes } from './format'
+import { hintsOn, missingParts } from './hints'
 import { describeProject, detectProject } from './projectcontext'
 import { readProjectFiles } from './projectfiles'
 
@@ -271,9 +272,29 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
       { label: 'Tips', description: 'Advice only; your text is not changed', mode: 'tips' },
     ]
     const items = [...all.filter(item => item.mode === first), ...all.filter(item => item.mode !== first)]
-    const chosen = await vscode.window.showQuickPick(items, { title: 'AdaptAI: Prompt Coach', placeHolder: 'How should the Prompt Coach help with the selected text?' })
+    const hint = this.coachHint()
+    const chosen = await vscode.window.showQuickPick(items, { title: 'AdaptAI: Prompt Coach', placeHolder: hint ? `${hint}. How should the Prompt Coach help?` : 'How should the Prompt Coach help with the selected text?' })
     if (chosen) this.lastCoachMode = chosen.mode
     return chosen?.mode
+  }
+
+  /** HNT-02: what the text the Coach is about to get seems to leave open. The backend's scores of the same text come before the local rules. */
+  private coachHint(): string {
+    const editor = vscode.window.activeTextEditor
+    if (!editor || !hintsOn()) return ''
+    const text = (editor.document.getText(editor.selection).trim() || editor.document.getText().trim())
+    if (!text || isSecretFile(fileName(editor.document.uri.path))) return ''
+    const scored = [...this.results.values()].reverse().find(result => result.task.trim() === text && result.analysis.profile.request_quality)
+    if (scored) {
+      const rows = qualityView(scored.analysis)?.rows ?? []
+      const parts = ['Missing', 'Partial'].map(word => {
+        const names = rows.filter(row => row.word === word).map(row => row.name)
+        return names.length ? `${word.toLowerCase()} ${names.join(', ')}` : ''
+      }).filter(Boolean)
+      return parts.length ? `Analysis: ${parts.join('; ')}` : ''
+    }
+    const missing = missingParts(text)
+    return missing.length ? `Missing: ${missing.join(', ')}` : ''
   }
 
   /** The improvement whose diff is open and waiting for Apply or Dismiss. */

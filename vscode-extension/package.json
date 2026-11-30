@@ -350,6 +350,11 @@
           "default": true,
           "markdownDescription": "Ask before sending text to an external provider (anything but Demonstration and models on your machine)."
         },
+        "adaptai.editorHints": {
+          "type": "boolean",
+          "default": true,
+          "description": "While text is selected in a plain text, Markdown or untitled document, show in the status bar which parts of the request seem to be missing. Fixed rules on this computer; nothing is sent."
+        },
         "adaptai.coachMode": {
           "type": "string",
           "enum": [

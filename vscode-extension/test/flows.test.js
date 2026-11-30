@@ -767,6 +767,68 @@ test('res_02 a whole file still asks when its analysis is used again for the Coa
   assert.match(external.again[0], /whole content of prompt\.md.*outside your machine/s)
 })
 
+// The text is analysed once, as a whole file; then the Coach is asked about the same text by a command that reuses it.
+async function coachReused(provider, command, { confirmExternal = true, cancel = false } = {}) {
+  reset()
+  config.confirmExternal = confirmExternal
+  const lm = OPTIONS.options[1]
+  const { server, analyser } = await backendStub({
+    options: { ...OPTIONS, assessment: lm, assessment_chain: [lm.id] },
+    analyze: (_body, send) => send(fixture({ provider, configuration_id: `server:${provider}` })),
+  })
+  try {
+    await analyser.fromEditor({ wholeFile: true })
+    const first = log.warning.length
+    if (cancel) ui.warning = () => undefined
+    vscode.env.clipboard.text = 'write something about dogs'
+    await command(analyser)
+    return {
+      again: log.warning.slice(first).map(item => item.message),
+      consent: bodies(server, '/api/prompt-coach').map(body => body.allow_external),
+      analyses: bodies(server, '/api/analyze').length,
+      clipboard: vscode.env.clipboard.text,
+    }
+  } finally {
+    await server.close()
+  }
+}
+const fromClipboard = analyser => analyser.coachClipboard()
+
+test('res_03 Coach the clipboard asks an external model its own question when the analysis is used again', async () => {
+  const { again, consent, analyses } = await coachReused('somebody-else', fromClipboard)
+  assert.equal(analyses, 1)
+  assert.equal(again.length, 1)
+  assert.match(again[0], /the clipboard text \(26 characters\).*outside your machine/s)
+  assert.deepEqual(consent, [true])
+})
+
+test('res_03 a cancelled question sends nothing to the Coach and leaves the clipboard', async () => {
+  const { consent, clipboard } = await coachReused('somebody-else', fromClipboard, { cancel: true })
+  assert.deepEqual(consent, [])
+  assert.equal(clipboard, 'write something about dogs')
+})
+
+test('res_03 a model that is not external asks nothing about the clipboard text and sends no consent', async () => {
+  for (const provider of ['lmstudio', 'ollama', 'demo']) {
+    const { again, consent } = await coachReused(provider, fromClipboard)
+    assert.deepEqual(again, [], `${provider}: a question was asked`)
+    assert.deepEqual(consent, [false], `${provider}: consent was sent`)
+  }
+})
+
+test('res_03 do not ask again is respected for the clipboard text', async () => {
+  const { again, consent } = await coachReused('somebody-else', fromClipboard, { confirmExternal: false })
+  assert.deepEqual(again, [])
+  assert.deepEqual(consent, [true])
+})
+
+test('res_03 the Coach on typed text asks too when the analysis is used again', async () => {
+  const { again, consent } = await coachReused('somebody-else', analyser => analyser.coachText('write something about dogs', 'rewrite'))
+  assert.equal(again.length, 1)
+  assert.match(again[0], /the text you typed.*outside your machine/s)
+  assert.deepEqual(consent, [true])
+})
+
 test('imp_02 a mode named by the caller (a key binding or a script) is used without asking', async () => {
   reset()
   const { server, analyser } = await backendStub()

@@ -62,8 +62,8 @@ export type Result = {
   project?: string
   /** This analysis was made earlier for the same text and is used again, so the Coach request is the only one sent now (IMP-02). */
   reused?: boolean
-  /** Set when the text analysed, now or again, was a whole file: sending it always asks (RES-01). */
-  wholeFile?: { name?: string }
+  /** Where the text came from the last time it was analysed or used again: the Coach question names it, and a whole file always asks (RES-03). */
+  sent?: { source: Request['source']; name?: string }
   coach?: Coach
   coachMode?: CoachMode
   improved?: string
@@ -195,7 +195,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
       void vscode.window.showWarningMessage('AdaptAI: Prompt Coach is not installed on this backend.')
       return result
     }
-    await this.coach(result, mode, true)
+    await this.coach(result, mode, !result.reused)
     return result
   }
 
@@ -216,7 +216,8 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
     const configured = vscode.workspace.getConfiguration('adaptai').get<string>('coachMode', 'rewrite')
     const mode: CoachMode = configured === 'tips' || configured === 'edits' ? configured : 'rewrite'
     if (!result.coachAvailable) return void vscode.window.showWarningMessage('AdaptAI: Prompt Coach is not installed on this backend.')
-    await this.coach(result, mode, true)
+    // A reused analysis did not go through the confirmation of this request, so the Coach asks for its own.
+    await this.coach(result, mode, !result.reused)
     if (result.improved) {
       await vscode.env.clipboard.writeText(result.improved)
       void vscode.window.showInformationMessage('AdaptAI: the improved prompt is on your clipboard. Paste it (Ctrl+V) where you wrote the original.')
@@ -457,7 +458,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
         prior.coach = undefined
         prior.error = undefined
         prior.reused = true
-        prior.wholeFile = request.source === 'file' ? { name: request.name } : undefined
+        prior.sent = { source: request.source, name: request.name }
         return prior
       }
     }
@@ -494,7 +495,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
         source: request.source === 'file' ? `file ${request.name ?? ''}`.trim() : request.source === 'selection' ? 'selection' : request.source === 'clipboard' ? 'clipboard' : 'typed text',
         coachAvailable: Boolean(features.prompt_coach),
         project,
-        wholeFile: request.source === 'file' ? { name: request.name } : undefined,
+        sent: { source: request.source, name: request.name },
       }
       if (this.continueFrom) this.continueFrom = { ...this.continueFrom, previousId: analysis.id }
       if (request.quiet) {
@@ -533,7 +534,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
       const mismatch = plan.manual ? servedBy(analysis, plan.via) : undefined
       if (mismatch) throw new ApiError(0, `${mismatch} The result was discarded.`)
       const features = await this.backend.api<{ prompt_coach?: boolean }>('/api/features').catch(() => ({ prompt_coach: false }))
-      const result: Result = { task: task.text, analysis, via: plan.via, truncated: task.truncated, at: new Date().toLocaleTimeString(), source: 'the chat', coachAvailable: Boolean(features.prompt_coach), project }
+      const result: Result = { task: task.text, analysis, via: plan.via, truncated: task.truncated, at: new Date().toLocaleTimeString(), source: 'the chat', coachAvailable: Boolean(features.prompt_coach), project, sent: { source: 'text' } }
       this.results.set(analysis.id, result)
       this.refreshed.fire()
       return result
@@ -698,7 +699,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
       const external = !isLocalProvider(provider)
       // The model the question names: the one that made the analysis, with this rule's answer to "does it leave?" (RES-02).
       const model: LlmOption = { ...(result.via ?? { id: '', provider, label: provider, model: null, source: '' }), external }
-      const what = result.wholeFile ? { source: 'file' as const, name: result.wholeFile.name } : { source: 'selection' as const }
+      const what = result.sent ?? { source: 'selection' as const }
       if (!consented && !(await this.confirmSend({ ...what, characters: result.task.length }, model))) return changed()
       const coach = await this.cancellable('AdaptAI: asking the Prompt Coach', signal =>
         this.backend.api<Coach>('/api/prompt-coach', 'POST', { analysis_id: result.analysis.id, task: result.task, mode, allow_external: external }, signal, result.analysis.provider),

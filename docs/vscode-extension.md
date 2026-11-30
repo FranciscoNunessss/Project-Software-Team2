@@ -537,6 +537,7 @@ Requirements F-IDE-04 and F-IDE-05 ([requirement](vscode-extension-requirement.m
 |---|---|
 | RES-01 | The message that follows an analysis names the backend (its address) and the model, so the user sees where the text went. A question before sending still appears only for an external model or a whole file. |
 | RES-02 | The Prompt Coach follows the same rule. LM Studio, Ollama and the demonstration model of the backend are not external: for them the Coach asks nothing about a selection, never says the text goes outside the machine, and sends no consent. Every other provider, one the extension does not know included, asks as before. When the analysed text was a whole file, the Coach request that uses that analysis again still asks, whatever the model and the `adaptai.confirmExternal` setting. |
+| RES-03 | RES-02 holds for every command that asks the Coach with an analysis made earlier, **Coach the clipboard** included: nothing goes to an external model without a question (unless the user chose not to be asked again, for text that is not a whole file), and a model that is not external asks nothing about that text. The question names what is sent now: the selection, the whole file, the clipboard text or the typed text. |
 
 **Chat participant (PAR).**
 

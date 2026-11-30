@@ -61,8 +61,13 @@ export type LearningView = {
   pattern: string | null
   goal: { text: string; suggested: boolean; progress: number; target: number; line: string } | null
   pending: { id: string; title: string; when: string }[]
-  pendingCount: number
+  /** Null when the list was not read: then `pendingNote` says why (PRG-03). */
+  pendingCount: number | null
+  pendingNote: string
 }
+
+/** The requests that failed for another reason than a server without that view. */
+export type Unread = { indicators?: boolean; inbox?: boolean }
 
 const dimensionLabel = (name: string | null) => (name ? DIMENSION_LABELS[name as QualityDimension] ?? name : '')
 
@@ -100,12 +105,16 @@ function trend(now: Level, before: Level | undefined): string {
 const isIndicators = (value: Partial<Indicators> | undefined): value is Indicators => Boolean(value && value.dimensions && Array.isArray(value.patterns) && value.feedback)
 
 /** What the Progress tab shows (PRG-01 to PRG-03). A figure the backend did not give is never made up. */
-export function learningView(surface: Surface, indicators: Partial<Indicators> | undefined, goal: Partial<WeeklyGoal> | undefined, inbox: Partial<Inbox> | undefined): LearningView {
+export function learningView(surface: Surface, indicators: Partial<Indicators> | undefined, goal: Partial<WeeklyGoal> | undefined, inbox: Partial<Inbox> | undefined, unread: Unread = {}): LearningView {
+  const listed = Array.isArray(inbox?.pending)
   const pending = (inbox?.pending ?? []).map(item => ({ id: item.analysis_id, title: item.title || 'Untitled task', when: item.created_at }))
-  const view: LearningView = { surface, available: true, note: '', numbers: null, axes: null, radarNote: '', pattern: null, goal: null, pending, pendingCount: inbox?.pending_count ?? pending.length }
+  // PRG-03: a list that was not read is not an empty one.
+  const pendingCount = listed ? inbox?.pending_count ?? pending.length : null
+  const pendingNote = listed ? '' : unread.inbox ? 'Your tasks without feedback could not be loaded. Try again in a moment.' : 'Tasks without feedback are not available from this server.'
+  const view: LearningView = { surface, available: true, note: '', numbers: null, axes: null, radarNote: '', pattern: null, goal: null, pending, pendingCount, pendingNote }
   if (!isIndicators(indicators)) {
     view.available = false
-    view.note = 'Your learning figures are not available from this server.'
+    view.note = unread.indicators ? 'Your learning figures could not be loaded. Try again in a moment.' : 'Your learning figures are not available from this server.'
     return view
   }
   // PRG-02: an older backend ignores the filter and answers for every task.

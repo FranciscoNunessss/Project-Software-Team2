@@ -105,6 +105,12 @@ const data = surface => ({ type: 'data', tab: 'progress', mine: learningView(sur
     assert.match(await page.locator('#main').innerText(), /not available from this server/)
     assert.equal(await page.getByText('Choices to confirm (0)').isVisible(), true)
   })
+  await check('prg_03 a list that could not be read is not drawn as empty', 340, async (page, post) => {
+    await post({ ...data('all'), mine: learningView('all', indicators, goal, undefined, { inbox: true }) })
+    const text = await page.locator('#main').innerText()
+    assert.match(text, /tasks without feedback could not be loaded/i)
+    assert.doesNotMatch(text, /No task is waiting|Tasks without feedback \(/)
+  })
   await check('prg_05 the analysis panel offers the dispute only where it is allowed', 1000, async (page, post, sent) => {
     const analysis = fixture()
     analysis.profile.request_quality = Object.fromEntries(['objective', 'context', 'constraints', 'risks', 'ambiguity', 'success_criteria', 'audience_format'].map(name => [name, { score: name === 'context' ? 0 : name === 'constraints' ? 1 : 2, reason: 'why' }]))

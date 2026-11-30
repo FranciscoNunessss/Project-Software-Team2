@@ -598,7 +598,7 @@ Requirements for the cards of the plan "What Remains". The tasks that change wha
 |---|---|
 | PRG-01 | The Progress tab shows three numbers (estimated savings, tasks solved, level with its trend) in the web app's words, the radar of the 7 dimensions with a text table, the weekly goal and the latest pattern with its sentence. Savings say "Not measured yet" until the backend measures them. |
 | PRG-02 | A filter chooses all tasks or IDE tasks. IDE tasks are shown only when the backend says it filtered (`range.surface` is `ide`); otherwise the page says the server cannot filter yet and shows no number as if it were filtered. |
-| PRG-03 | Tasks without feedback are listed and can be answered there (solved, solved after refining, not solved with a reason, skip). |
+| PRG-03 | Tasks without feedback are listed and can be answered there (solved, solved after refining, not solved with a reason, skip). When the list cannot be read, the page says so and shows no count and no "nothing is waiting"; the same holds for the figures, which say whether the server lacks them (404 or 405) or they could not be loaded. |
 | PRG-04 | A link opens the web app. |
 | PRG-05 | In the analysis panel, a dimension scored Missing or Partial can be disputed with a passage of the request, when the request is still in this window and the score is below its ceiling. The page shows the outcome. An external model asks for consent first. |
 

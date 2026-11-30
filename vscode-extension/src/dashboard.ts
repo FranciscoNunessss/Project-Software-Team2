@@ -13,7 +13,7 @@ import type { RelayAgent } from './relay'
 import { assessedBy, modelName, price, qualityView, summaryLine } from './format'
 import type { Result } from './analyse'
 import { beginTiming } from './diagnostics'
-import { DIMENSION_LABELS, DISPUTE_REFUSALS, learningView, type Inbox, type Indicators, type Surface, type WeeklyGoal } from './learning'
+import { DIMENSION_LABELS, DISPUTE_REFUSALS, learningView, type Inbox, type Indicators, type Surface, type Unread, type WeeklyGoal } from './learning'
 import type { QualityDimension } from './api'
 import { loadTeam, teamGoals, TEAM_WEEKS, type TeamRoute } from './team'
 
@@ -400,15 +400,21 @@ export class Dashboard implements vscode.WebviewViewProvider {
         get('/api/progress/activity'), get('/api/progress'), get('/api/progress/dashboard'), get('/api/progress/outcomes'), get('/api/progress/learning'), get('/api/progress/coaching'),
       ])
       const surface = this.surface
-      const optional = <T>(path: string) => api<T>(path).catch(() => undefined)
+      const unread: Unread = {}
+      // 404 and 405 mean the server lacks that view; any other failure means it was not read.
+      const optional = <T>(path: string, name?: keyof Unread) =>
+        api<T>(path).catch(error => {
+          if (name && !(error instanceof ApiError && (error.status === 404 || error.status === 405))) unread[name] = true
+          return undefined
+        })
       const [indicators, goal, inbox, groupGoals] = await Promise.all([
-        optional<Indicators>(surface === 'ide' ? '/api/progress/indicators?surface=ide' : '/api/progress/indicators'),
+        optional<Indicators>(surface === 'ide' ? '/api/progress/indicators?surface=ide' : '/api/progress/indicators', 'indicators'),
         optional<WeeklyGoal>('/api/progress/goal'),
-        optional<Inbox>('/api/progress/feedback'),
+        optional<Inbox>('/api/progress/feedback', 'inbox'),
         // A team goal counts all tasks, like the person's own goal: it is not an IDE figure.
         surface === 'all' ? optional<Parameters<typeof teamGoals>[0]>('/api/progress/team-goals') : undefined,
       ])
-      const mine = { ...learningView(surface, indicators, goal, inbox), teamGoals: teamGoals(groupGoals) }
+      const mine = { ...learningView(surface, indicators, goal, inbox, unread), teamGoals: teamGoals(groupGoals) }
       if (current()) this.awaitingFeedback = new Set(mine.pending.map(item => item.id))
       // Every figure failed: that is a backend problem, not an empty page.
       if (firstError && activity === undefined && progress === undefined && dashboard === undefined) throw firstError
@@ -2095,7 +2101,8 @@ function page(nonce: string, csp: string, tab: Tab): string {
     if (v.goal) out.push(card("This week's goal", null, el('p', null, el('strong', { text: v.goal.text }), v.goal.suggested ? el('span', { class: 'muted', text: ' (suggested)' }) : null), el('div', { class: 'track', role: 'progressbar', 'aria-label': 'Goal progress', 'aria-valuemin': 0, 'aria-valuemax': v.goal.target, 'aria-valuenow': v.goal.progress }, el('span', { class: 'fill', style: 'width:' + Math.min(100, (100 * v.goal.progress) / v.goal.target) + '%' })), el('p', { class: 'muted', text: v.goal.line })))
     for (const g of v.teamGoals || []) out.push(card('Team', g.title, el('p', null, el('strong', { text: g.text })), el('p', { class: 'muted', text: g.progress })))
     if (v.pattern) out.push(card('Latest pattern', null, el('p', { text: v.pattern })))
-    out.push(card('Feedback', 'Tasks without feedback (' + v.pendingCount + ')', ...(v.pending.length ? v.pending.map(feedbackRow) : [el('p', { class: 'muted', text: 'No task is waiting for your answer.' })])))
+    const waiting = v.pending.length ? v.pending.map(feedbackRow) : [el('p', { class: 'muted', role: 'status', text: v.pendingNote || 'No task is waiting for your answer.' })]
+    out.push(card('Feedback', 'Tasks without feedback' + (v.pendingCount === null ? '' : ' (' + v.pendingCount + ')'), ...waiting))
     out.push(el('div', { class: 'btns', style: 'margin-bottom:14px' }, el('button', { class: 'btn small', type: 'button', text: 'Open the web app', onclick: () => send('openWeb') })))
     return out
   }

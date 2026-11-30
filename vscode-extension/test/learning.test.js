@@ -190,6 +190,32 @@ test('prg_04 the link opens the web app, and says what to set when there is no a
   assert.deepEqual(vscode.env.opened, ['https://adaptai.example', 'http://localhost:5173'])
 })
 
+test('prg_03 a list of tasks that cannot be read is not shown as empty', async () => {
+  for (const [status, words] of [[500, /could not be loaded/], [404, /not available from this server/]]) {
+    dash.invalidateTabs()
+    responses['GET /api/progress/feedback'] = new ApiError(status, 'x')
+    await dash.handle({ type: 'tab', tab: 'progress' })
+    const { mine } = progressData()
+    assert.match(mine.pendingNote, words, String(status))
+    assert.equal(mine.pendingCount, null, 'no count is made up')
+    assert.equal(mine.numbers.length, 3, 'the other figures stay')
+  }
+  dash.invalidateTabs()
+  responses['GET /api/progress/feedback'] = { pending: [], pending_count: 0 }
+  await dash.handle({ type: 'tab', tab: 'progress' })
+  assert.deepEqual([progressData().mine.pendingNote, progressData().mine.pendingCount], ['', 0])
+})
+
+test('prg_03 figures that fail to load are not said to be missing from the server', async () => {
+  for (const [status, words] of [[500, /could not be loaded/], [404, /not available from this server/]]) {
+    dash.invalidateTabs()
+    responses['GET /api/progress/indicators'] = new ApiError(status, 'x')
+    await dash.handle({ type: 'tab', tab: 'progress' })
+    assert.match(progressData().mine.note, words, String(status))
+    assert.equal(progressData().mine.numbers, null)
+  }
+})
+
 // ---- disputes (PRG-05) ----------------------------------------------------------------------
 
 const TASK = 'Write a parser for the log file. It must not change the public API. Check it with the sample file.'

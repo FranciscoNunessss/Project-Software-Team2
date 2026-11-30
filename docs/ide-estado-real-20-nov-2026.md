@@ -8,8 +8,8 @@ Só o WS2 (extensão VS Code), contra as tarefas do plano "What Remains (from 28
 
 1. As tarefas do José Moura no plano estão **feitas no código e testadas de forma automática**: E0, E5, o registo de alterações de IA, L18, UX1 a UX5 e a documentação. E3 e E6 (Plus) não foram começadas. A pedido do José Moura, a extensão passou também a ter as **equipas** (Team Scope) da app web, só para leitura.
 2. **Quatro dependem de outras pessoas para cumprirem o critério por inteiro:** E0 precisa do endpoint do E0b (WS4); E5 precisa de ser avaliada no modelo de produção; o registo de IA precisa que o Architecture Owner seja informado; o filtro "IDE tasks" do L18 precisa que o backend o suporte.
-3. Extensão: **362 testes, 350 passam, 0 falham, 12 saltam** sem backend; esses 12 de integração passam **12 de 12** com um backend em modo demonstração. Os 5 testes de página em Chromium passam.
-4. Backend: **1032 testes**; 4 falham neste PC Windows por um ficheiro SQLite bloqueado (`WinError 32`), em código que este trabalho não altera. Os restantes passam. Cobertura total 96%. Lint e formatação passam.
+3. Extensão: **368 testes, 356 passam, 0 falham, 12 saltam** sem backend; esses 12 de integração passam **12 de 12** com um backend em modo demonstração. Os 5 testes de página em Chromium passam.
+4. Backend: **1058 testes** (corrida depois das correções): 1054 passam e 4 falham neste PC Windows por um ficheiro SQLite bloqueado (`WinError 32`), em código que este trabalho não altera. Lint e formatação passam. A cobertura total de 96% é da corrida anterior às correções.
 5. **Nada das alterações de 28 a 30 nov foi clicado numa janela real de VS Code.** Foram testadas com o VS Code simulado, em Chromium e contra o backend.
 6. O ramo `feature/ide-final` foi enviado, por cima da `develop` (`62a0026`), e o [pull request 103](https://github.com/FranciscoNunessss/Project-Software-Team2/pull/103) para a `develop` está aberto, **por rever e por juntar**.
 
@@ -34,10 +34,11 @@ Só o WS2 (extensão VS Code), contra as tarefas do plano "What Remains (from 28
 
 | Verificação | Resultado |
 | --- | --- |
-| Testes unitários da extensão (`pnpm test`, VS Code simulado) | 362: 350 passam, 0 falham, 12 saltam |
+| Testes unitários da extensão (`pnpm test`, VS Code simulado) | 368: 356 passam, 0 falham, 12 saltam |
 | Integração contra backend em modo demonstração, PostgreSQL local | 12 de 12 (a das equipas com `ADAPTAI_TEAM_MEMBER_VIEW=true`) |
 | Testes de página em Chromium (`pnpm test:page`: `page`, `page-layout`, `navigation`, `progress`, `team`) | Passam, sem erros na página |
-| Testes do backend com cobertura | 1032: 4 falham (`test_postgres.py`, importação de SQLite, `WinError 32`); o de segurança por linha precisa da variável `ADAPTAI_TEST_DATABASE_URL`, que o CI define, e passa com ela. Total 96%; os 4 módulos centrais 99% |
+| Testes do backend, depois das correções | 1058: 1054 passam e 4 falham (`test_postgres.py`, importação de SQLite, `WinError 32`), com `ADAPTAI_TEST_DATABASE_URL` definida |
+| Testes do backend com cobertura, antes das correções | 1032: 4 falham (`test_postgres.py`, importação de SQLite, `WinError 32`); o de segurança por linha precisa da variável `ADAPTAI_TEST_DATABASE_URL`, que o CI define, e passa com ela. Total 96%; os 4 módulos centrais 99% |
 | `ruff check` e `ruff format --check` | Passam |
 | Ensaio de remoção dos módulos opcionais (Coach e chat) | Sem os módulos: 848 passam, 5 falham e 13 ficam de fora. As 5 falhas são as mesmas da corrida completa (Windows e variável por definir), nenhuma devida à remoção |
 | Vistas da extensão contra respostas reais do backend (rubrica 2.2 forçada, dados sintéticos) | Os números, o radar, o objetivo, o padrão e as tarefas pendentes são lidos bem; disputa real respondida e a segunda recusada; `accepted` responde 404 |
@@ -52,6 +53,15 @@ Só o WS2 (extensão VS Code), contra as tarefas do plano "What Remains (from 28
 | O relatório de progresso em documento deixou de ter como abrir | O comando passou a abrir o separador | Botão **Open as a document**, com teste (commit `19560ac`) |
 | O diagnóstico de latência escrevia `other` para o separador e as rotas novas | Lista fixa por atualizar | Corrigido, com teste (commit `19560ac`) |
 | 1 dos 11 testes de integração falhava | A `develop` já permite mudar o feedback (L6); o teste esperava recusa | Teste atualizado |
+
+A revisão LLM do PR 103 (30 nov) encontrou mais quatro problemas, corrigidos depois dela:
+
+| Problema | Causa | Correção |
+| --- | --- | --- |
+| O Coach tratava como código pedidos que não são de código (um guião de filme, um texto com a palavra "terror") | Regras largas, e a distinção de maiúsculas perdida no tipo de erro | Regras estreitadas, com testes (commit `486dea4`). Continuam a ser regras: um pedido de código pode escapar |
+| A resposta ao Coach seguia como aceite sem o texto ser substituído, e o Apply a partir de uma análise não seguia | O pedido não dependia do resultado do Apply | Só uma substituição real é reportada, nos dois caminhos (commit `fbf8edb`) |
+| Um pedido falhado aparecia como "nenhuma tarefa à espera" | Falha tratada como lista vazia | A página diz que não conseguiu carregar, sem contagem (commit `b2c6f18`) |
+| Contestar uma passagem de várias linhas falhava em ficheiros do Windows | Fins de linha diferentes | A passagem é procurada com qualquer fim de linha (commit `e913ecd`) |
 
 ## 3. Capturas do painel
 

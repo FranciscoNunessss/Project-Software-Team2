@@ -45,6 +45,9 @@ type Request = {
   thenCoach?: boolean
   /** The result is shown by the AdaptAI page, so no document is opened. */
   quiet?: boolean
+  /** The chat session the analysis was asked in, and the analysis before it, so Retry stays there (FIX-01). */
+  sessionId?: string
+  previousId?: string
 }
 
 /** One analysis and what was done with it. */
@@ -69,6 +72,8 @@ export type Result = {
   coachMode?: CoachMode
   improved?: string
   error?: string
+  /** The last Coach request was cancelled by you, so its error is not a failure (FIX-02). */
+  cancelled?: boolean
 }
 
 export function explain(error: unknown, provider?: string): string {
@@ -218,7 +223,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
     const mode: CoachMode = configured === 'tips' || configured === 'edits' ? configured : 'rewrite'
     if (!result.coachAvailable) return void vscode.window.showWarningMessage('AdaptAI: Prompt Coach is not installed on this backend.')
     // A reused analysis did not go through the confirmation of this request, so the Coach asks for its own.
-    await this.coach(result, mode, !result.reused)
+    if (!(await this.coach(result, mode, !result.reused))) this.sayCoachFailed(result)
     if (result.improved) {
       await vscode.env.clipboard.writeText(result.improved)
       void vscode.window.showInformationMessage('AdaptAI: the improved prompt is on your clipboard. Paste it (Ctrl+V) where you wrote the original.')
@@ -241,7 +246,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
     if (!result) return undefined
     if (!result.coachAvailable) return void vscode.window.showWarningMessage('AdaptAI: Prompt Coach is not installed on this backend.')
     // A reused analysis did not go through the confirmation of this request, so the Coach asks for its own.
-    await this.coach(result, mode, !result.reused)
+    if (!(await this.coach(result, mode, !result.reused))) this.sayCoachFailed(result)
     if (mode === 'tips') {
       // Tips never change the text: they are shown with the analysis.
       if (result.coach && !result.error) await this.show(result, false)
@@ -256,12 +261,14 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
       await this.apply(result)
       return result
     }
-    this.improving = result
-    await this.diff(result)
+    // A snapshot: later requests on this analysis do not change what Apply writes until they replace it (FIX-03).
+    const waiting: Result = { ...result }
+    this.improving = waiting
+    await this.diff(waiting)
     await vscode.commands.executeCommand('setContext', 'adaptai.improving', true)
     // The notice can be missed or hidden; the diff's title bar carries the same two buttons.
     const choice = await vscode.window.showInformationMessage('AdaptAI: apply the improved prompt?', 'Apply', 'Not now')
-    if (choice === 'Apply') await this.applyImprovement(result)
+    if (choice === 'Apply') await this.applyImprovement(waiting)
     return result
   }
 
@@ -342,7 +349,8 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
   /** Repeats the latest request exactly (same text), after a failure or to refresh a result. */
   async retry(): Promise<Result | undefined> {
     if (!this.lastRequest) return void vscode.window.showInformationMessage('AdaptAI: there is nothing to retry yet.')
-    return this.run(this.lastRequest)
+    // Retry only analyses, so it must not announce the Coach request of the attempt that failed (FIX-01).
+    return this.run({ ...this.lastRequest, thenCoach: false, quiet: false })
   }
 
   /** Language, framework and test runner of the project as one short line, or an empty text when the setting is off or nothing is detected. */
@@ -478,7 +486,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
     const options = await this.options()
     if (!options) return undefined
     const project = await this.projectLine()
-    const plan = analysisPlan(task.text, options, { chat: this.chatModel(options), sessionId: this.continueFrom?.sessionId, previousId: this.continueFrom?.previousId, context: project })
+    const plan = analysisPlan(task.text, options, { chat: this.chatModel(options), sessionId: request.sessionId ?? this.continueFrom?.sessionId, previousId: request.previousId ?? this.continueFrom?.previousId, context: project })
     if ('error' in plan) return void vscode.window.showWarningMessage(`AdaptAI: ${plan.error}`)
     if (!(await this.confirmSend({ source: request.source, name: request.name, characters: task.text.length, noSelection: request.noSelection, thenCoach: request.thenCoach }, plan.via))) return undefined
     const started = Date.now()
@@ -520,6 +528,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
   async analyseText(text: string, extra: { sessionId?: string; previousId?: string; signal?: AbortSignal; quiet?: boolean; thenCoach?: boolean } = {}): Promise<Result | undefined> {
     this.lastError = undefined
     if (!(await this.signedIn())) return undefined
+    this.lastRequest = { raw: text, source: 'text', sessionId: extra.sessionId, previousId: extra.previousId }
     const task = taskFrom(text, text)
     const secrets = secretsIn(task.text)
     if (secrets.length) {
@@ -671,26 +680,36 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
       { title: 'AdaptAI: what should the Prompt Coach give you?', ignoreFocusOut: true },
     )
     if (!picked) return
-    await this.coach(result, picked.mode)
+    if (!(await this.coach(result, picked.mode))) return this.sayCoachFailed(result)
     if (result.improved) {
+      // A new proposal for the analysis whose diff is waiting takes its place.
+      if (this.improving?.analysis.id === result.analysis.id) this.improving = { ...result }
       const choice = await vscode.window.showInformationMessage('AdaptAI: improved text ready.', 'Show diff', result.target ? 'Apply' : 'Open as new file', 'Copy')
       if (choice === 'Show diff') await this.diff(result)
       else if ((choice === 'Apply' || choice === 'Open as new file') && (await this.apply(result))) {
-        // The diff of this proposal may still be waiting: it is answered now.
-        if (this.improving === result) await this.settleImprovement()
+        // A diff of this analysis may still be waiting: it is answered now.
+        if (this.improving?.analysis.id === result.analysis.id) await this.settleImprovement()
         void this.reportCoach(result, true)
       }
       else if (choice === 'Copy') await vscode.env.clipboard.writeText(result.improved)
     }
   }
 
-  async coach(result: Result, mode: CoachMode, consented = false): Promise<void> {
-    const changed = () => {
+  /** A warning for a Coach request of a command that failed: the analysis may not be open to say it (FIX-02). */
+  private sayCoachFailed(result: Result): void {
+    if (result.error && !result.cancelled) void vscode.window.showWarningMessage(`AdaptAI: the Prompt Coach failed. ${result.error}`)
+  }
+
+  /** True when the Coach answered; false when the request failed or was cancelled. */
+  async coach(result: Result, mode: CoachMode, consented = false): Promise<boolean> {
+    const changed = (answered = false) => {
       this.lensChanged.fire()
       this.refreshed.fire()
       // Refresh an open preview or source view of this analysis.
       this.virtualRefresh.fire(vscode.Uri.from({ scheme: ANALYSIS_SCHEME, path: `/${result.analysis.id}.md` }))
+      return answered
     }
+    result.cancelled = false
     result.error = undefined
     try {
       const settings = await this.backend.api<{ enabled: boolean }>('/api/prompt-coach/settings')
@@ -716,9 +735,11 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
       result.improved = improvedText(result.task, coach, mode)
     } catch (error) {
       const message = explain(error, result.analysis.provider)
-      result.error = isCancel(message) ? 'The Prompt Coach request was cancelled.' : message
+      result.cancelled = isCancel(message)
+      result.error = result.cancelled ? 'The Prompt Coach request was cancelled.' : message
+      return changed()
     }
-    changed()
+    return changed(true)
   }
 
   async diff(result: Result): Promise<void> {

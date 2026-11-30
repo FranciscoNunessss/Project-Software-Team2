@@ -32,6 +32,7 @@ async function backendStub(mode = {}) {
       return send({ id: `chat-${state.chats}`, title: 'New chat', message_count: 0, messages: [] }, 201)
     }
     if (request.url === '/api/chats' && request.method === 'GET') return send(mode.list ?? [{ id: 'chat-1', title: 'First chat', created_at: 't', message_count: 2 }])
+    if (request.url === '/api/analyze' && mode.analyzeFails?.(parsed)) return send({ detail: 'provider_unavailable' }, 502)
     if (request.url === '/api/analyze') return send(fixture({ session_id: parsed.session_id ?? 's-new', id: parsed.previous_analysis_id ? 'a2' : 'a1' }))
     if (/\/api\/chats\/[^/]+\/messages(\/[^/]+\/retry)?$/.test(request.url) && request.method === 'POST') {
       state.messages.push({ url: request.url, body: parsed })
@@ -280,6 +281,25 @@ test('/analyse runs inside the chat session, shows the result, and a later messa
     await chat.analyse('Compare two API designs, in detail', sink(), live())
     const second = server.hits.filter(hit => hit.url === '/api/analyze').map(hit => JSON.parse(hit.body))[1]
     assert.equal(second.previous_analysis_id, 'a1', 'a re-analysis names the previous one')
+  } finally {
+    await server.close()
+  }
+})
+
+test('fix_01 Retry after a failed /analyse repeats that text in the chat session, not an older one', async () => {
+  reset()
+  let fail = false
+  const { server, chat, analyser } = await backendStub({ analyzeFails: () => fail })
+  try {
+    vscode.env.clipboard.text = 'An older task from the clipboard.'
+    await analyser.fromClipboard()
+    fail = true
+    await chat.analyse('Compare two API designs', sink(), live())
+    fail = false
+    await analyser.retry()
+    const last = server.hits.filter(hit => hit.url === '/api/analyze').map(hit => JSON.parse(hit.body)).at(-1)
+    assert.equal(last.task, 'Compare two API designs')
+    assert.equal(last.session_id, 'chat-1')
   } finally {
     await server.close()
   }

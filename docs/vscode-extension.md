@@ -540,6 +540,15 @@ Requirements F-IDE-04 and F-IDE-05 ([requirement](vscode-extension-requirement.m
 | RES-03 | RES-02 holds for every command that asks the Coach with an analysis made earlier, **Coach the clipboard** included: nothing goes to an external model without a question (unless the user chose not to be asked again, for text that is not a whole file), and a model that is not external asks nothing about that text. The question names what is sent now: the selection, the whole file, the clipboard text or the typed text. |
 | RES-04 | The question before a Coach request names the model that made the analysis, which is the one the Coach uses, also when the assessor handed the task over to another model. It says the text is sent to the Prompt Coach, not that it is analysed, and its button is **Send**. |
 
+**Fixes found in testing (FIX).** Defects found while testing the extension on 30 Nov 2026.
+
+| Id | Requirement |
+|---|---|
+| FIX-01 | **AdaptAI: Retry** repeats the latest analysis, wherever it was asked (a command, the panel or `@adaptai /analyse`), with the same text and in the same session. It never repeats an older one. It only analyses: its question announces no Coach request, and the message that follows offers the Coach. |
+| FIX-02 | When a Coach request made from **Improve the prompt**, **Coach the clipboard** or the Coach on an analysis fails, a warning says so with the reason, also when the analysis was made earlier and no document opens. A request you cancelled adds no warning. |
+| FIX-03 | A new Coach request leaves a proposal that is still waiting as it is until a new proposal replaces it: when the new request fails or is cancelled, **Apply** still applies the proposal in the diff. |
+| FIX-04 | After asking the Coach on an analysis, only the proposal of that request is offered: a request that failed or was cancelled offers no earlier text. |
+
 **Chat participant (PAR).**
 
 | Id | Requirement |

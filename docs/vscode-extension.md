@@ -600,7 +600,7 @@ Requirements for the cards of the plan "What Remains". The tasks that change wha
 | PRG-02 | A filter chooses all tasks or IDE tasks. IDE tasks are shown only when the backend says it filtered (`range.surface` is `ide`); otherwise the page says the server cannot filter yet and shows no number as if it were filtered. |
 | PRG-03 | Tasks without feedback are listed and can be answered there (solved, solved after refining, not solved with a reason, skip). When the list cannot be read, the page says so and shows no count and no "nothing is waiting"; the same holds for the figures, which say whether the server lacks them (404 or 405) or they could not be loaded. |
 | PRG-04 | A link opens the web app. |
-| PRG-05 | In the analysis panel, a dimension scored Missing or Partial can be disputed with a passage of the request, when the request is still in this window and the score is below its ceiling. The page shows the outcome. An external model asks for consent first. |
+| PRG-05 | In the analysis panel, a dimension scored Missing or Partial can be disputed with a passage of the request, when the request is still in this window and the score is below its ceiling. The page shows the outcome. A passage of several lines is found whatever the line endings of the file, and is sent as the request writes it. An external model asks for consent first. |
 
 **One side panel (VIEW, task UX1).**
 

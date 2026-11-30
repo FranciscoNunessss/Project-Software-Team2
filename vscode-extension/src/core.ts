@@ -82,6 +82,12 @@ export function safeRequest(method: string, headers: Record<string, string>): { 
 
 // ---- what is sent ---------------------------------------------------------------------------------
 
+/** The passage as the request writes it (PRG-05): the page's text box ends lines with \n, a Windows file with \r\n. */
+export function passageIn(task: string, typed: string): string | undefined {
+  const lines = typed.split(/\r\n|\r|\n/).map(line => line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  return new RegExp(lines.join('(?:\\r\\n|\\r|\\n)')).exec(task)?.[0]
+}
+
 /** The text to analyse: the selection, else the whole document. Over the API limit it is cut and flagged. */
 export function taskFrom(selection: string, document: string): { text: string; source: 'selection' | 'file'; truncated: boolean } {
   const picked = selection.trim() ? selection : document

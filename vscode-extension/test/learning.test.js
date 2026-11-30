@@ -255,6 +255,18 @@ test('prg_05 the passage goes to the backend after consent, and the outcome is s
   assert.equal(changed, 1)
 })
 
+test('prg_05 a passage of several lines is found in a file with Windows line endings', async () => {
+  const task = 'Write a parser (v2) for the log.\r\nCheck it with the sample file.\r\nThen stop.'
+  analyser.results.set('a5', result(analysed({ provider: 'lmstudio' }), task))
+  responses['POST /api/analyses/a5/quality-dispute'] = { dimension: 'context', accepted: false, score_before: 0, score_after: 0, code: 'x' }
+  // The page's text box ends its lines with \n.
+  answers.push({ passage: 'Write a parser (v2) for the log.\nCheck it with the sample file.' })
+  await dash.handle({ type: 'dispute', id: 'a5', dimension: 'context' })
+  const sent = calls.find(c => c[0] === 'POST')?.[2]
+  assert.equal(sent?.passage, 'Write a parser (v2) for the log.\r\nCheck it with the sample file.')
+  assert.equal(sent.task, task, 'the request goes unchanged: the backend compares it with what it analysed')
+})
+
 test('prg_05 a local model needs no consent; a refused dispute says so', async () => {
   analyser.results.set('a2', result(analysed({ id: 'a2', provider: 'lmstudio' })))
   responses['POST /api/analyses/a2/quality-dispute'] = { dimension: 'context', accepted: false, score_before: 0, score_after: 0, code: 'x' }

@@ -6,7 +6,7 @@ import type { ChatMessage, ChatService, ChatSummary } from './chat'
 import type { Analysis, Candidate, CoachMode, LlmOptions } from './api'
 import { CAPABILITIES, PROVIDERS, consentText, describeEvaluation, type CatalogueModel, type Evaluation, type PersonalConfig } from './models'
 import { CONSENT, type ProgressReport, type Settings } from './profile'
-import { describeFailure } from './core'
+import { describeFailure, passageIn } from './core'
 import { buildMessage, splitMessage, type SelectionView } from './codemsg'
 import { describeSelection, readSelection } from './selection'
 import type { RelayAgent } from './relay'
@@ -949,9 +949,10 @@ export class Dashboard implements vscode.WebviewViewProvider {
       confirm: 'Send dispute',
     })
     if (!form) return
-    const passage = String(form.passage ?? '').trim()
-    if (passage.length < 3 || passage.length > 1000) return this.toast('err', 'Copy between 3 and 1000 characters of your request.')
-    if (!result.task.includes(passage)) return this.toast('err', 'That passage is not in the request you analysed.')
+    const typed = String(form.passage ?? '').trim()
+    const passage = passageIn(result.task, typed)
+    if (typed.length < 3 || (passage ?? typed).length > 1000) return this.toast('err', 'Copy between 3 and 1000 characters of your request.')
+    if (passage === undefined) return this.toast('err', 'That passage is not in the request you analysed.')
     const provider = result.analysis.provider
     const external = EXTERNAL_PROVIDERS.includes(provider)
     if (external && !(await this.confirm('Send to an external model?', `Your request and the passage are sent to ${provider}${result.analysis.assessment_model ? ` (${result.analysis.assessment_model})` : ''} to check this part.`, 'Send'))) return

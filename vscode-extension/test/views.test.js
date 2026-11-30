@@ -48,6 +48,7 @@ test('view_01 Analyse, Chat and Progress are the main tabs; the others are secon
     ['Analyse', 'analysis', false],
     ['Chat', 'analyse', false],
     ['Progress', 'progress', false],
+    ['Team', 'team', true],
     ['Profile', 'profile', true],
     ['LLM config', 'models', true],
     ['Shortcuts', 'shortcuts', true],

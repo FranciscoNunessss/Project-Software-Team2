@@ -15,10 +15,11 @@ import type { Result } from './analyse'
 import { beginTiming } from './diagnostics'
 import { DIMENSION_LABELS, DISPUTE_REFUSALS, learningView, type Inbox, type Indicators, type Surface, type WeeklyGoal } from './learning'
 import type { QualityDimension } from './api'
+import { loadTeam, teamGoals, TEAM_WEEKS, type TeamRoute } from './team'
 
 /** `analysis` is the Analyse tab; `analyse` is the Chat tab, which kept its first name. */
-type Tab = 'analysis' | 'analyse' | 'progress' | 'profile' | 'models' | 'shortcuts'
-const TABS: Tab[] = ['analysis', 'analyse', 'progress', 'profile', 'models', 'shortcuts']
+type Tab = 'analysis' | 'analyse' | 'progress' | 'team' | 'profile' | 'models' | 'shortcuts'
+const TABS: Tab[] = ['analysis', 'analyse', 'progress', 'team', 'profile', 'models', 'shortcuts']
 /** Commands the Shortcuts page may run: they need nothing but a click. */
 const RUNNABLE = ['analyseSelection', 'analyseClipboard', 'analyseInput', 'improvePrompt', 'coachClipboard', 'testConnection', 'checkConnection', 'openProgress', 'chatNew', 'openSettings']
 const SWITCHES = ['save_enabled', 'use_enabled', 'conversation_memory_enabled', 'coaching_auto_enabled', 'coach', 'auto_analyse'] as const
@@ -94,6 +95,8 @@ export class Dashboard implements vscode.WebviewViewProvider {
 
   /** The filter of the Progress tab (PRG-02). */
   private surface: Surface = 'all'
+  /** The Team screen on show: the list, one group's dashboard or sharing, or the comparison. */
+  private teamRoute: TeamRoute = { view: 'list', weeks: 4 }
   /** The tasks the Progress tab listed as waiting for feedback: only those can be answered from it. */
   private awaitingFeedback = new Set<string>()
   /** Called after an answer or a dispute changed the learning figures. */
@@ -208,8 +211,8 @@ export class Dashboard implements vscode.WebviewViewProvider {
     run.promise = (async () => {
       await Promise.allSettled([this.tabContent('analyse')])
       if (this.preloadRun !== run || this.scopeKey() !== scope || this.authRejected) return
-      // The Analyse tab shows what the extension already holds: there is nothing to fetch for it.
-      await Promise.allSettled(TABS.filter(tab => tab !== 'analyse' && tab !== 'analysis').map(tab => this.tabContent(tab)))
+      // The Analyse tab shows what the extension already holds, and the teams are read when asked for.
+      await Promise.allSettled(TABS.filter(tab => tab !== 'analyse' && tab !== 'analysis' && tab !== 'team').map(tab => this.tabContent(tab)))
     })()
     return run.promise
   }
@@ -248,6 +251,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
       this.analyser.results.clear()
       this.analyser.continueFrom = undefined
       this.chatOverride = undefined
+      this.teamRoute = { view: 'list', weeks: 4 }
       for (const resolve of this.dialogs.values()) resolve(undefined)
       this.dialogs.clear()
       this.post({ type: 'resetTabs', signedOut: this.backend.auth === 'none' })
@@ -275,7 +279,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
   }
 
   private tabKey(tab: Tab): string {
-    return JSON.stringify([this.scopeKey(), tab, tab === 'analyse' ? this.chat.current : undefined, tab === 'analyse' || tab === 'models' ? vscode.workspace.getConfiguration('adaptai').get('chatModel', '') : undefined])
+    return JSON.stringify([this.scopeKey(), tab, tab === 'analyse' ? this.chat.current : undefined, tab === 'analyse' || tab === 'models' ? vscode.workspace.getConfiguration('adaptai').get('chatModel', '') : undefined, tab === 'team' ? this.teamRoute : undefined])
   }
 
   private publishTab(tab: Tab, data: Record<string, unknown>, refreshing = false, refreshError?: string): void {
@@ -376,6 +380,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
       }
     }
     if (tab === 'analysis') return {}
+    if (tab === 'team') return { team: await loadTeam(this.teamRoute, api) }
     if (tab === 'shortcuts') {
       const json = vscode.extensions.getExtension('adaptai-dev.adaptai')?.packageJSON as { contributes?: { commands?: { command: string; title: string }[]; keybindings?: { command: string; key: string; mac?: string }[] } } | undefined
       const titles = new Map((json?.contributes?.commands ?? []).map(item => [item.command, item.title]))
@@ -396,12 +401,14 @@ export class Dashboard implements vscode.WebviewViewProvider {
       ])
       const surface = this.surface
       const optional = <T>(path: string) => api<T>(path).catch(() => undefined)
-      const [indicators, goal, inbox] = await Promise.all([
+      const [indicators, goal, inbox, groupGoals] = await Promise.all([
         optional<Indicators>(surface === 'ide' ? '/api/progress/indicators?surface=ide' : '/api/progress/indicators'),
         optional<WeeklyGoal>('/api/progress/goal'),
         optional<Inbox>('/api/progress/feedback'),
+        // A team goal counts all tasks, like the person's own goal: it is not an IDE figure.
+        surface === 'all' ? optional<Parameters<typeof teamGoals>[0]>('/api/progress/team-goals') : undefined,
       ])
-      const mine = learningView(surface, indicators, goal, inbox)
+      const mine = { ...learningView(surface, indicators, goal, inbox), teamGoals: teamGoals(groupGoals) }
       if (current()) this.awaitingFeedback = new Set(mine.pending.map(item => item.id))
       // Every figure failed: that is a backend problem, not an empty page.
       if (firstError && activity === undefined && progress === undefined && dashboard === undefined) throw firstError
@@ -1205,6 +1212,17 @@ export class Dashboard implements vscode.WebviewViewProvider {
       }
       case 'openWeb':
         return this.openWebApp()
+      case 'teamOpen': {
+        const open = str('view')
+        if (open === 'list' || open === 'compare') this.teamRoute = { view: open, weeks: this.teamRoute.weeks }
+        else if ((open === 'dashboard' || open === 'sharing') && str('id') && str('id').length <= 100) this.teamRoute = { view: open, id: str('id'), weeks: this.teamRoute.weeks }
+        else return
+        return this.reload()
+      }
+      case 'teamWeeks':
+        if (typeof message.weeks !== 'number' || !TEAM_WEEKS.includes(message.weeks)) return
+        this.teamRoute = { ...this.teamRoute, weeks: message.weeks }
+        return this.reload()
       case 'dispute':
         return this.dispute(str('id'), str('dimension'))
       case 'export':
@@ -1567,10 +1585,11 @@ function page(nonce: string, csp: string, tab: Tab): string {
   body[class*=vscode-high-contrast] :is(.nav button.on, .tabsmall button.on, .opt.on, [aria-pressed=true], .btn.primary) { border: 2px solid var(--vscode-contrastActiveBorder, var(--focus)); }
   body[class*=vscode-high-contrast] :is(.track, .dots i) { outline: 1px solid var(--vscode-contrastBorder, CanvasText); }
   .metrics.top3 p { margin-top: 4px; } details.more > summary { cursor: pointer; font-weight: 600; margin: 6px 0 12px; }
+  .scrollx { overflow-x: auto; } .scrollx td, .scrollx th { white-space: nowrap; }
   svg.radar { width: 100%; max-width: 430px; height: auto; display: block; margin: 8px auto; } .radar-ring { fill: none; stroke: var(--line); } .radar-shape { fill: color-mix(in srgb, var(--bar) 25%, transparent); stroke: var(--bar); stroke-width: 2; } .radar-label { fill: var(--ink); font-size: 13px; }
   table.levels th p { font-weight: 400; } table.levels th { color: var(--ink); } table.levels thead th { color: var(--muted); }
   .fb { border-top: 1px solid var(--line); padding: 12px 0; display: grid; gap: 6px; } .fb:first-of-type { border-top: 0; } .fbtitle { font-weight: 600; overflow-wrap: anywhere; }
-  .nav button.second { font-size: 11.5px; font-weight: 400; } @media (min-width: 900px) { .nav button[data-tab=profile] { margin-top: 14px; } } .result > .card { margin-bottom: 14px; }
+  .nav button.second { font-size: 11.5px; font-weight: 400; } @media (min-width: 900px) { .nav button[data-tab=team] { margin-top: 14px; } } .result > .card { margin-bottom: 14px; }
   [hidden] { display: none !important; }
 </style></head>
 <body>
@@ -1578,7 +1597,7 @@ function page(nonce: string, csp: string, tab: Tab): string {
   <div class="brand"><span class="mark">✦</span>AdaptAI</div>
   <button class="btn newchat" id="newchat">＋ New chat</button>
   <nav class="nav" id="nav">
-    <button data-tab="analysis">Analyse</button><button data-tab="analyse">Chat</button><button data-tab="progress">Progress</button><button data-tab="profile" class="second">Profile</button><button data-tab="models" class="second">LLM config</button><button data-tab="shortcuts" class="second">Shortcuts</button>
+    <button data-tab="analysis">Analyse</button><button data-tab="analyse">Chat</button><button data-tab="progress">Progress</button><button data-tab="team" class="second">Team</button><button data-tab="profile" class="second">Profile</button><button data-tab="models" class="second">LLM config</button><button data-tab="shortcuts" class="second">Shortcuts</button>
   </nav>
   <div class="foot"><span id="acct"></span><div style="display:grid;gap:6px;margin-top:10px"><button class="btn small" id="signout" hidden>Sign out</button><button class="btn small" id="gear">Settings</button></div></div>
 </aside>
@@ -2041,11 +2060,11 @@ function page(nonce: string, csp: string, tab: Tab): string {
 
   // My progress in the IDE (PRG-01 to PRG-04): the compact view first, the other figures folded under it.
   let moreOpen = false
-  function radar(axes) {
+  function radar(axes, whose) {
     const centre = 130, radius = 90
     const point = (i, value) => { const a = -Math.PI / 2 + (2 * Math.PI * i) / axes.length; return [centre + Math.cos(a) * radius * (value / 4), centre + Math.sin(a) * radius * (value / 4)] }
     const ring = value => axes.map((_, i) => point(i, value).join(',')).join(' ')
-    const svg = sv('svg', { class: 'radar', viewBox: '-100 0 460 260', role: 'img', 'aria-label': 'Your level on each of the 7 dimensions: ' + axes.map(a => a.name + ' ' + (a.level ? a.word : 'no level yet')).join('; ') })
+    const svg = sv('svg', { class: 'radar', viewBox: '-100 0 460 260', role: 'img', 'aria-label': (whose || 'Your level') + ' on each of the 7 dimensions: ' + axes.map(a => a.name + ' ' + (a.level ? a.word : 'no level yet')).join('; ') })
     for (const value of [1, 2, 3, 4]) svg.append(sv('polygon', { class: 'radar-ring', points: ring(value) }))
     axes.forEach((a, i) => {
       const end = point(i, 4), at = point(i, 4.9)
@@ -2074,6 +2093,7 @@ function page(nonce: string, csp: string, tab: Tab): string {
       out.push(card('Your 7 dimensions', 'How you describe tasks', radar(v.axes), table))
     } else if (v.radarNote) out.push(card('Your 7 dimensions', 'How you describe tasks', el('p', { class: 'muted', text: v.radarNote })))
     if (v.goal) out.push(card("This week's goal", null, el('p', null, el('strong', { text: v.goal.text }), v.goal.suggested ? el('span', { class: 'muted', text: ' (suggested)' }) : null), el('div', { class: 'track', role: 'progressbar', 'aria-label': 'Goal progress', 'aria-valuemin': 0, 'aria-valuemax': v.goal.target, 'aria-valuenow': v.goal.progress }, el('span', { class: 'fill', style: 'width:' + Math.min(100, (100 * v.goal.progress) / v.goal.target) + '%' })), el('p', { class: 'muted', text: v.goal.line })))
+    for (const g of v.teamGoals || []) out.push(card('Team', g.title, el('p', null, el('strong', { text: g.text })), el('p', { class: 'muted', text: g.progress })))
     if (v.pattern) out.push(card('Latest pattern', null, el('p', { text: v.pattern })))
     out.push(card('Feedback', 'Tasks without feedback (' + v.pendingCount + ')', ...(v.pending.length ? v.pending.map(feedbackRow) : [el('p', { class: 'muted', text: 'No task is waiting for your answer.' })])))
     out.push(el('div', { class: 'btns', style: 'margin-bottom:14px' }, el('button', { class: 'btn small', type: 'button', text: 'Open the web app', onclick: () => send('openWeb') })))
@@ -2140,6 +2160,78 @@ function page(nonce: string, csp: string, tab: Tab): string {
     // Kept at the click (also fired by the keyboard): the next refresh draws the section again.
     fold.addEventListener('click', () => { moreOpen = !more.open })
     return head.concat(mineCards(d.mine), more)
+  }
+
+  // Team (TEAM-01 to TEAM-08): read only. The words come from team.ts; the changes are made in the web app.
+  const teamOpen = (view, id) => { main.scrollTop = 0; window.scrollTo(0, 0); send('teamOpen', id ? { view, id } : { view }) }
+  const muted = text => el('p', { class: 'muted', text })
+  const alertLine = text => el('div', { class: 'err', role: 'alert', style: 'margin-bottom:14px', text })
+  const teamWeb = text => text ? card('In the web app', null, muted(text), el('div', { class: 'btns', style: 'margin-top:8px' }, el('button', { class: 'btn small', type: 'button', text: 'Open the web app', onclick: () => send('openWeb') }))) : null
+  const teamBack = () => el('div', { class: 'btns', style: 'margin-bottom:12px' }, el('button', { class: 'btn small', type: 'button', text: '← Teams', onclick: () => teamOpen('list') }))
+  const teamTiles = tiles => tiles.length ? el('dl', { class: 'metrics' }, tiles.map(x => el('div', null, el('dt', { text: x.label }), el('dd', { text: x.value }), muted(x.detail)))) : null
+  const teamPeriod = weeks => {
+    const select = el('select', { 'aria-label': 'Period', onchange: () => send('teamWeeks', { weeks: Number(select.value) }) }, [4, 8, 12].map(n => el('option', { value: String(n), text: 'Last ' + n + ' weeks', selected: n === weeks })))
+    return el('label', { class: 'btns', style: 'margin-bottom:14px' }, 'Period ', select)
+  }
+  const wideTable = (label, head, body) => el('div', { class: 'scrollx', tabIndex: 0, role: 'group', 'aria-label': label }, el('table', { class: 'levels' }, el('thead', null, el('tr', null, head)), el('tbody', null, body)))
+  function teamList(t) {
+    const out = intro('Team Scope', 'Your teams.', 'Groups and how each group uses AI. Managers see group totals, and a person only when they opt in; never what anyone wrote.')
+    if (t.note) out.push(el('p', { class: 'banner', role: 'status', text: t.note }))
+    if (t.compare) out.push(el('div', { class: 'btns', style: 'margin-bottom:14px' }, el('button', { class: 'btn small', type: 'button', text: 'Compare groups', onclick: () => teamOpen('compare') })))
+    for (const o of t.organisations) out.push(card(o.tag, o.name, o.empty ? muted(o.empty) : null, ...o.groups.map(g => el('div', { class: 'row' }, el('div', { class: 'w' }, el('div', { text: g.name }), muted(g.detail)), el('div', { class: 'btns' },
+      g.dashboard ? el('button', { class: 'btn small', type: 'button', text: 'Dashboard', 'aria-label': 'Dashboard of ' + g.name, onclick: () => teamOpen('dashboard', g.id) }) : null,
+      g.sharing ? el('button', { class: 'btn small', type: 'button', text: 'Sharing', 'aria-label': 'Sharing in ' + g.name, onclick: () => teamOpen('sharing', g.id) }) : null)))))
+    out.push(teamWeb(t.web))
+    return out
+  }
+  function teamLearning(l) {
+    const out = [el('h2', { text: 'How the group learns', style: 'margin:22px 0 4px' }), muted(l.lead)]
+    if (!l.axes) out.push(card('Dimensions', null, muted(l.radarNote)))
+    else out.push(card('Dimensions', 'Typical level', radar(l.axes, 'Typical level of the group'), el('table', { class: 'levels' }, el('thead', null, el('tr', null, el('th', { text: 'Dimension' }), el('th', { text: 'Typical level' }))), el('tbody', null, l.rows.map(r => el('tr', null, el('th', null, r.name, muted(r.detail)), el('td', { text: r.level })))))))
+    out.push(card('Group patterns', null, ...(l.patterns.length ? l.patterns.map(p => el('div', { style: 'margin-bottom:10px' }, el('p', null, el('strong', { text: p.text })), p.advice ? muted(p.advice) : null)) : [muted('No shared pattern to show.')])))
+    out.push(teamTiles(l.tiles))
+    out.push(card('Team goal this week', null, ...(l.goal ? [el('p', null, el('strong', { text: l.goal.text })), muted(l.goal.progress)] : [muted('No team goal yet.')])))
+    return out
+  }
+  function teamDashboard(t) {
+    const out = [teamBack(), ...intro('Group dashboard', t.name, t.lead), teamPeriod(t.weeks)]
+    if (t.error) out.push(alertLine(t.error), teamWeb(t.web))
+    if (t.error) return out
+    for (const note of t.notes) out.push(el('p', { class: 'banner', role: 'note', text: note }))
+    if (t.notEnough) out.push(card('Group', null, el('p', { text: t.notEnough })))
+    out.push(teamTiles(t.tiles))
+    if (t.table.length) out.push(card('By week', null, wideTable('Figures by week', ['Week of', 'Tokens', 'Est. cost', 'Resolved', 'Took recommendation', 'Over / under'].map(text => el('th', { scope: 'col', text })), t.table.map(w => el('tr', null, el('th', { scope: 'row', text: w.week }), w.cells ? w.cells.map(text => el('td', { text })) : el('td', { colSpan: 5, class: 'muted', text: 'Not enough members this week' }))))))
+    if (t.learning) out.push(...teamLearning(t.learning))
+    else if (t.learningNote) out.push(alertLine(t.learningNote))
+    out.push(teamWeb(t.web))
+    return out
+  }
+  function teamSharing(t) {
+    const out = [teamBack(), ...intro('Sharing', t.name, t.lead)]
+    if (t.error) out.push(alertLine(t.error))
+    if (t.off) out.push(card('Individual view', null, el('p', { text: t.off })))
+    if (t.state) out.push(card('Your choice', null, el('p', { role: 'status', text: t.state })))
+    out.push(teamWeb(t.web))
+    const m = t.mirror
+    if (m) out.push(card('Mirror view', m.title, ...(m.error ? [muted(m.error)] : [
+      muted(m.summary),
+      m.axes ? radar(m.axes, 'Level') : null,
+      el('table', { class: 'levels' }, el('thead', null, el('tr', null, el('th', { text: 'Dimension' }), el('th', { text: 'Level' }))), el('tbody', null, m.rows.map(r => el('tr', null, el('th', null, r.name, muted('Based on ' + r.basis)), el('td', { text: r.level }))))),
+      ...(m.patterns.length ? m.patterns.map(text => el('p', { text })) : [muted('No patterns yet.')]),
+    ])))
+    return out
+  }
+  function teamCompare(t) {
+    const out = [teamBack(), ...intro('Compare groups', 'Your groups side by side.', t.lead), teamPeriod(t.weeks)]
+    if (t.error) out.push(alertLine(t.error))
+    for (const note of t.notes) out.push(el('p', { class: 'banner', role: 'note', text: note }))
+    if (t.rows.length) out.push(card('Figures by group', null, wideTable('Figures by group', [el('th', { scope: 'col', text: 'Figure' }), ...t.groups.map(g => el('th', { scope: 'col' }, g.name, muted(g.organisation)))], t.rows.map(r => el('tr', null, el('th', { scope: 'row', text: r.label }), r.cells.map(text => el('td', { text })))))))
+    return out
+  }
+  function teamTab(d) {
+    const t = d.team
+    const draw = { list: teamList, dashboard: teamDashboard, sharing: teamSharing, compare: teamCompare }[t.view]
+    return draw(t).filter(Boolean)
   }
 
   function shortcutsTab(d) {
@@ -2295,13 +2387,13 @@ function page(nonce: string, csp: string, tab: Tab): string {
     main.replaceChildren()
     main.setAttribute('aria-busy', d.loading || d.refreshing ? 'true' : 'false')
     if (d.signedOut) return main.append(el('div', { class: 'center' }, el('h1', { text: 'Sign in to use AdaptAI' }), d.urlProblem ? el('div', { class: 'err', role: 'alert', style: 'margin:0 auto 16px;max-width:560px', text: d.urlProblem }) : null, el('p', { class: 'lead', style: 'margin:0 auto 20px', text: 'Use your email and password once. Only a token is kept on this machine.' }), el('div', { class: 'btns', style: 'justify-content:center' }, el('button', { class: 'btn primary', text: 'Sign in', onclick: () => send('signIn') }), el('button', { class: 'btn', text: 'Create an account', onclick: () => send('register') }))))
-    if (d.loading) return main.append(...intro('AdaptAI', { analysis: 'Analyse', analyse: 'Chat', progress: 'My progress', profile: 'Profile', models: 'LLM config', shortcuts: 'Shortcuts' }[tab], 'Loading…'))
+    if (d.loading) return main.append(...intro('AdaptAI', { analysis: 'Analyse', analyse: 'Chat', progress: 'My progress', team: 'Team', profile: 'Profile', models: 'LLM config', shortcuts: 'Shortcuts' }[tab], 'Loading…'))
     if (d.failed) return main.append(el('div', { class: 'err', text: d.failed }), el('p'), el('button', { class: 'btn', text: 'Try again', onclick: () => send('ready', { force: true }) }))
     if (connection && connection.online === false) main.append(el('div', { class: 'err', role: 'alert', text: 'The backend is not reachable. Check that it is running; this page loads again by itself when it is.' }), el('button', { class: 'btn small', text: 'Try again', onclick: () => send('ready', { force: true }) }))
     if (d.refreshing) main.append(el('p', { class: 'muted', role: 'status', text: 'Updating…' }))
     if (d.refreshError) main.append(el('div', { class: 'err', text: 'Could not update: ' + d.refreshError }), el('button', { class: 'btn small', text: 'Try again', onclick: () => send('ready', { force: true }) }))
     try {
-      main.append(...{ analysis: analysisTab, analyse: assistantTab, progress: progressTab, profile: profileTab, models: modelsTab, shortcuts: shortcutsTab }[tab](d))
+      main.append(...{ analysis: analysisTab, analyse: assistantTab, progress: progressTab, team: teamTab, profile: profileTab, models: modelsTab, shortcuts: shortcutsTab }[tab](d))
     } catch {
       main.replaceChildren(el('div', { class: 'err', role: 'alert', text: 'Could not display this page. Try again.' }), el('button', { class: 'btn', text: 'Try again', onclick: () => send('ready', { force: true }) }))
     }

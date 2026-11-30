@@ -509,7 +509,7 @@
     "build": "tsc -p ./",
     "package": "npx --yes @vscode/vsce@3 package --no-dependencies --allow-missing-repository --skip-license",
     "test": "tsc -p ./ && node --test test/*.test.js",
-    "test:page": "tsc -p ./ && node test/page.browser.cjs && node test/page-layout.browser.cjs && node test/navigation.browser.cjs && node test/progress.browser.cjs"
+    "test:page": "tsc -p ./ && node test/page.browser.cjs && node test/page-layout.browser.cjs && node test/navigation.browser.cjs && node test/progress.browser.cjs && node test/team.browser.cjs"
   },
   "devDependencies": {
     "@types/node": "^20.19.43",

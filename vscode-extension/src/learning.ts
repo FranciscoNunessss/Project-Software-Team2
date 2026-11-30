@@ -17,7 +17,7 @@ export const DIMENSION_LABELS: Record<QualityDimension, string> = {
   audience_format: 'Audience and format',
 }
 
-const GOAL_TEXT: Record<string, string> = {
+export const GOAL_TEXT: Record<string, string> = {
   state_objective: 'State the result you want in 3 tasks',
   state_context: 'Give the background the model needs in 3 tasks',
   state_constraints: 'State your limits (scope, tools, time, style) in 3 tasks',

@@ -1,6 +1,6 @@
 # AdaptAI for VS Code
 
-The AdaptAI app inside the editor: one AdaptAI side panel (**Analyse**, **Chat** and **Progress**, then Profile, LLM config and Shortcuts) with its own dialogs, plus commands, CodeLens and the diff editor in your files. See which model covers a task, improve a prompt with the Prompt Coach (diff and apply), chat with the model you chose, follow your progress, and manage your profile, models and their evaluations. It needs an AdaptAI backend (`adaptai.backendUrl`, default `http://127.0.0.1:8000`). Design and decisions: `docs/adr/ADR-013-vscode-extension.md`. To continue the work: `docs/vscode-extension.md` (guide) and `docs/vscode-extension-backlog.md` (what is missing).
+The AdaptAI app inside the editor: one AdaptAI side panel (**Analyse**, **Chat** and **Progress**, then Team, Profile, LLM config and Shortcuts) with its own dialogs, plus commands, CodeLens and the diff editor in your files. See which model covers a task, improve a prompt with the Prompt Coach (diff and apply), chat with the model you chose, follow your progress and your teams, and manage your profile, models and their evaluations. It needs an AdaptAI backend (`adaptai.backendUrl`, default `http://127.0.0.1:8000`). Design and decisions: `docs/adr/ADR-013-vscode-extension.md`. To continue the work: `docs/vscode-extension.md` (guide) and `docs/vscode-extension-backlog.md` (what is missing).
 
 The extension has no model of its own and never rescores an analysis. Recommendations, levels and figures are what the backend returns: the recommendation (a concrete model, with the levels' source and whether they are calibrated), the assessor that analysed the task, the costs. The only local rules are the prompt hints, which never leave your computer.
 
@@ -12,7 +12,8 @@ Open **AdaptAI** in the activity bar. The main flows work from the panel, withou
 | --- | --- |
 | **Analyse** | Write a request, or take it **From selection**, **From file** or **From clipboard**, or **Coach my selection**. The result is shown in the tab: recommended model and price, what the request leaves open, how you described it (with **Dispute** on a Missing or Partial dimension below its ceiling), tips and the Prompt Coach. |
 | **Chat** | The conversation and the box to write: model picker, Prompt Coach (✦), **Selection: Off / On**, **Suggest a change**, **Analyse**, **Send**, the analysis panel beside it or as a sheet, and your chats (open, rename, delete). |
-| **Progress** | All tasks or IDE tasks; estimated savings, tasks solved and your level; the radar and table of the 7 dimensions; the weekly goal; the latest pattern; the tasks without feedback, answered there; **Open the web app**. **More figures** holds the charts, solved tasks, patterns, the Educator, choices to confirm, your sessions, **Export my data** and **Open as a document**. |
+| **Progress** | All tasks or IDE tasks; estimated savings, tasks solved and your level; the radar and table of the 7 dimensions; the weekly goal; the latest pattern; your teams' goals; the tasks without feedback, answered there; **Open the web app**. **More figures** holds the charts, solved tasks, patterns, the Educator, choices to confirm, your sessions, **Export my data** and **Open as a document**. |
+| Team | Your organisations and groups. For a group you run: the dashboard of the last 4, 8 or 12 weeks, how the group learns and the team goal, and **Compare groups**. For a group you are in: **Sharing**, with exactly what your managers see or would see. It only reads: **Open the web app** to create groups, invite, manage members, change your sharing or choose the team goal. |
 | Profile | Memory and storage switches (each asks first when it sends or stores more text), preferences, API tokens (after your password), deletions. |
 | LLM config | The project's models and yours (add, test, edit, delete), how each was evaluated, the consent for a paid evaluation, OpenRouter's live catalogue. |
 | Shortcuts | The commands and their key bindings. |
@@ -77,7 +78,7 @@ When you **Apply** or **Dismiss** a Coach proposal shown as a diff, the extensio
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `adaptai.backendUrl` | `http://127.0.0.1:8000` | The AdaptAI backend. `https://` unless it is this machine. |
-| `adaptai.webAppUrl` | `https://adaptai-team2.netlify.app` | The web app, opened from Progress and from the sign-in dialog. |
+| `adaptai.webAppUrl` | `https://adaptai-team2.netlify.app` | The web app, opened from Progress, Team and the sign-in dialog. |
 | `adaptai.confirmExternal` | `true` | Ask before sending a selection, clipboard text or chat message to an external model. |
 | `adaptai.chatModel` | empty | The chat model by option id; empty is the backend's Auto. |
 | `adaptai.coachMode` | `rewrite` | What the clipboard command asks the Coach for, and the mode offered first on a selection. |
@@ -95,6 +96,7 @@ When you **Apply** or **Dismiss** a Coach proposal shown as a diff, the extensio
 * **Estimated savings** say "Not measured yet" until the backend measures them.
 * **Dimensions, levels and disputes** need analyses that carry request quality (rubric 2.2). While the backend's active rubric is 2.0, those parts stay empty.
 * The weekly goal is shown, not changed (change it in the web app). Patterns carry no date, so the first one to work on is shown.
+* **Team is read only.** A backend lets the extension's token read team data and never change it. Invite links, members, the members who share their learning, your sharing choice and the team goal are in the web app, which opens at its first page (not at the group).
 * On a backend that requires the Privacy Policy to be accepted, accept it in the web app first; the extension says so.
 * The `@adaptai` participant needs VS Code's chat view; it was run through code and a real backend, not with a person typing in the view.
 * Text over 8000 characters is cut (the API limit) and the result says so.
@@ -117,8 +119,9 @@ pnpm test:page    # the page in Chromium (uses the Playwright of ../e2e)
 | `test/chat.test.js` | The participant, streaming, split characters, Stop, errors, Retry, `/analyse`, the list of chats | nothing |
 | `test/profile.test.js`, `models.test.js` | Switches and their consents, deletions, preferences, My progress, models CRUD, evaluations and the consent to a paid one, the OpenRouter catalogue | nothing |
 | `test/learning.test.js`, `statusbar.test.js`, `views.test.js`, `hints.test.js`, `theme.test.js`, `walkthrough.test.js` | My progress and disputes, the status bar, the Analyse tab and its sources, the prompt hint, theme colours, the walkthrough | nothing |
-| `test/*.browser.cjs` | The page in a real browser: layout, navigation, progress, Analyse | Chromium |
-| `test/integration.test.js` | Sign in, tokens, analysis, Coach, outcome, chat, profile and models against a real backend on PostgreSQL in demonstration mode | `ADAPTAI_TEST_BACKEND` |
+| `test/team.test.js` | The Team tab: the words and figures, the minimum group size, refusals, reads only | nothing |
+| `test/*.browser.cjs` | The page in a real browser: layout, navigation, progress, Analyse, Team | Chromium |
+| `test/integration.test.js` | Sign in, tokens, analysis, Coach, outcome, chat, profile, models and Team against a real backend on PostgreSQL in demonstration mode | `ADAPTAI_TEST_BACKEND` |
 
 A disposable backend for the integration test (from the repository root, with PostgreSQL from `docker compose up -d --wait postgres`):
 

@@ -74,9 +74,13 @@ export class RelayAgent implements vscode.Disposable {
 
   /** Starts or stops the agent: it runs while you are signed in and a model of yours runs on this computer. */
   async refresh(): Promise<void> {
+    // Signed out stops at once: the pause between checks is only for asking the backend about the models (FIX-06).
+    if (this.backend.auth === 'none' || this.backend.urlProblem) {
+      this.checked = 0
+      return this.stop('off', 'Sign in to use a model on this computer.')
+    }
     if (Date.now() - this.checked < this.minGapMs) return
     this.checked = Date.now()
-    if (this.backend.auth === 'none' || this.backend.urlProblem) return this.stop('off', 'Sign in to use a model on this computer.')
     let needed = false
     try {
       const configs = await this.backend.api<Array<{ enabled: boolean; execution?: string }>>('/api/llm-configs', 'GET', undefined, AbortSignal.timeout(8000))

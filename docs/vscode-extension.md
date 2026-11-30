@@ -549,6 +549,7 @@ Requirements F-IDE-04 and F-IDE-05 ([requirement](vscode-extension-requirement.m
 | FIX-03 | A new Coach request leaves a proposal that is still waiting as it is until a new proposal replaces it: when the new request fails or is cancelled, **Apply** still applies the proposal in the diff. |
 | FIX-04 | After asking the Coach on an analysis, only the proposal of that request is offered: a request that failed or was cancelled offers no earlier text. |
 | FIX-05 | Opening the full report of an analysis from the history does not replace an analysis still held in this window: its text, its Coach and its disputes stay. |
+| FIX-06 | Signing out stops the relay at once, also right after it was last checked. |
 
 **Chat participant (PAR).**
 

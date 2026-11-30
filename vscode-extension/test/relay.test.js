@@ -85,6 +85,23 @@ test('the LM Studio address must be this computer, and plain', () => {
   }
 })
 
+test('fix_06 signing out stops the relay at once, also right after it was checked', async () => {
+  const { server, backend } = await backendStub()
+  const agent = agentFor(backend)
+  agent.minGapMs = 60_000
+  try {
+    await agent.refresh()
+    await until(() => agent.state.state === 'connected')
+    await backend.signOut()
+    await agent.refresh()
+    assert.equal(agent.state.state, 'off')
+    assert.match(agent.state.text, /Sign in/)
+  } finally {
+    agent.dispose()
+    await server.close()
+  }
+})
+
 test('a request from the backend is run on LM Studio and the answer goes back, as it streams', async () => {
   const lm = await lmStudioStub()
   const { server, backend, state } = await backendStub({ jobs: [job()] })

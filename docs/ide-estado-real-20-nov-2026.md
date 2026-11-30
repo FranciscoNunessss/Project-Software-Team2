@@ -11,7 +11,7 @@ Só o WS2 (extensão VS Code), contra as tarefas do plano "What Remains (from 28
 3. Extensão: **362 testes, 350 passam, 0 falham, 12 saltam** sem backend; esses 12 de integração passam **12 de 12** com um backend em modo demonstração. Os 5 testes de página em Chromium passam.
 4. Backend: **1032 testes**; 4 falham neste PC Windows por um ficheiro SQLite bloqueado (`WinError 32`), em código que este trabalho não altera. Os restantes passam. Cobertura total 96%. Lint e formatação passam.
 5. **Nada das alterações de 28 a 30 nov foi clicado numa janela real de VS Code.** Foram testadas com o VS Code simulado, em Chromium e contra o backend.
-6. **Nada foi enviado.** O trabalho está no ramo local `feature/ide-final`, por cima da `develop` (`62a0026`). Não há pull request.
+6. O ramo `feature/ide-final` foi enviado, por cima da `develop` (`62a0026`), e o [pull request 103](https://github.com/FranciscoNunessss/Project-Software-Team2/pull/103) para a `develop` está aberto, **por rever e por juntar**.
 
 ## 1. Tarefas do plano e critério "Done when"
 
@@ -76,11 +76,11 @@ São a página da extensão desenhada em **Chromium** com as cores do tema escur
 | Ricardo (WS4) | E0b: o endpoint `accepted`. E `?surface=ide` nas vistas de progresso, devolvendo `range.surface` |
 | Architecture Owner | Ser informado das quatro entradas do registo de IA |
 | Responsável pela chave de avaliação | Correr a avaliação do Coach (E5) no modelo de produção |
-| Um colega | Revisão G3 do pull request, quando existir |
+| Um colega | Revisão G3 do pull request 103 |
 
 ## 6. Ramo
 
-* `feature/ide-final`, local, por cima de `origin/develop` `62a0026`, sem commits em falta em relação a ela. O PR #85 já tinha entrado na `develop`.
+* `feature/ide-final`, enviado, [pull request 103](https://github.com/FranciscoNunessss/Project-Software-Team2/pull/103), por cima de `origin/develop` `62a0026`, sem commits em falta em relação a ela quando foi aberto. O PR #85 já tinha entrado na `develop`.
 * No backend só mudam `prompt_coach.py` e os seus testes. Não há migrações.
 * O ramo antigo `feature/ide-ws2` ficou como estava.
 

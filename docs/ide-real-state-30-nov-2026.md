@@ -11,7 +11,7 @@ WS2 only (the VS Code extension), against the tasks of the plan "What Remains (f
 3. Extension: **362 tests, 350 pass, 0 fail, 12 skipped** without a backend; those 12 integration tests pass **12 of 12** against a backend in demonstration mode. The 5 page tests in Chromium pass.
 4. Backend: **1032 tests**; 4 fail on this Windows PC because a SQLite file stays locked (`WinError 32`), in code this work does not change. The others pass. Total coverage 96%. Lint and format pass.
 5. **None of the changes of 28 to 30 Nov was clicked through in a real VS Code window.** They were tested with the VS Code stand-in, in Chromium and against the backend.
-6. **Nothing was pushed.** The work is on the local branch `feature/ide-final`, on top of `develop` (`62a0026`). There is no pull request.
+6. The branch `feature/ide-final` was pushed, on top of `develop` (`62a0026`), and [pull request 103](https://github.com/FranciscoNunessss/Project-Software-Team2/pull/103) to `develop` is open, **not reviewed and not merged**.
 
 ## 1. Plan tasks and their "Done when"
 
@@ -76,11 +76,11 @@ These are the extension's page drawn in **Chromium** with the colours of VS Code
 | Ricardo (WS4) | E0b: the `accepted` endpoint. And `?surface=ide` on the progress views, returning `range.surface` |
 | Architecture Owner | Be informed of the four AI log entries |
 | Holder of the evaluation key | Run the Coach evaluation (E5) on the production model |
-| A colleague | G3 review of the pull request, once it exists |
+| A colleague | G3 review of pull request 103 |
 
 ## 6. Branch
 
-* `feature/ide-final`, local, on top of `origin/develop` `62a0026`, with none of its commits missing. PR #85 was already in `develop`.
+* `feature/ide-final`, pushed, [pull request 103](https://github.com/FranciscoNunessss/Project-Software-Team2/pull/103), on top of `origin/develop` `62a0026`, with none of its commits missing when it was opened. PR #85 was already in `develop`.
 * In the backend only `prompt_coach.py` and its tests change. No migrations.
 * The old branch `feature/ide-ws2` is as it was.
 

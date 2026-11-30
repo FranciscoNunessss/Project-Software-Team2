@@ -426,6 +426,14 @@ session over time, next to the task outcomes. Coach usage metrics (`prompt_coach
 ADR-010) were dropped on 10 November 2026: they would store more data, with its own privacy
 decision, for a measure the product already has.
 
+**Code requests.** When a request asks for work on code (fixed rules on its text: a code
+fence, a source file name, a call such as `load()`, an error type or words such as
+"refactor" and "corrige a função"; or an analysis that asked for the `code` capability),
+the Coach also checks the expected behaviour, the constraints and an acceptance test. The
+three are asked under the `ambiguity` dimension, so the response and the apply-on-click rule
+do not change, and a code request is coached even when the analysis left nothing uncertain.
+Other requests send the model exactly the same prompt as before.
+
 The Prompt Coach is an optional module (ADR-009) that the client has not approved. There
 is no server flag: each user switches it on or off in **Profile** (on by default), and the
 choice is kept per account. `create_app` imports `backend/app/prompt_coach.py` late, at the

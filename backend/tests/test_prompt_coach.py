@@ -547,3 +547,104 @@ def test_a_user_who_switched_the_coach_off_gets_no_model_call():
     assert FakeCoach.calls == []
     client.put("/api/prompt-coach/settings", json={"enabled": True})
     assert coach(client, analysis_id).status_code == 200
+
+
+# --- code requests (release plan task E5, COD-01 to COD-04) ------------------------------------
+
+CODE_TASK = "Fix the bug in parse_dates.py so the tests pass."
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        CODE_TASK,
+        "Why does this fail?\n```\nx = 1/0\n```",
+        "Write a function that returns the last working day of a month.",
+        "Refactor load() so it no longer reads the file twice.",
+        "Corrige a função que calcula o IVA e acrescenta testes.",
+        "Escreve um script que apaga os ficheiros temporários.",
+        "I get a NullPointerException when the list is empty.",
+    ],
+)
+def test_cod_01_code_requests_are_recognised(text):
+    assert prompt_coach.is_code_task(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        TASK,
+        "Plan a class on the French revolution for 15 year olds.",
+        "Summarise our code of conduct for new staff.",
+        "Explain the role of the director, e.g. in a small association.",
+        "Escreve um email a explicar o método de pagamento ao cliente.",
+        "Descreve a função do diretor financeiro.",
+        "Write a lesson plan for my class on rivers.",
+        "Add a short section on our method to the report.",
+    ],
+)
+def test_cod_01_other_requests_are_not(text):
+    assert not prompt_coach.is_code_task(text)
+
+
+def test_cod_01_an_analysis_that_asked_for_code_is_a_code_task():
+    assert prompt_coach.is_code_task("Do the thing.", ["code", "text"])
+    assert not prompt_coach.is_code_task("Do the thing.", ["text"])
+
+
+def test_cod_02_a_code_task_is_also_checked_for_behaviour_constraints_and_a_test():
+    app, client, analysis_id = build()
+    client_task = CODE_TASK
+    FakeCoach.result = output([suggestion(title="Say how to check it")])
+    response = coach(client, analysis_id, task=client_task)
+    assert response.status_code == 200
+    system = FakeCoach.calls[-1]["system"]
+    for words in ("expected behaviour", "constraints", "acceptance test"):
+        assert words in system
+    assert [s["title"] for s in response.json()["suggestions"]] == ["Say how to check it"]
+
+
+def test_cod_02_a_code_task_with_nothing_uncertain_is_still_checked():
+    app, client, analysis_id = build(profile=certain_profile())
+    response = coach(client, analysis_id, task=CODE_TASK)
+    assert response.json()["status"] == "ok"
+    assert len(FakeCoach.calls) == 1
+    assert "acceptance test" in FakeCoach.calls[0]["system"]
+    assert json.loads(FakeCoach.calls[0]["human"])["targets"] == ["ambiguity"]
+
+
+def test_cod_03_other_requests_send_exactly_what_they_sent_before():
+    targets = select_targets(
+        Profile.model_validate(uncertain_profile()).model_dump(), active_rubric()
+    )
+    plain = prompt_coach.build_system_prompt(targets, "tips")
+    assert "acceptance test" not in plain
+    app, client, analysis_id = build()
+    coach(client, analysis_id)
+    assert FakeCoach.calls[-1]["system"] == plain
+    assert json.loads(FakeCoach.calls[-1]["human"]) == {
+        "mode": "tips",
+        "targets": [item["dimension"] for item in targets],
+        "task": TASK,
+    }
+
+
+def test_cod_03_a_plain_task_with_nothing_uncertain_still_calls_no_model():
+    app, client, analysis_id = build(profile=certain_profile())
+    assert coach(client, analysis_id).json()["status"] == "nothing_to_improve"
+    assert FakeCoach.calls == []
+
+
+def test_cod_04_without_a_model_answer_a_code_task_gets_the_three_questions():
+    app, client, analysis_id = build()
+    FakeCoach.result = ProviderFailure("provider_unavailable")
+    body = coach(client, analysis_id, task=CODE_TASK).json()
+    assert body["fallback"] is True
+    titles = [s["title"] for s in body["suggestions"]]
+    for title in (
+        "State the expected behaviour",
+        "State the constraints",
+        "Give an acceptance test",
+    ):
+        assert title in titles
+    assert all(s["kind"] == "question" for s in body["suggestions"])

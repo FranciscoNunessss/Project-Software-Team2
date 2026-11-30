@@ -210,6 +210,12 @@
         "icon": "$(add)"
       },
       {
+        "command": "adaptai.openAnalyse",
+        "title": "Open Analyse",
+        "category": "AdaptAI",
+        "icon": "$(search)"
+      },
+      {
         "command": "adaptai.openProgress",
         "title": "Open My progress",
         "category": "AdaptAI",

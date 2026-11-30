@@ -110,6 +110,29 @@ const data = surface => ({ type: 'data', tab: 'progress', mine: learningView(sur
     await page.getByRole('button', { name: 'Dispute' }).click()
     assert.deepEqual((await sent()).filter(m => m.type === 'dispute'), [{ type: 'dispute', id: 'a1', dimension: 'context' }])
   })
+  await check('view_02 the Analyse tab analyses the typed text and the editor sources, and shows the result', 340, async (page, post, sent) => {
+    const empty = { type: 'data', tab: 'analysis', analysing: false, busy: false, coachBusy: false, streaming: false }
+    await page.click('[data-tab="analysis"]')
+    await post(empty)
+    await page.locator('#analysis-text').fill('Write a parser')
+    await page.getByRole('button', { name: 'Analyse this text' }).click()
+    for (const name of ['From selection', 'From file', 'From clipboard', 'Coach my selection']) await page.getByRole('button', { name }).click()
+    assert.deepEqual(await sent(), [
+      { type: 'analyse', text: 'Write a parser' },
+      { type: 'analyseFrom', source: 'selection' },
+      { type: 'analyseFrom', source: 'file' },
+      { type: 'analyseFrom', source: 'clipboard' },
+      { type: 'analyseFrom', source: 'coach' },
+    ])
+    await post({ type: 'assistantState', data: { analysing: true, busy: true } })
+    assert.match(await page.locator('#main').innerText(), /Assessing/)
+    const last = richResult({ task: 'Write a parser', analysis: fixture(), truncated: false, at: 'now', source: 'typed text', coachAvailable: false })
+    await post({ type: 'assistantState', data: { analysing: false, busy: false, last } })
+    const text = await page.locator('#main').innerText()
+    assert.match(text, /GPT-OSS 20B/)
+    assert.equal(await page.locator('#analysis-text').inputValue(), 'Write a parser', 'the typed text stays')
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, 'no sideways scroll')
+  })
   await browser.close()
   if (failures.length) process.exit(1)
 })()

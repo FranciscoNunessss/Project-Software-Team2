@@ -144,19 +144,19 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
   // ---- entry points ------------------------------------------------------------------------
 
   /** The selection; with nothing selected, the whole file (the confirmation says so). */
-  async fromEditor(opts: { wholeFile?: boolean; thenCoach?: boolean } = {}): Promise<Result | undefined> {
+  async fromEditor(opts: { wholeFile?: boolean; thenCoach?: boolean; quiet?: boolean } = {}): Promise<Result | undefined> {
     const editor = vscode.window.activeTextEditor
     if (!editor) return void vscode.window.showInformationMessage('AdaptAI: open a file and select the prompt you want to analyse.')
     const name = fileName(editor.document.uri.path)
     if (isSecretFile(name)) return void vscode.window.showWarningMessage(`AdaptAI: ${name} holds secrets by convention and is never sent.`)
     const selected = opts.wholeFile ? '' : editor.document.getText(editor.selection)
     if (selected.trim()) {
-      return this.run({ raw: selected, source: 'selection', name, thenCoach: opts.thenCoach, target: { uri: editor.document.uri, range: editor.selection, original: selected } })
+      return this.run({ raw: selected, source: 'selection', name, quiet: opts.quiet, thenCoach: opts.thenCoach, target: { uri: editor.document.uri, range: editor.selection, original: selected } })
     }
     const range = editor.document.validateRange(new vscode.Range(0, 0, editor.document.lineCount, 0))
     const whole = editor.document.getText(range)
     if (!whole.trim()) return void vscode.window.showInformationMessage(`AdaptAI: ${name} is empty, so there is nothing to analyse.`)
-    return this.run({ raw: whole, source: 'file', name, noSelection: !opts.wholeFile, thenCoach: opts.thenCoach, target: { uri: editor.document.uri, range, original: whole } })
+    return this.run({ raw: whole, source: 'file', name, quiet: opts.quiet, noSelection: !opts.wholeFile, thenCoach: opts.thenCoach, target: { uri: editor.document.uri, range, original: whole } })
   }
 
   async fromUri(uri: vscode.Uri | undefined): Promise<Result | undefined> {
@@ -170,10 +170,10 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
     return this.run({ raw: Buffer.from(bytes).toString('utf8'), source: 'file', name })
   }
 
-  async fromClipboard(thenCoach = false): Promise<Result | undefined> {
+  async fromClipboard(thenCoach = false, quiet = false): Promise<Result | undefined> {
     const text = await vscode.env.clipboard.readText()
     if (!text.trim()) return void vscode.window.showInformationMessage('AdaptAI: the clipboard is empty. Copy the prompt first (Ctrl+A, Ctrl+C in its box), then run this again.')
-    return this.run({ raw: text, source: 'clipboard', thenCoach })
+    return this.run({ raw: text, source: 'clipboard', thenCoach, quiet })
   }
 
   /** Text typed in the AdaptAI panel: the same consent, secret check and request as a typed task. */

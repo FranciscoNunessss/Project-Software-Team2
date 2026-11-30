@@ -16,8 +16,9 @@ import { beginTiming } from './diagnostics'
 import { DIMENSION_LABELS, DISPUTE_REFUSALS, learningView, type Inbox, type Indicators, type Surface, type WeeklyGoal } from './learning'
 import type { QualityDimension } from './api'
 
-type Tab = 'analyse' | 'progress' | 'profile' | 'models' | 'shortcuts'
-const TABS: Tab[] = ['analyse', 'progress', 'profile', 'models', 'shortcuts']
+/** `analysis` is the Analyse tab; `analyse` is the Chat tab, which kept its first name. */
+type Tab = 'analysis' | 'analyse' | 'progress' | 'profile' | 'models' | 'shortcuts'
+const TABS: Tab[] = ['analysis', 'analyse', 'progress', 'profile', 'models', 'shortcuts']
 /** Commands the Shortcuts page may run: they need nothing but a click. */
 const RUNNABLE = ['analyseSelection', 'analyseClipboard', 'analyseInput', 'improvePrompt', 'coachClipboard', 'testConnection', 'checkConnection', 'openProgress', 'chatNew', 'openSettings']
 const SWITCHES = ['save_enabled', 'use_enabled', 'conversation_memory_enabled', 'coaching_auto_enabled', 'coach', 'auto_analyse'] as const
@@ -207,7 +208,8 @@ export class Dashboard implements vscode.WebviewViewProvider {
     run.promise = (async () => {
       await Promise.allSettled([this.tabContent('analyse')])
       if (this.preloadRun !== run || this.scopeKey() !== scope || this.authRejected) return
-      await Promise.allSettled(TABS.filter(tab => tab !== 'analyse').map(tab => this.tabContent(tab)))
+      // The Analyse tab shows what the extension already holds: there is nothing to fetch for it.
+      await Promise.allSettled(TABS.filter(tab => tab !== 'analyse' && tab !== 'analysis').map(tab => this.tabContent(tab)))
     })()
     return run.promise
   }
@@ -279,7 +281,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
   private publishTab(tab: Tab, data: Record<string, unknown>, refreshing = false, refreshError?: string): void {
     const snapshot = this.tabData.get(tab)
     if (tab === 'models' && snapshot?.key === this.tabKey(tab) && snapshot.models) this.cache = snapshot.models
-    this.post({ type: 'data', tab, ...data, ...(tab === 'analyse' ? this.assistantState() : {}), ...(tab === 'models' && this.relay ? { relay: this.relay.state } : {}), email: this.lastStatus?.email ?? null, online: this.lastStatus?.online, refreshing, refreshError })
+    this.post({ type: 'data', tab, ...data, ...(tab === 'analyse' || tab === 'analysis' ? this.assistantState() : {}), ...(tab === 'models' && this.relay ? { relay: this.relay.state } : {}), email: this.lastStatus?.email ?? null, online: this.lastStatus?.online, refreshing, refreshError })
   }
 
   reload(force = false): Promise<void> {
@@ -373,6 +375,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
         assessment: options.assessment ? { label: options.assessment.label, model: options.assessment.model, provider: options.assessment.provider, external: options.assessment.external } : null,
       }
     }
+    if (tab === 'analysis') return {}
     if (tab === 'shortcuts') {
       const json = vscode.extensions.getExtension('adaptai-dev.adaptai')?.packageJSON as { contributes?: { commands?: { command: string; title: string }[]; keybindings?: { command: string; key: string; mac?: string }[] } } | undefined
       const titles = new Map((json?.contributes?.commands ?? []).map(item => [item.command, item.title]))
@@ -891,6 +894,28 @@ export class Dashboard implements vscode.WebviewViewProvider {
     if (await this.act(() => this.backend.api(`/api/analyses/${encodeURIComponent(id)}/outcome`, 'PUT', { outcome, reason }), 'Saved.')) this.onLearningChange?.()
   }
 
+  /** VIEW-02: the editor's sources, from a button of the Analyse tab; the result is read in the tab. */
+  private async analyseFrom(source: string): Promise<void> {
+    if (source === 'coach') return void (await vscode.commands.executeCommand('adaptai.improvePrompt'))
+    const sources: Record<string, () => Promise<unknown>> = {
+      selection: () => this.analyser.fromEditor({ quiet: true }),
+      file: () => this.analyser.fromEditor({ wholeFile: true, quiet: true }),
+      clipboard: () => this.analyser.fromClipboard(false, true),
+    }
+    if (!Object.hasOwn(sources, source) || this.busy) return
+    this.busy = true
+    this.assistantVersion++
+    this.pendingReload?.abort.abort()
+    this.analysisError = this.analyser.lastError = undefined
+    this.postAssistant()
+    try {
+      if (!(await sources[source]())) this.analysisError = this.analyser.lastError
+    } finally {
+      this.busy = false
+      await this.refreshAssistant()
+    }
+  }
+
   private async openWebApp(): Promise<void> {
     const web = vscode.workspace.getConfiguration('adaptai').get<string>('webAppUrl', '')
     // Plain http only for a web app on this machine.
@@ -1095,6 +1120,8 @@ export class Dashboard implements vscode.WebviewViewProvider {
         }
         return
       }
+      case 'analyseFrom':
+        return this.analyseFrom(str('source'))
       case 'coach': {
         const mode = str('mode')
         return this.coachNow(str('text').slice(0, 16_000), mode === 'tips' || mode === 'edits' ? mode : 'rewrite')
@@ -1543,6 +1570,7 @@ function page(nonce: string, csp: string, tab: Tab): string {
   svg.radar { width: 100%; max-width: 430px; height: auto; display: block; margin: 8px auto; } .radar-ring { fill: none; stroke: var(--line); } .radar-shape { fill: color-mix(in srgb, var(--bar) 25%, transparent); stroke: var(--bar); stroke-width: 2; } .radar-label { fill: var(--ink); font-size: 13px; }
   table.levels th p { font-weight: 400; } table.levels th { color: var(--ink); } table.levels thead th { color: var(--muted); }
   .fb { border-top: 1px solid var(--line); padding: 12px 0; display: grid; gap: 6px; } .fb:first-of-type { border-top: 0; } .fbtitle { font-weight: 600; overflow-wrap: anywhere; }
+  .nav button.second { font-size: 11.5px; font-weight: 400; } @media (min-width: 900px) { .nav button[data-tab=profile] { margin-top: 14px; } } .result > .card { margin-bottom: 14px; }
   [hidden] { display: none !important; }
 </style></head>
 <body>
@@ -1550,7 +1578,7 @@ function page(nonce: string, csp: string, tab: Tab): string {
   <div class="brand"><span class="mark">✦</span>AdaptAI</div>
   <button class="btn newchat" id="newchat">＋ New chat</button>
   <nav class="nav" id="nav">
-    <button data-tab="analyse">Assistant</button><button data-tab="progress">My progress</button><button data-tab="profile">Profile</button><button data-tab="models">LLM config</button><button data-tab="shortcuts">Shortcuts</button>
+    <button data-tab="analysis">Analyse</button><button data-tab="analyse">Chat</button><button data-tab="progress">Progress</button><button data-tab="profile" class="second">Profile</button><button data-tab="models" class="second">LLM config</button><button data-tab="shortcuts" class="second">Shortcuts</button>
   </nav>
   <div class="foot"><span id="acct"></span><div style="display:grid;gap:6px;margin-top:10px"><button class="btn small" id="signout" hidden>Sign out</button><button class="btn small" id="gear">Settings</button></div></div>
 </aside>
@@ -1839,6 +1867,26 @@ function page(nonce: string, csp: string, tab: Tab): string {
     return aside
   }
 
+  // VIEW-02: everything about one analysis in one tab, without the command palette.
+  let analysisDraft = ''
+  function analysisTab(d) {
+    const out = intro('Analyse', 'Check a request before you send it.', 'AdaptAI says what the request leaves open and which of your models fits it. The usual confirmation is asked before text goes to an external model.')
+    const busy = !!(d.busy || d.analysing || d.coachBusy)
+    const area = el('textarea', { id: 'analysis-text', maxLength: 8000, placeholder: 'The task you would give to an AI model…', value: analysisDraft })
+    area.addEventListener('input', () => { analysisDraft = area.value })
+    const from = (label, source) => el('button', { class: 'btn small', type: 'button', text: label, disabled: busy, onclick: () => send('analyseFrom', { source }) })
+    out.push(el('section', { class: 'card composer' }, el('label', { for: 'analysis-text', text: 'Your request' }), area,
+      el('div', { class: 'cfoot' }, el('button', { class: 'btn primary', type: 'button', text: 'Analyse this text', disabled: busy, onclick: () => { if (area.value.trim()) send('analyse', { text: area.value }); else area.focus() } })),
+      el('p', { class: 'muted', style: 'margin:14px 0 8px', text: 'Or take it from the editor or the clipboard:' }),
+      el('div', { class: 'btns' }, from('From selection', 'selection'), from('From file', 'file'), from('From clipboard', 'clipboard'), from('Coach my selection', 'coach'))))
+    if (d.analysing) out.push(el('p', { role: 'status', class: 'muted' }, el('span', { class: 'spin' }), 'Assessing complexity, risk and context…'))
+    else {
+      if (d.analysisError) out.push(el('div', { class: 'err', role: 'alert', text: 'The analysis failed: ' + d.analysisError }))
+      if (d.last) out.push(el('div', { class: 'result' }, el('p', { class: 'eyebrow', text: 'Latest analysis' }), el('h2', { text: d.last.heading, style: 'margin-bottom:12px' }), ...drawerCards(d.last, d)))
+    }
+    return out
+  }
+
   function sendNow(area) {
     const text = area.value
     if (!text.trim()) return
@@ -2112,7 +2160,7 @@ function page(nonce: string, csp: string, tab: Tab): string {
     auto.append(el('label', { class: 'sw' }, autoBox, el('div', null, el('div', { text: 'Run the Coach after every analysis', style: 'font-weight:600' }), el('p', { class: 'muted', text: 'A second request with the same text, so it costs a second call and, with an external model, sends the text again. Off by default; switching it on asks first.' }))))
     out.push(c, auto, card('Preferences', 'What should AdaptAI know about you?', el('p', { text: d.preferences || 'Nothing saved.', style: 'white-space:pre-wrap' }), el('div', { class: 'btns', style: 'margin-top:10px' }, el('button', { class: 'btn small', text: 'Edit preferences', onclick: () => send('preferences', { current: d.preferences || '' }) }))))
     out.push(card('Transparency', 'Delete your data', row('Learned memory', d.counts.memory + ' entries', btn('Delete', 'delete', { what: 'memory' }, 'danger')), row('Stored conversations', d.counts.conversations + ' saved', btn('Delete', 'delete', { what: 'conversations' }, 'danger')), row('All usage history', 'Sessions, choices, memory, advice', btn('Delete', 'delete', { what: 'history' }, 'danger'))))
-    const mem = card('Transparency', 'Learned memory'); mem.append(el('p', { class: 'muted', text: 'Recent metadata available to the Assistant (up to 20 entries). Model-generated profiles stay provisional.' }))
+    const mem = card('Transparency', 'Learned memory'); mem.append(el('p', { class: 'muted', text: 'Recent metadata available to the chat (up to 20 entries). Model-generated profiles stay provisional.' }))
     if (!d.memory || !d.memory.length) mem.append(el('p', { class: 'muted', style: 'margin-top:8px', text: 'No learned memory yet. Switch on saving and analyse a task to start building it.' }))
     else for (const x of d.memory) { const dl = el('dl'); for (const kv of x.profile) dl.append(el('dt', { text: kv[0] }), el('dd', { text: kv[1] })); mem.append(el('details', { class: 'mem' }, el('summary', { text: x.title }), dl)) }
     out.push(mem)
@@ -2203,6 +2251,13 @@ function page(nonce: string, csp: string, tab: Tab): string {
     if (m && m.type === 'selectionPreview') { selPrev = m; drawSelPrev(); return }
     if (m && m.type === 'note') { const note = document.getElementById('note'); if (note) note.textContent = m.text; return }
     if (m && m.type === 'assistantState') {
+      // The Analyse tab shows the same analysis as the chat.
+      const other = tab === 'analysis' ? lastData : tabViews.get('analysis')
+      if (other && !other.loading && !other.signedOut && !other.failed) {
+        const next = Object.assign({}, other, m.data)
+        cacheView(next)
+        if (tab === 'analysis') { lastData = next; renderTab() }
+      }
       const saved = tab === 'analyse' ? lastData : tabViews.get('analyse')
       if (saved && !saved.loading && !saved.signedOut && !saved.failed) {
         const next = Object.assign({}, saved, m.data)
@@ -2237,13 +2292,13 @@ function page(nonce: string, csp: string, tab: Tab): string {
     main.replaceChildren()
     main.setAttribute('aria-busy', d.loading || d.refreshing ? 'true' : 'false')
     if (d.signedOut) return main.append(el('div', { class: 'center' }, el('h1', { text: 'Sign in to use AdaptAI' }), d.urlProblem ? el('div', { class: 'err', role: 'alert', style: 'margin:0 auto 16px;max-width:560px', text: d.urlProblem }) : null, el('p', { class: 'lead', style: 'margin:0 auto 20px', text: 'Use your email and password once. Only a token is kept on this machine.' }), el('div', { class: 'btns', style: 'justify-content:center' }, el('button', { class: 'btn primary', text: 'Sign in', onclick: () => send('signIn') }), el('button', { class: 'btn', text: 'Create an account', onclick: () => send('register') }))))
-    if (d.loading) return main.append(...intro('AdaptAI', { analyse: 'Assistant', progress: 'My progress', profile: 'Profile', models: 'LLM config', shortcuts: 'Shortcuts' }[tab], 'Loading…'))
+    if (d.loading) return main.append(...intro('AdaptAI', { analysis: 'Analyse', analyse: 'Chat', progress: 'My progress', profile: 'Profile', models: 'LLM config', shortcuts: 'Shortcuts' }[tab], 'Loading…'))
     if (d.failed) return main.append(el('div', { class: 'err', text: d.failed }), el('p'), el('button', { class: 'btn', text: 'Try again', onclick: () => send('ready', { force: true }) }))
     if (connection && connection.online === false) main.append(el('div', { class: 'err', role: 'alert', text: 'The backend is not reachable. Check that it is running; this page loads again by itself when it is.' }), el('button', { class: 'btn small', text: 'Try again', onclick: () => send('ready', { force: true }) }))
     if (d.refreshing) main.append(el('p', { class: 'muted', role: 'status', text: 'Updating…' }))
     if (d.refreshError) main.append(el('div', { class: 'err', text: 'Could not update: ' + d.refreshError }), el('button', { class: 'btn small', text: 'Try again', onclick: () => send('ready', { force: true }) }))
     try {
-      main.append(...{ analyse: assistantTab, progress: progressTab, profile: profileTab, models: modelsTab, shortcuts: shortcutsTab }[tab](d))
+      main.append(...{ analysis: analysisTab, analyse: assistantTab, progress: progressTab, profile: profileTab, models: modelsTab, shortcuts: shortcutsTab }[tab](d))
     } catch {
       main.replaceChildren(el('div', { class: 'err', role: 'alert', text: 'Could not display this page. Try again.' }), el('button', { class: 'btn', text: 'Try again', onclick: () => send('ready', { force: true }) }))
     }

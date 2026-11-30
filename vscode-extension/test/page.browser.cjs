@@ -22,9 +22,9 @@ const data={type:'data',tab:'analyse',options:[],chats:[],messages:[],chatModel:
   async function post(message){await page.evaluate(m=>window.postMessage(m,'*'),message);await page.waitForTimeout(30)}
   await post(data)
   await page.locator('#task').fill('Synthetic request')
-  assert.equal(await page.getByRole('button',{name:'Analyse',exact:true}).isEnabled(),true)
+  assert.equal(await page.locator('.composer2').getByRole('button',{name:'Analyse',exact:true}).isEnabled(),true)
   assert.equal(await page.locator('#sendbtn').isEnabled(),true)
-  await page.getByRole('button',{name:'Analyse',exact:true}).click()
+  await page.locator('.composer2').getByRole('button',{name:'Analyse',exact:true}).click()
   assert.ok((await page.evaluate(()=>window.__sent)).some(m=>m.type==='analyse'))
   await post({type:'assistantState',data:{analysing:true}})
   assert.equal(await page.getByRole('button',{name:'Analysing…',exact:true}).isDisabled(),true)

@@ -115,7 +115,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand('adaptai.suggestChange', () => assist.suggestFromEditor()),
     vscode.commands.registerCommand('adaptai.acceptChange', () => changes.accept()),
     vscode.commands.registerCommand('adaptai.rejectChange', () => changes.reject()),
-    vscode.commands.registerCommand('adaptai.openProgress', () => progress.open()),
+    vscode.commands.registerCommand('adaptai.openProgress', () => dashboard.open('progress')),
     vscode.commands.registerCommand('adaptai.chatOpenView', () => vscode.commands.executeCommand('workbench.action.chat.open', { query: '@adaptai ', isPartialQuery: true })),
     vscode.commands.registerCommand('adaptai.chatSendText', (text: string) => vscode.commands.executeCommand('workbench.action.chat.open', { query: `@adaptai ${text}` })),
     vscode.commands.registerCommand('adaptai.chatRetry', () => vscode.commands.executeCommand('workbench.action.chat.open', { query: '@adaptai /retry' })),

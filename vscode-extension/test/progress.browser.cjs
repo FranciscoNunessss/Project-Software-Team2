@@ -55,6 +55,11 @@ const data = surface => ({ type: 'data', tab: 'progress', mine: learningView(sur
       for (const part of ['Estimated savings', 'Not measured yet', 'Tasks solved', '75%', 'Proficient', 'Say how you will judge the answer in 3 tasks', '1 of 3 this week', 'You left out success criteria in 3 of your last 5 tasks']) assert.ok(text.includes(part), part)
       assert.equal(await page.locator('svg.radar text').count(), 7)
       assert.equal(await page.locator('table.levels tbody tr').count(), 7)
+      const clipped = await page.locator('svg.radar').evaluate(svg => {
+        const { x, width } = svg.viewBox.baseVal
+        return [...svg.querySelectorAll('text')].filter(t => { const b = t.getBBox(); return b.x < x || b.x + b.width > x + width }).map(t => t.textContent)
+      })
+      assert.deepEqual(clipped, [], 'every radar label is whole')
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, 'no sideways scroll')
     })
   }
@@ -132,6 +137,17 @@ const data = surface => ({ type: 'data', tab: 'progress', mine: learningView(sur
     assert.match(text, /GPT-OSS 20B/)
     assert.equal(await page.locator('#analysis-text').inputValue(), 'Write a parser', 'the typed text stays')
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, 'no sideways scroll')
+  })
+  await check('view_02 with the Prompt Coach installed the Analyse tab still shows the result and offers it', 340, async (page, post, sent) => {
+    // The Analyse tab has none of the chat's list of models, so the Coach card must not depend on it.
+    const last = richResult({ task: 'Write a parser', analysis: fixture(), truncated: false, at: 'now', source: 'typed text', coachAvailable: true })
+    await page.click('[data-tab="analysis"]')
+    await post({ type: 'data', tab: 'analysis', analysing: false, busy: false, coachBusy: false, streaming: false, last })
+    const text = await page.locator('#main').innerText()
+    assert.doesNotMatch(text, /Could not display/)
+    assert.match(text, /sends this task to the model that assesses your requests/)
+    await page.getByRole('button', { name: 'Improve with Prompt Coach' }).click()
+    assert.deepEqual((await sent()).filter(m => m.type === 'coach'), [{ type: 'coach', text: 'Write a parser', mode: 'rewrite' }])
   })
   await browser.close()
   if (failures.length) process.exit(1)

@@ -1683,7 +1683,9 @@ function page(nonce: string, csp: string, tab: Tab): string {
 
   function destinationText(d) {
     if (d.assessment) return d.assessment.label + (d.assessment.model ? ' · ' + d.assessment.model : '')
-    const o = d.options.find(x => x.id === d.chatModel) || d.options.find(x => x.id === d.autoId)
+    // Only the chat has the list of models; elsewhere the destination is described, and asked about before sending.
+    if (!d.options) return 'the model that assesses your requests'
+    const o =d.options.find(x => x.id === d.chatModel) || d.options.find(x => x.id === d.autoId)
     return o ? o.label + (o.model ? ' · ' + o.model : '') : 'the selected model'
   }
 
@@ -2043,7 +2045,7 @@ function page(nonce: string, csp: string, tab: Tab): string {
     const centre = 130, radius = 90
     const point = (i, value) => { const a = -Math.PI / 2 + (2 * Math.PI * i) / axes.length; return [centre + Math.cos(a) * radius * (value / 4), centre + Math.sin(a) * radius * (value / 4)] }
     const ring = value => axes.map((_, i) => point(i, value).join(',')).join(' ')
-    const svg = sv('svg', { class: 'radar', viewBox: '-75 0 410 260', role: 'img', 'aria-label': 'Your level on each of the 7 dimensions: ' + axes.map(a => a.name + ' ' + (a.level ? a.word : 'no level yet')).join('; ') })
+    const svg = sv('svg', { class: 'radar', viewBox: '-100 0 460 260', role: 'img', 'aria-label': 'Your level on each of the 7 dimensions: ' + axes.map(a => a.name + ' ' + (a.level ? a.word : 'no level yet')).join('; ') })
     for (const value of [1, 2, 3, 4]) svg.append(sv('polygon', { class: 'radar-ring', points: ring(value) }))
     axes.forEach((a, i) => {
       const end = point(i, 4), at = point(i, 4.9)

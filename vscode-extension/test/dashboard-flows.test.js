@@ -87,6 +87,17 @@ test('a session opens as a list; picking an analysis opens its full report', asy
   assert.equal(analyser.results.get('a1').source, 'history')
 })
 
+test('fix_05 the full report from the history does not replace an analysis held in this window', async () => {
+  const live = { task: 'the text I analysed', source: 'selection', coachAvailable: true, analysis: session.analyses[0].result }
+  analyser.results.set('a1', live)
+  responses = { 'GET /api/sessions/s1': session }
+  answers.push({ pick: 'a1' })
+  await dash.handle({ type: 'sessionOpen', id: 's1' })
+  assert.equal(analyser.results.get('a1'), live, 'the analysis lost its text and its Coach')
+  assert.equal(shown.at(-1), live)
+  analyser.results.clear()
+})
+
 test('Continue this session remembers the session and its newest analysis; Stop continuing clears it', async () => {
   responses = { 'GET /api/sessions/s1': session }
   answers.push({ __extra: 'continue' })

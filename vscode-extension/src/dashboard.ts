@@ -993,7 +993,8 @@ export class Dashboard implements vscode.WebviewViewProvider {
     if (answer.pick) {
       const item = detail.analyses.find(entry => entry.result.id === answer.pick)
       if (!item) return
-      const result: Result = { task: '', analysis: item.result, truncated: false, at: new Date(item.created_at).toLocaleString(), source: 'history', coachAvailable: false }
+      // An analysis still held in this window keeps its text, its Coach and its disputes (FIX-05).
+      const result: Result = this.analyser.results.get(item.result.id) ?? { task: '', analysis: item.result, truncated: false, at: new Date(item.created_at).toLocaleString(), source: 'history', coachAvailable: false }
       this.analyser.results.set(item.result.id, result)
       await this.analyser.show(result, false)
       return

@@ -94,6 +94,12 @@ const data = surface => ({ type: 'data', tab: 'progress', mine: learningView(sur
     await post(data('all'))
     assert.equal(await page.getByText('Choices to confirm (0)').isVisible(), true)
   })
+  await check('prg_01 the progress report can still be opened as a document', 600, async (page, post, sent) => {
+    await post(data('all'))
+    await page.getByText('More figures (all tasks)').click()
+    await page.getByRole('button', { name: 'Open as a document' }).click()
+    assert.deepEqual(await sent(), [{ type: 'progress' }])
+  })
   await check('prg_01 a server without the learning views keeps the other figures in sight', 600, async (page, post) => {
     await post({ ...data('all'), mine: learningView('all', undefined, undefined, undefined) })
     assert.match(await page.locator('#main').innerText(), /not available from this server/)

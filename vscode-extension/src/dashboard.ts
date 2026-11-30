@@ -2132,6 +2132,7 @@ function page(nonce: string, csp: string, tab: Tab): string {
     if (!d.sessions || !d.sessions.length) H.append(el('p', { class: 'muted', text: 'No analyses yet.' }))
     else for (const x of d.sessions) H.append(row(x.title, x.count + ' analyses · ' + x.at, el('button', { class: 'btn small', text: 'Open', onclick: () => send('sessionOpen', { id: x.id }) })))
     out.push(H)
+    out.push(el('div', { class: 'btns', style: 'margin-top:14px' }, el('button', { class: 'btn small', type: 'button', text: 'Open as a document', onclick: () => send('progress') })))
     if (!d.mine) return head.concat(out)
     if (!d.mine.available) return head.concat(mineCards(d.mine), out)
     const fold = el('summary', { text: 'More figures (all tasks)' }); const more = el('details', { class: 'more' }, fold, out)

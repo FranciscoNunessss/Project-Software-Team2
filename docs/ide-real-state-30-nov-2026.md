@@ -6,9 +6,9 @@ WS2 only (the VS Code extension), against the tasks of the plan "What Remains (f
 
 ## Summary
 
-1. José Moura's tasks in the plan are **done in code and tested automatically**: E0, E5, the AI change log, L18, UX1 to UX5 and the documentation. E3 and E6 (Plus) were not started.
+1. José Moura's tasks in the plan are **done in code and tested automatically**: E0, E5, the AI change log, L18, UX1 to UX5 and the documentation. E3 and E6 (Plus) were not started. At José Moura's request, the extension also has the **teams** (Team Scope) of the web app now, read only.
 2. **Four depend on other people to meet the criterion in full:** E0 needs the endpoint of E0b (WS4); E5 needs an evaluation on the production model; the AI log needs the Architecture Owner to be informed; the "IDE tasks" filter of L18 needs backend support.
-3. Extension: **341 tests, 330 pass, 0 fail, 11 skipped** without a backend; those 11 integration tests pass **11 of 11** against a backend in demonstration mode. The 4 page tests in Chromium pass.
+3. Extension: **362 tests, 350 pass, 0 fail, 12 skipped** without a backend; those 12 integration tests pass **12 of 12** against a backend in demonstration mode. The 5 page tests in Chromium pass.
 4. Backend: **1032 tests**; 4 fail on this Windows PC because a SQLite file stays locked (`WinError 32`), in code this work does not change. The others pass. Total coverage 96%. Lint and format pass.
 5. **None of the changes of 28 to 30 Nov was clicked through in a real VS Code window.** They were tested with the VS Code stand-in, in Chromium and against the backend.
 6. **Nothing was pushed.** The work is on the local branch `feature/ide-final`, on top of `develop` (`62a0026`). There is no pull request.
@@ -27,19 +27,21 @@ WS2 only (the VS Code extension), against the tasks of the plan "What Remains (f
 | UX4 · Coach hint in the editor | Done | With text selected in a prompt, the status bar says what seems to be missing, from local rules. Nothing is sent | The rules are simple (English and Portuguese) and can be wrong |
 | UX5 · Status bar | Done | Level and number of tasks without feedback; a click opens Progress | Check in a real window |
 | Docs (Essential) | Done | This report and the Portuguese one, `docs/vscode-extension.md`, the extension README, the user manual on Drive (EXT-12) and panel screenshots | The manual does not embed the screenshots, its Drive title still says 20 Nov, and EXT-09 to EXT-11 were not reviewed in this round |
+| Teams in the IDE (asked on 30 Nov, outside the plan; TEAM-01 to TEAM-08) | Done, read only | **Team** tab: organisations and groups, dashboard of 4, 8 or 12 weeks, how the group learns, team goal, comparison of groups, my sharing with the mirror view, and the team goals in Progress | Creating groups, inviting, managing members, switching sharing on, choosing the goal and seeing who shares are done in the web app: the backend does not let the extension's token change teams. Check in a real window. The screens and words are WS3's: tell whoever maintains them |
 | E3, E6 (Plus) | Not started | Their base (E1 and E4) exists | Time |
 
 ## 2. What was run (30 Nov, on this PC)
 
 | Check | Result |
 | --- | --- |
-| Extension unit tests (`pnpm test`, VS Code stand-in) | 341: 330 pass, 0 fail, 11 skipped |
-| Integration against a demonstration backend on local PostgreSQL | 11 of 11 |
-| Page tests in Chromium (`pnpm test:page`: `page`, `page-layout`, `navigation`, `progress`) | Pass, with no page errors |
+| Extension unit tests (`pnpm test`, VS Code stand-in) | 362: 350 pass, 0 fail, 12 skipped |
+| Integration against a demonstration backend on local PostgreSQL | 12 of 12 (the teams one with `ADAPTAI_TEAM_MEMBER_VIEW=true`) |
+| Page tests in Chromium (`pnpm test:page`: `page`, `page-layout`, `navigation`, `progress`, `team`) | Pass, with no page errors |
 | Backend tests with coverage | 1032: 4 fail (`test_postgres.py`, SQLite import, `WinError 32`); the row level security test needs `ADAPTAI_TEST_DATABASE_URL`, which CI sets, and passes with it. Total 96%; the 4 core modules 99% |
 | `ruff check` and `ruff format --check` | Pass |
 | Removal drill of the optional modules (Coach and chat) | Without the modules: 848 pass, 5 fail, 13 deselected. The 5 failures are the same as in the full run (Windows and the unset variable), none caused by the removal |
 | The extension's views against real backend answers (rubric 2.2 forced, synthetic data) | Numbers, radar, goal, pattern and pending tasks are read correctly; a real dispute is answered and the second one refused; `accepted` answers 404 |
+| Team tab with the demonstration organisation (`scripts/seed_demo.py`) | List, dashboard, learning and comparison read by the extension's code; the group of 4 shows no numbers. With the token, creating, inviting, sharing and changing the goal answer 401 |
 
 ### 2.1 Problems this check found, now fixed
 
@@ -53,11 +55,11 @@ WS2 only (the VS Code extension), against the tasks of the plan "What Remains (f
 
 ## 3. Panel screenshots
 
-These are the extension's page drawn in **Chromium** with the colours of VS Code's default dark theme; **they are not captures of a VS Code window**. Analyse and Progress use answers of a demonstration backend with synthetic data and rubric 2.2 forced; the chat messages were written for the capture.
+These are the extension's page drawn in **Chromium** with the colours of VS Code's default dark theme; **they are not captures of a VS Code window**. Analyse and Progress use answers of a demonstration backend with synthetic data and rubric 2.2 forced; the chat messages were written for the capture. The Team one is the dashboard of the demonstration organisation (`scripts/seed_demo.py`), read from the backend.
 
-| Analyse | Chat | Progress |
-| --- | --- | --- |
-| ![Analyse tab](images/ide/panel-analyse.png) | ![Chat tab](images/ide/panel-chat.png) | ![Progress tab](images/ide/panel-progress.png) |
+| Analyse | Chat | Progress | Team |
+| --- | --- | --- | --- |
+| ![Analyse tab](images/ide/panel-analyse.png) | ![Chat tab](images/ide/panel-chat.png) | ![Progress tab](images/ide/panel-progress.png) | ![Team tab, dashboard of a demonstration group](images/ide/panel-team.png) |
 
 ## 4. Not proven
 

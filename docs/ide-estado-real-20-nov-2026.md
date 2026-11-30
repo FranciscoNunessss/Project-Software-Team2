@@ -6,9 +6,9 @@ Só o WS2 (extensão VS Code), contra as tarefas do plano "What Remains (from 28
 
 ## Resumo
 
-1. As tarefas do José Moura no plano estão **feitas no código e testadas de forma automática**: E0, E5, o registo de alterações de IA, L18, UX1 a UX5 e a documentação. E3 e E6 (Plus) não foram começadas.
+1. As tarefas do José Moura no plano estão **feitas no código e testadas de forma automática**: E0, E5, o registo de alterações de IA, L18, UX1 a UX5 e a documentação. E3 e E6 (Plus) não foram começadas. A pedido do José Moura, a extensão passou também a ter as **equipas** (Team Scope) da app web, só para leitura.
 2. **Quatro dependem de outras pessoas para cumprirem o critério por inteiro:** E0 precisa do endpoint do E0b (WS4); E5 precisa de ser avaliada no modelo de produção; o registo de IA precisa que o Architecture Owner seja informado; o filtro "IDE tasks" do L18 precisa que o backend o suporte.
-3. Extensão: **341 testes, 330 passam, 0 falham, 11 saltam** sem backend; esses 11 de integração passam **11 de 11** com um backend em modo demonstração. Os 4 testes de página em Chromium passam.
+3. Extensão: **362 testes, 350 passam, 0 falham, 12 saltam** sem backend; esses 12 de integração passam **12 de 12** com um backend em modo demonstração. Os 5 testes de página em Chromium passam.
 4. Backend: **1032 testes**; 4 falham neste PC Windows por um ficheiro SQLite bloqueado (`WinError 32`), em código que este trabalho não altera. Os restantes passam. Cobertura total 96%. Lint e formatação passam.
 5. **Nada das alterações de 28 a 30 nov foi clicado numa janela real de VS Code.** Foram testadas com o VS Code simulado, em Chromium e contra o backend.
 6. **Nada foi enviado.** O trabalho está no ramo local `feature/ide-final`, por cima da `develop` (`62a0026`). Não há pull request.
@@ -27,19 +27,21 @@ Só o WS2 (extensão VS Code), contra as tarefas do plano "What Remains (from 28
 | UX4 · Dica do Coach no editor | Feito | Com texto selecionado num prompt, a barra de estado diz o que parece faltar, por regras locais. Nada é enviado | As regras são simples (inglês e português) e podem errar |
 | UX5 · Barra de estado | Feito | Nível e número de tarefas sem feedback; um clique abre Progress | Ver numa janela real |
 | Documentação (Essencial) | Feita | Este relatório e a versão inglesa, `docs/vscode-extension.md`, o README da extensão, o manual do utilizador no Drive (EXT-12) e capturas do painel | O manual não tem as capturas dentro, o título no Drive ainda diz 20 Nov, e EXT-09 a EXT-11 não foram revistos nesta ronda |
+| Equipas no IDE (pedido de 30 nov, fora do plano; TEAM-01 a TEAM-08) | Feito, só leitura | Separador **Team**: organizações e grupos, dashboard de 4, 8 ou 12 semanas, como o grupo aprende, objetivo da equipa, comparação de grupos, a minha partilha com a vista espelho, e os objetivos das equipas em Progress | Criar grupos, convidar, gerir membros, ligar a partilha, escolher o objetivo e ver quem partilha fazem-se na web: o backend não deixa o token da extensão alterar equipas. Ver numa janela real. Os ecrãs e os textos são do WS3: avisar quem os mantém |
 | E3, E6 (Plus) | Não começadas | A base (E1 e E4) existe | Tempo |
 
 ## 2. O que foi corrido (30 nov, neste PC)
 
 | Verificação | Resultado |
 | --- | --- |
-| Testes unitários da extensão (`pnpm test`, VS Code simulado) | 341: 330 passam, 0 falham, 11 saltam |
-| Integração contra backend em modo demonstração, PostgreSQL local | 11 de 11 |
-| Testes de página em Chromium (`pnpm test:page`: `page`, `page-layout`, `navigation`, `progress`) | Passam, sem erros na página |
+| Testes unitários da extensão (`pnpm test`, VS Code simulado) | 362: 350 passam, 0 falham, 12 saltam |
+| Integração contra backend em modo demonstração, PostgreSQL local | 12 de 12 (a das equipas com `ADAPTAI_TEAM_MEMBER_VIEW=true`) |
+| Testes de página em Chromium (`pnpm test:page`: `page`, `page-layout`, `navigation`, `progress`, `team`) | Passam, sem erros na página |
 | Testes do backend com cobertura | 1032: 4 falham (`test_postgres.py`, importação de SQLite, `WinError 32`); o de segurança por linha precisa da variável `ADAPTAI_TEST_DATABASE_URL`, que o CI define, e passa com ela. Total 96%; os 4 módulos centrais 99% |
 | `ruff check` e `ruff format --check` | Passam |
 | Ensaio de remoção dos módulos opcionais (Coach e chat) | Sem os módulos: 848 passam, 5 falham e 13 ficam de fora. As 5 falhas são as mesmas da corrida completa (Windows e variável por definir), nenhuma devida à remoção |
 | Vistas da extensão contra respostas reais do backend (rubrica 2.2 forçada, dados sintéticos) | Os números, o radar, o objetivo, o padrão e as tarefas pendentes são lidos bem; disputa real respondida e a segunda recusada; `accepted` responde 404 |
+| Separador Team com a organização de demonstração (`scripts/seed_demo.py`) | Lista, dashboard, aprendizagem e comparação lidos pelo código da extensão; o grupo com 4 pessoas não mostra números. Com o token, criar, convidar, partilhar e mudar o objetivo respondem 401 |
 
 ### 2.1 Problemas encontrados nesta verificação e corrigidos
 
@@ -53,11 +55,11 @@ Só o WS2 (extensão VS Code), contra as tarefas do plano "What Remains (from 28
 
 ## 3. Capturas do painel
 
-São a página da extensão desenhada em **Chromium** com as cores do tema escuro por omissão do VS Code, **não são capturas de uma janela do VS Code**. Analyse e Progress usam respostas de um backend em modo demonstração com dados sintéticos e a rubrica 2.2 forçada; as mensagens do Chat foram escritas para a captura.
+São a página da extensão desenhada em **Chromium** com as cores do tema escuro por omissão do VS Code, **não são capturas de uma janela do VS Code**. Analyse e Progress usam respostas de um backend em modo demonstração com dados sintéticos e a rubrica 2.2 forçada; as mensagens do Chat foram escritas para a captura. A de Team é o dashboard da organização de demonstração (`scripts/seed_demo.py`), lido do backend.
 
-| Analyse | Chat | Progress |
-| --- | --- | --- |
-| ![Separador Analyse](images/ide/panel-analyse.png) | ![Separador Chat](images/ide/panel-chat.png) | ![Separador Progress](images/ide/panel-progress.png) |
+| Analyse | Chat | Progress | Team |
+| --- | --- | --- | --- |
+| ![Separador Analyse](images/ide/panel-analyse.png) | ![Separador Chat](images/ide/panel-chat.png) | ![Separador Progress](images/ide/panel-progress.png) | ![Separador Team, dashboard de um grupo de demonstração](images/ide/panel-team.png) |
 
 ## 4. O que não está provado
 

@@ -286,11 +286,25 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
     }
     await this.settleImprovement()
     await this.apply(result)
+    void this.reportCoach(result, true)
   }
 
   /** Dismiss from the diff's title bar: the text stays as it is and the buttons go away. */
   async dismissImprovement(): Promise<void> {
+    const result = this.improving
     await this.settleImprovement()
+    if (result) void this.reportCoach(result, false)
+  }
+
+  /** Tells the Learning views whether the Coach's proposal was used (ACC-01 to ACC-03). No text; never blocks Apply or Dismiss. */
+  private async reportCoach(result: Result, accepted: boolean): Promise<void> {
+    try {
+      await this.backend.api(`/api/prompt-coach/${encodeURIComponent(result.analysis.id)}/accepted`, 'PUT', { accepted }, AbortSignal.timeout(10_000))
+    } catch (error) {
+      // 404 and 405: a backend from before this endpoint (E0b).
+      if (error instanceof ApiError && (error.status === 404 || error.status === 405)) return
+      void vscode.window.showWarningMessage(`AdaptAI: your answer to the Coach could not be recorded. ${explain(error)}`)
+    }
   }
 
   private async settleImprovement(): Promise<void> {

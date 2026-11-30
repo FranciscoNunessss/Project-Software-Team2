@@ -1,11 +1,11 @@
 # VS Code extension: developer guide
 
-10 November 2026. How the extension in `vscode-extension/` is built, how to run and test it, and
-the rules to follow when adding to it. The decision is in
-[ADR-013](adr/ADR-013-vscode-extension.md) (proposed, waiting for the Architecture Owner). What is
-still missing is in the [backlog](vscode-extension-backlog.md). Nothing here is committed or
-published yet: the work is committed on the local branch `feature/ide`, from `origin/develop`
-(`c249595`), and has not been pushed.
+Written on 10 November 2026, last updated on 30 November 2026. How the extension in
+`vscode-extension/` is built, how to run and test it, and the rules to follow when adding to it. The
+decision is in [ADR-013](adr/ADR-013-vscode-extension.md) (proposed, waiting for the Architecture
+Owner). What is still missing is in the [backlog](vscode-extension-backlog.md). Where each task
+stands, with its evidence, is in the [state report](ide-real-state-30-nov-2026.md) (Portuguese:
+[estado real](ide-estado-real-20-nov-2026.md)).
 
 Prepared with AI assistance (Claude, Anthropic); human review pending.
 
@@ -29,7 +29,9 @@ extension neither bundles nor starts it. The plan is a hosted backend later
 | Services | `analyse.ts`, `chat.ts`, `models.ts`, `profile.ts`, `progress.ts` | One class per area of the app. They call the backend and own the rules of the flow (consent, secrets, retry, cancel) |
 | Backend client | `backend.ts` | The only code that talks to the network: credentials, token and cookie bound to an origin, SSE stream, password session for tokens |
 | Pure logic | `core.ts`, `format.ts`, `sse.ts`, `api.ts`, `progress.ts` (renderer) | Address policy, request building, error texts, Markdown rendering, SSE parser, API types. No `vscode` import, so they are tested without VS Code |
-| Editor surfaces | `analyse.ts`, `statusbar.ts` | Commands on a selection, CodeLens, diff editor for the Coach, the status bar item |
+| Editor surfaces | `analyse.ts`, `statusbar.ts`, `hints.ts` | Commands on a selection, CodeLens, diff editor for the Coach, the status bar item (connection, level, tasks without feedback), the prompt hint (local rules only) |
+| My progress | `learning.ts` | Pure logic of the Learning views in the IDE: level and dimension names, the three numbers, the radar rows, the goal, the pattern sentence, the refusals of a dispute |
+| Walkthrough | `package.json` (`walkthroughs`), `media/walkthrough/` | Four welcome steps, each completed by its command |
 | Helpers of the page | `models.ts`, `profile.ts` | Plain helpers the page uses (`PROVIDERS`, `CAPABILITIES`, `describeEvaluation`, `consentText`, `CONSENT`) and the progress report. The side-bar tree classes were deleted (IDE-12); the flows they had are tested through the page in `test/dashboard-models.test.js` |
 
 ### How a click becomes a backend call
@@ -44,9 +46,17 @@ page (dashboard.ts, HTML in a template literal)
 
 * **One view.** The page is a `WebviewViewProvider` registered as `adaptai.home` in the AdaptAI
   side bar. It keeps its state when hidden (`retainContextWhenHidden`).
-* **Screens.** Assistant (the web app's layout: the chat and the composer on one screen, with the model picker, the Prompt Coach bubble, Analyse and Send, and the analysis panel docked beside the chat on wide screens or as a bottom sheet in a narrow bar), My progress (charts in inline SVG, outcomes, learning, patterns, pending choices, sessions, export), Profile, LLM config, Shortcuts. Each has a
-  `load()` branch in `dashboard.ts` that fetches plain data and a `...Tab(d)` function in the page
-  script that draws it.
+* **Screens.** Three main tabs and three secondary ones. **Analyse** (id `analysis`: a request typed or
+  taken from the selection, file or clipboard, the Coach on the selection, and the result). **Chat** (id
+  `analyse`, kept from when it was called Assistant: the web app's layout, with the chat and the composer on
+  one screen, the model picker, the Prompt Coach bubble, Analyse and Send, and the analysis panel docked
+  beside the chat on wide screens or as a bottom sheet in a narrow bar). **Progress** (the figures of the
+  Learning plan first: three numbers, radar and table, weekly goal, latest pattern, tasks without feedback;
+  then, folded under "More figures", charts in inline SVG, outcomes, learning, patterns, pending choices,
+  sessions, export and the report as a document). Profile, LLM config, Shortcuts. Each has a
+  branch in `tabContent()` of `dashboard.ts` that fetches plain data and a `...Tab(d)` function in the page
+  script that draws it. The Analyse tab fetches nothing of its own: it shows the same analysis state as the
+  chat, so it must not depend on the chat's list of models.
 * **Dialogs.** `Dashboard.ask(spec)` shows a modal in the page and returns the values (or
   `undefined` when cancelled). Field types: `text`, `password`, `textarea`, `select`, `checkbox`,
   `cards`; also a searchable `list`, `reveal` (show a secret once, with Copy) and `extra`
@@ -59,7 +69,7 @@ page (dashboard.ts, HTML in a template literal)
 
 ## Same words and layout as the web app
 
-The Assistant is the web app's chat screen (`ChatScreen.tsx`): messages above, the composer below (text box with the Prompt Coach bubble, the model picker, the counter, the recommended model, **Analyse** and **Send**), and `AnalysisDrawer.tsx` as the analysis panel with **Send this message** in its footer. **Analyse** runs inside the chat's own session, so the next message carries the analysis. The model picker sets the chat model like the web picker does (Auto, your models, the project's models, each with its evaluation status); for an OpenRouter model a second button opens the live catalogue.
+The Chat tab is the web app's chat screen (`ChatScreen.tsx`): messages above, the composer below (text box with the Prompt Coach bubble, the model picker, the counter, the recommended model, **Analyse** and **Send**), and `AnalysisDrawer.tsx` as the analysis panel with **Send this message** in its footer. **Analyse** runs inside the chat's own session, so the next message carries the analysis. The model picker sets the chat model like the web picker does (Auto, your models, the project's models, each with its evaluation status); for an OpenRouter model a second button opens the live catalogue.
 
 The analysis cards of the page use the web app's words, in the web app's order (`AnalysisDrawer.tsx`,
 `AnalysisResult.tsx`, `TipsCard.tsx`, `AnalysisChanges.tsx`), and the error texts are the web app's
@@ -404,6 +414,11 @@ cd e2e && pnpm exec playwright test tokens.spec.ts
 | `dashboard.test.js`, `dashboard-flows.test.js` | The page's handler with a fake view that answers its dialogs: unknown messages and ids ignored, consent needed, token routes only, sessions (open, continue, delete), a model for one message, the Coach in the page, the export | nothing |
 | `integration.test.js` | Register, sign in, tokens (create, list, revoke), analysis, Coach, outcome, chat, profile, models, all against a real backend | `ADAPTAI_TEST_BACKEND` |
 
+The tests of the WS2 tasks of the last plan are `learning.test.js`, `statusbar.test.js`,
+`views.test.js`, `hints.test.js`, `theme.test.js` and `walkthrough.test.js` (offline), and
+`progress.browser.cjs` (in `pnpm test:page`). A test that gives the page a fake analysis must also try
+it with the Prompt Coach installed (`coachAvailable: true`).
+
 The self-test in a real VS Code window (`ADAPTAI_SELFTEST=1`, see the extension README) checks that
 every command and keybinding is registered, signs in with a token and runs one analysis.
 
@@ -608,6 +623,13 @@ Requirements for the cards of the plan "What Remains". The tasks that change wha
 
 ## Known limits today
 
-* No part of the page has been clicked through by a person in a real window yet (see the manual checklist).
+* The tasks of 28 November (E0, E5, UX1 to UX5, L18) were tested with the VS Code stand-in, in Chromium
+  and against a demonstration backend. None was clicked through in a real VS Code window.
+* E0: the endpoint it calls (task E0b, WS4) is not in `develop` yet, so today the answer is 404 and is
+  ignored. The Coach's **Use this text** button in the page reports nothing; the card names the diff.
+* E5: the changed Coach prompt has not been evaluated on the production model.
+* L18: the backend ignores `?surface=ide`, so the IDE filter says it cannot filter yet. Dimensions,
+  levels and disputes stay empty while the active rubric is 2.0. The weekly goal is shown but not changed,
+  is hidden under the IDE filter, and patterns carry no date.
 * The 4 `test_postgres.py` SQLite-import tests fail on Windows (`WinError 32`); they are in code this change does not touch and were not run on a clean develop.
 * Supabase mode is only tested with a stubbed Supabase.

@@ -14,7 +14,7 @@ from psycopg.errors import ForeignKeyViolation
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app import limits
-from app.accounts import AuthenticatedUser, check_origin
+from app.accounts import AuthenticatedUser, check_origin, surface_of
 from app.accounts import router as accounts_router
 from app.assessment import PROFILE_VERSION, RUBRIC_VERSION, explain_changes
 from app.catalogue import active_catalogue
@@ -656,7 +656,12 @@ def create_app(
         return previous["profile"]
 
     @app.post("/api/analyze", response_model=AnalysisResult)
-    async def analyse(body: AnalysisRequest, user: AuthenticatedUser, background: BackgroundTasks):
+    async def analyse(
+        body: AnalysisRequest,
+        user: AuthenticatedUser,
+        background: BackgroundTasks,
+        request: Request,
+    ):
         if body.previous_analysis_id and not body.session_id:
             raise HTTPException(422, "previous_analysis_requires_session")
         session = (
@@ -666,7 +671,7 @@ def create_app(
         )
         created_session = body.session_id is None
         try:
-            return await run_analysis(body, user, background, session)
+            return await run_analysis(body, user, background, session, surface_of(request))
         except BaseException:
             if created_session:
                 with store.connect() as db:
@@ -682,6 +687,7 @@ def create_app(
         user: AuthenticatedUser,
         background: BackgroundTasks,
         session: dict[str, object],
+        surface: str = "web",
     ):
         previous = previous_profile(user, body, session)
         # ADR-014 A11: "auto" without a configuration is the project's assessor; if it hits a
@@ -927,13 +933,14 @@ def create_app(
         try:
             with store.connect(user_id=user["id"]) as db:
                 db.execute(
-                    "INSERT INTO analyses(id,session_id,request_json,result_json) "
-                    "VALUES (%s,%s,%s,%s)",
+                    "INSERT INTO analyses(id,session_id,request_json,result_json,surface) "
+                    "VALUES (%s,%s,%s,%s,%s)",
                     (
                         identifier,
                         session["id"],
                         "{}",
                         json.dumps(history_result(result.model_dump())),
+                        surface,
                     ),
                 )
                 if result.profile.request_quality is not None:

@@ -127,6 +127,17 @@ def session_user(request: Request):
 
 
 AuthenticatedUser = Annotated[dict, Depends(current_user)]
+
+
+def surface_of(request: Request) -> str:
+    """Where a request came from (WS4 E0b): a personal API token is the IDE, a session the web.
+
+    Derived from how the caller signed in, never from a field the client sends, so it cannot be
+    set by hand. A script with a token also counts as the IDE: tokens exist for the extension.
+    """
+    return "ide" if getattr(request.state, "auth", None) == "token" else "web"
+
+
 # Token management needs the browser session: a token cannot create or revoke tokens.
 SessionUser = Annotated[dict, Depends(session_user)]
 

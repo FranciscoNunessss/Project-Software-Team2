@@ -9,7 +9,8 @@ without hysteresis (``level_raw``). The learning aggregates read closed weeks on
 counts only if they joined before the last of them started. Not done here: frozen weekly snapshots
 (rule 7), so a membership change still recomputes closed weeks.
 
-E0b (``analyses.surface``, ``coach_uses``) is not merged yet: both are read only if they exist.
+E0b (``analyses.surface``, ``coach_uses``, migration 014) is read only if it exists, so an
+older database still answers.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from __future__ import annotations
 import json
 from datetime import UTC, date, datetime, timedelta
 
-from app.learning import dated_tasks, reset_at, sizing
+from app.learning import dated_tasks, has_column, reset_at, sizing
 from app.learning_engine import DIMENSIONS, TaskRecord, compute, lower_median
 from app.storage import Storage
 
@@ -38,16 +39,6 @@ def _seconds(stamp: str) -> int:
 
 def _share(part: int, whole: int) -> float | None:
     return round(100 * part / whole, 1) if whole else None
-
-
-def has_column(db, schema: str, table: str, column: str) -> bool:
-    return bool(
-        db.execute(
-            "SELECT 1 FROM information_schema.columns "
-            "WHERE table_schema=%s AND table_name=%s AND column_name=%s",
-            (schema, table, column),
-        ).fetchone()
-    )
 
 
 # --- T2: choices, feedback, request quality and surface from the stored data -------------------

@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 from fastapi import FastAPI, HTTPException, Query
 
 from app.accounts import AuthenticatedUser
-from app.learning_engine import DIMENSIONS, MIN_LEVEL_TASKS, TaskRecord, compute
+from app.learning_engine import DIMENSIONS, MIN_LEVEL_TASKS, CoachUse, TaskRecord, compute
 from app.outcomes import owned_analysis
 from app.recommendation import candidate_gap
 from app.storage import Storage
@@ -51,20 +51,37 @@ def user_tasks(store: Storage, user_id: str) -> list[TaskRecord]:
     return [task for _, task in dated_tasks(store, user_id)]
 
 
+def has_column(db, schema: str, table: str, column: str) -> bool:
+    return bool(
+        db.execute(
+            "SELECT 1 FROM information_schema.columns "
+            "WHERE table_schema=%s AND table_name=%s AND column_name=%s",
+            (schema, table, column),
+        ).fetchone()
+    )
+
+
 def dated_tasks(store: Storage, user_id: str) -> list[tuple[str, TaskRecord]]:
     """The user's analysed tasks, oldest first, reduced to the engine's input."""
     columns = ",".join(f"q.{name}" for name in DIMENSIONS)
     with store.connect() as db:
+        # coach_uses belongs to the optional Prompt Coach: without the module, no Coach data.
+        if has_column(db, store.schema, "coach_uses", "accepted"):
+            coach = "c.gaps AS coach_gaps,c.accepted AS coach_accepted"
+            coach_join = "LEFT JOIN coach_uses c ON c.analysis_id=a.id"
+        else:
+            coach, coach_join = "NULL::smallint AS coach_gaps,NULL::boolean AS coach_accepted", ""
         rows = db.execute(
             f"""SELECT * FROM (
                    SELECT a.id,a.result_json,a.created_at,a.sequence_id,d.candidate_id,
                           o.outcome,o.turns,o.switched_model,q.analysis_id AS assessed,{columns},
-                          x.kind AS exclusion
+                          x.kind AS exclusion,a.surface,{coach}
                    FROM analyses a JOIN sessions s ON s.id=a.session_id
                    LEFT JOIN decisions d ON d.analysis_id=a.id
                    LEFT JOIN task_outcomes o ON o.analysis_id=a.id
                    LEFT JOIN request_quality q ON q.analysis_id=a.id
                    LEFT JOIN learning_exclusions x ON x.analysis_id=a.id
+                   {coach_join}
                    WHERE s.user_id=%s
                    ORDER BY a.created_at DESC,a.sequence_id DESC LIMIT %s) recent
                 ORDER BY created_at,sequence_id""",
@@ -85,6 +102,11 @@ def dated_tasks(store: Storage, user_id: str) -> list[tuple[str, TaskRecord]]:
                     switched_model=None
                     if row["switched_model"] is None
                     else bool(row["switched_model"]),
+                    # E0b: a Coach use counts once the user applied or dismissed it.
+                    coach=None
+                    if row["coach_accepted"] is None
+                    else CoachUse(gaps=row["coach_gaps"], accepted=bool(row["coach_accepted"])),
+                    surface="ide" if row["surface"] == "ide" else "web",
                     excluded=row["exclusion"] == "excluded",
                     paused=row["exclusion"] == "paused",
                 ),

@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**AdaptAI · Version 1.0 · Last updated: 29 November 2026**
+**AdaptAI · Version 1.0 · Last updated: 1 December 2026**
 
 ## 1. Introduction
 
@@ -41,6 +41,8 @@ This policy explains what personal data AdaptAI processes, why, who receives it,
 | Model configurations and provider API keys | You add them in LLM config | To call the provider you chose. Keys are stored encrypted. |
 | Personal API tokens (stored only as a hash) | You create one in Profile | To let tools such as the VS Code extension sign in as you. You can revoke a token at any time. |
 | Prompt Coach setting | One on/off value | To remember whether you want the Prompt Coach. |
+| Prompt Coach use: for each task you ask it about, the mode (tips, edits or rewrite), how many points it worked on, whether you asked from the web app or VS Code, and whether you applied or dismissed the proposal | You ask the Prompt Coach for tips | To show in My progress, and to managers only as group totals (section 4.2), whether the Coach helps. No text is stored. |
+| Where each task was analysed: the web app or VS Code | Each analysis | To split your progress, and group totals, between the web app and the IDE. Taken from how you signed in (a personal API token means VS Code). |
 | Request-quality scores: seven scores (0, 1 or 2) for how you described a task, with a short code for each reason | Each analysis, when the request assessment is switched on | To show how your requests change over time and to give advice (section 4.1). No text is stored. |
 | Learning record: your levels and patterns (calculated from your scores and choices), the Educator hints you dismissed, your weekly goals, achievements, the tasks you removed from learning and whether learning is paused | While you use My progress | To show your progress and coach you. Levels and patterns are calculated when you open the page and are not decisions about you. |
 | Score disputes: the dimension, whether the score was raised, and the score before and after | You dispute a score | To record the outcome. The passage you point to is not stored. |
@@ -83,7 +85,7 @@ Your task or chat text is sent to a model provider only when you press **Analyse
 - **Providers you configure yourself** (for example OpenAI, Anthropic or OpenRouter). Your task text, and your memory if enabled, is sent to the provider you chose and is governed by that provider's terms and privacy policy. You supply your own API key.
 - **Assessment and disputes.** The request assessment runs in the analysis call, with the same provider. A score dispute sends the request and the passage to the model that analysed the task, after your confirmation if that model is external.
 - **Local models (Ollama, LM Studio).** Processing takes place on the machine that runs the backend. Nothing is sent to a third-party service. If the model runs on your own computer and you reach it through the VS Code extension, the request passes through AdaptAI's backend to your own extension and to no one else.
-- **Prompt Coach.** If you switch it on and request tips, the task text you are editing is sent to the same provider as your analysis. Nothing the Prompt Coach receives or returns is stored or logged.
+- **Prompt Coach.** If you switch it on and request tips, the task text you are editing is sent to the same provider as your analysis. The text the Prompt Coach receives or returns is never stored or logged; only the use described in section 4 is kept.
 
 **Infrastructure providers (processors)** that host or process data on our behalf in the hosted service:
 

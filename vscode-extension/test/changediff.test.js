@@ -339,3 +339,80 @@ test('fix_13 with no proposal diff in front, Accept applies the latest one', asy
   await diff.accept()
   assert.deepEqual(written, ['let b = 2'])
 })
+
+// ---- FIX-12: the selected lines changed after the proposal ----------------------------------------
+
+/** Registers the diff as the extension does, and returns an edit of the document that VS Code would report. */
+function watching(diff, document) {
+  let changed = () => {}
+  vscode.workspace.onDidCloseTextDocument = () => ({ dispose() {} })
+  vscode.workspace.onDidChangeTextDocument = listener => ((changed = listener), { dispose() {} })
+  diff.register()
+  return (line, character, endLine, endCharacter, text, target) => {
+    const contentChanges = [{ range: { start: { line, character }, end: { line: endLine, character: endCharacter } }, text }]
+    if (target) return changed({ document: target, contentChanges }) // another document
+    const head = document.lines[line].slice(0, character)
+    const tail = document.lines[endLine].slice(endCharacter)
+    document.lines.splice(line, endLine - line + 1, ...(head + text + tail).split('\n'))
+    changed({ document, contentChanges })
+  }
+}
+const twin = ['function f() {', '  return null', '}']
+
+test('fix_12 the selected line edited, and the same code written later elsewhere: nothing is written', async () => {
+  const { document, diff } = await proposalFor([...twin], 1)
+  const change = watching(diff, document)
+  change(1, 9, 1, 13, 'undefined')
+  change(2, 1, 2, 1, '\nfunction g() {\n  return null\n}')
+  await diff.accept()
+  assert.equal(edits.length, 0, 'written on code that was not selected')
+  assert.match(log.warning.at(-1).message, /changed since the proposal/)
+})
+
+test('fix_12 the selected line deleted, with the same code further down: nothing is written', async () => {
+  const { document, diff } = await proposalFor(['a', 'dup', 'b', 'c'], 1)
+  const change = watching(diff, document)
+  change(3, 1, 3, 1, '\ndup')
+  change(1, 0, 2, 0, '')
+  await diff.accept()
+  assert.equal(edits.length, 0)
+})
+
+test('fix_12 the selected line joined to the one above, then written again elsewhere: nothing is written', async () => {
+  const { document, diff } = await proposalFor(['a', 'dup', 'b'], 1)
+  const change = watching(diff, document)
+  change(0, 1, 1, 0, '')
+  change(1, 1, 1, 1, '\ndup')
+  await diff.accept()
+  assert.equal(edits.length, 0)
+})
+
+test('fix_12 the selected line edited and put back, after lines added above: that line is replaced', async () => {
+  const { document, diff } = await proposalFor([...twin], 1)
+  const change = watching(diff, document)
+  change(0, 0, 0, 0, '// one\n// two\n')
+  change(3, 9, 3, 13, 'zero')
+  change(3, 9, 3, 13, 'null')
+  change(4, 1, 4, 1, '\nfunction g() {\n  return null\n}')
+  await diff.accept()
+  assert.deepEqual(document.lines.slice(0, 5), ['// one', '// two', 'function f() {', 'NEW', '}'])
+})
+
+test('fix_12 changes around the selected line, in this document or another, do not stop Accept', async () => {
+  const { document, diff } = await proposalFor(['a', 'dup', 'b'], 1)
+  const change = watching(diff, document)
+  change(0, 1, 0, 1, '\nabove')
+  change(2, 3, 2, 3, '\nbelow')
+  change(0, 0, 1, 1, '', { uri: { toString: () => 'file:///other.ts' } })
+  await diff.accept()
+  assert.deepEqual(document.lines, ['a', 'above', 'NEW', 'below', 'b'])
+})
+
+test('app_02 after the latest proposal is over, Accept reaches the one still waiting', async () => {
+  const { diff, written } = await twoProposals()
+  vscode.window.tabGroups.activeTabGroup = { activeTab: { input: {} } }
+  vscode.window.activeTextEditor = undefined
+  await diff.accept()
+  await diff.accept()
+  assert.deepEqual(written, ['let b = 2', 'let a = 2'])
+})

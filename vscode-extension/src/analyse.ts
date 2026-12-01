@@ -45,9 +45,8 @@ type Request = {
   thenCoach?: boolean
   /** The result is shown by the AdaptAI page, so no document is opened. */
   quiet?: boolean
-  /** The chat session the analysis was asked in, and the analysis before it, so Retry stays there (FIX-01). */
-  sessionId?: string
-  previousId?: string
+  /** The session the analysis was asked in, with the analysis before it, so Retry stays there, also when it is none (FIX-01). */
+  session?: { sessionId?: string; previousId?: string }
 }
 
 /** One analysis and what was done with it. */
@@ -74,6 +73,8 @@ export type Result = {
   error?: string
   /** The last Coach request was cancelled by you, so its error is not a failure (FIX-02). */
   cancelled?: boolean
+  /** The backend does not store this analysis any more, so the Coach does not use it again (FIX-15). */
+  gone?: boolean
 }
 
 export function explain(error: unknown, provider?: string): string {
@@ -331,7 +332,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
   async applyImprovement(only?: Result): Promise<void> {
     const result = this.improving
     if (!result || (only && only !== result)) {
-      if (!only) void vscode.window.showInformationMessage('AdaptAI: there is nothing to apply. Run "Improve the prompt" first.')
+      void vscode.window.showInformationMessage(only ? 'AdaptAI: that proposal was replaced or already answered, so nothing was applied.' : 'AdaptAI: there is nothing to apply. Run "Improve the prompt" first.')
       return
     }
     await this.settleImprovement()
@@ -473,12 +474,15 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
   private async run(request: Request): Promise<Result | undefined> {
     this.lastError = undefined
     if (!(await this.signedIn())) return undefined
-    this.lastRequest = request
+    const target = this.backend.target
+    // The session is settled before anything is awaited, and Retry keeps it (FIX-01).
+    const session = request.session ?? { sessionId: this.continueFrom?.sessionId, previousId: this.continueFrom?.previousId }
+    this.lastRequest = { ...request, session }
     const task = taskFrom(request.source === 'file' ? '' : request.raw, request.raw)
     if (!task.text) return void vscode.window.showInformationMessage('AdaptAI: there is no text to analyse.')
     // The Coach works on an analysis. If this very text was analysed earlier, that analysis is used again: one request less (IMP-02).
     if (request.thenCoach) {
-      const prior = [...this.results.values()].find(item => item.task === task.text && !item.truncated)
+      const prior = [...this.results.values()].reverse().find(item => item.task === task.text && !item.truncated && !item.gone)
       if (prior) {
         prior.target = request.target && !task.truncated ? request.target : undefined
         prior.improved = undefined
@@ -501,19 +505,19 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
     const options = await this.options()
     if (!options) return undefined
     const project = await this.projectLine()
-    // A request made in a session keeps it and its own earlier analysis: nothing of a session picked since then is mixed in (FIX-01).
-    const session = request.sessionId ? request : this.continueFrom
-    const plan = analysisPlan(task.text, options, { chat: this.chatModel(options), sessionId: session?.sessionId, previousId: session?.previousId, context: project })
+    const plan = analysisPlan(task.text, options, { chat: this.chatModel(options), sessionId: session.sessionId, previousId: session.previousId, context: project })
     if ('error' in plan) return void vscode.window.showWarningMessage(`AdaptAI: ${plan.error}`)
     if (!(await this.confirmSend({ source: request.source, name: request.name, characters: task.text.length, noSelection: request.noSelection, thenCoach: request.thenCoach }, plan.via))) return undefined
+    if (this.dropped(target)) return undefined
     const started = Date.now()
     try {
       const analysis = await this.cancellable(`AdaptAI: analysing with ${destination(plan.via)}`, signal => this.backend.api<Analysis>('/api/analyze', 'POST', plan.body, signal, plan.via?.provider))
       // Only a model chosen by hand must be the one that answered; the assessor may hand over (the result says so).
       const mismatch = plan.manual ? servedBy(analysis, plan.via) : undefined
       if (mismatch) throw new ApiError(0, `${mismatch} The result was discarded.`)
-      if (plan.via) this.connections.set(plan.via.id, { state: 'tested', at: Date.now(), ms: Date.now() - started })
       const features = await this.backend.api<{ prompt_coach?: boolean }>('/api/features').catch(() => ({ prompt_coach: false }))
+      if (this.dropped(target)) return undefined
+      if (plan.via) this.connections.set(plan.via.id, { state: 'tested', at: Date.now(), ms: Date.now() - started })
       const result: Result = {
         task: task.text,
         analysis,
@@ -526,7 +530,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
         project,
         sent: { source: request.source, name: request.name },
       }
-      if (this.continueFrom && session?.sessionId === this.continueFrom.sessionId) this.continueFrom = { ...this.continueFrom, previousId: analysis.id }
+      if (this.continueFrom && session.sessionId === this.continueFrom.sessionId) this.continueFrom = { ...this.continueFrom, previousId: analysis.id }
       if (request.quiet) {
         this.results.set(analysis.id, result)
         this.lensChanged.fire()
@@ -534,7 +538,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
       this.refreshed.fire()
       return result
     } catch (error) {
-      return this.failed(task.text, error, plan.via, request.quiet)
+      return this.dropped(target) ? undefined : this.failed(task.text, error, plan.via, request.quiet)
     }
   }
 
@@ -545,7 +549,8 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
   async analyseText(text: string, extra: { sessionId?: string; previousId?: string; signal?: AbortSignal; quiet?: boolean; thenCoach?: boolean } = {}): Promise<Result | undefined> {
     this.lastError = undefined
     if (!(await this.signedIn())) return undefined
-    this.lastRequest = { raw: text, source: 'text', sessionId: extra.sessionId, previousId: extra.previousId }
+    const target = this.backend.target
+    this.lastRequest = { raw: text, source: 'text', session: { sessionId: extra.sessionId, previousId: extra.previousId } }
     const task = taskFrom(text, text)
     const secrets = secretsIn(task.text)
     if (secrets.length) {
@@ -558,18 +563,20 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
     const plan = analysisPlan(task.text, options, { chat: this.chatModel(options), sessionId: extra.sessionId, previousId: extra.previousId, context: project })
     if ('error' in plan) return void vscode.window.showWarningMessage(`AdaptAI: ${plan.error}`)
     if (!(await this.confirmSend({ source: 'text', characters: task.text.length, thenCoach: extra.thenCoach }, plan.via))) return undefined
+    if (this.dropped(target)) return undefined
     try {
       const signal = extra.signal ? AbortSignal.any([extra.signal, AbortSignal.timeout(this.timeoutMs)]) : AbortSignal.timeout(this.timeoutMs)
       const analysis = await this.backend.api<Analysis>('/api/analyze', 'POST', plan.body, signal, plan.via?.provider)
       const mismatch = plan.manual ? servedBy(analysis, plan.via) : undefined
       if (mismatch) throw new ApiError(0, `${mismatch} The result was discarded.`)
       const features = await this.backend.api<{ prompt_coach?: boolean }>('/api/features').catch(() => ({ prompt_coach: false }))
+      if (this.dropped(target)) return undefined
       const result: Result = { task: task.text, analysis, via: plan.via, truncated: task.truncated, at: new Date().toLocaleTimeString(), source: 'the chat', coachAvailable: Boolean(features.prompt_coach), project, sent: { source: 'text' } }
       this.results.set(analysis.id, result)
       this.refreshed.fire()
       return result
     } catch (error) {
-      return this.failed(task.text, error, plan.via, extra.quiet)
+      return this.dropped(target) ? undefined : this.failed(task.text, error, plan.via, extra.quiet)
     }
   }
 
@@ -578,7 +585,20 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
    * (FIX-09). With a session, only a request made in it is forgotten.
    */
   forgetRequest(sessionId?: string): void {
-    if (!sessionId || this.lastRequest?.sessionId === sessionId) this.lastRequest = undefined
+    if (!sessionId || this.lastRequest?.session?.sessionId === sessionId) this.lastRequest = undefined
+  }
+
+  /** The analyses of a session deleted on the backend leave this window (FIX-09); without a session, all of them. */
+  forgetAnalyses(sessionId?: string): void {
+    for (const [id, result] of this.results) if (!sessionId || result.analysis.session_id === sessionId) this.results.delete(id)
+    this.lensChanged.fire()
+  }
+
+  /** True, and said, when the sign-in or the backend is no longer the one the request was made under (FIX-14). */
+  dropped(target: string): boolean {
+    if (target === this.backend.target) return false
+    void vscode.window.showInformationMessage('AdaptAI: the sign-in or the backend changed, so that request was dropped.')
+    return true
   }
 
   /** A failed attempt is never presented as an answer: it is an error with the reason and a way to retry. */
@@ -706,16 +726,18 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
     )
     if (!picked) return
     if (!(await this.coach(result, picked.mode))) return this.sayCoachFailed(result)
-    if (result.improved) {
-      const choice = await vscode.window.showInformationMessage('AdaptAI: improved text ready.', 'Show diff', result.target ? 'Apply' : 'Open as new file', 'Copy')
+    // The notice acts on the proposal it announces, whatever is asked on this analysis meanwhile (FIX-04).
+    const offered: Result = { ...result }
+    if (offered.improved) {
+      const choice = await vscode.window.showInformationMessage('AdaptAI: improved text ready.', 'Show diff', offered.target ? 'Apply' : 'Open as new file', 'Copy')
       // While a proposal waits, the diff that opens takes its place; otherwise it is only shown.
-      if (choice === 'Show diff') await (this.improving ? this.waitFor(result) : this.diff(result))
-      else if ((choice === 'Apply' || choice === 'Open as new file') && (await this.apply(result))) {
+      if (choice === 'Show diff') await (this.improving ? this.waitFor(offered) : this.diff(offered))
+      else if ((choice === 'Apply' || choice === 'Open as new file') && (await this.apply(offered))) {
         // A diff of this analysis may still be waiting: it is answered now.
-        if (this.improving?.analysis.id === result.analysis.id) await this.settleImprovement()
-        void this.reportCoach(result, true)
+        if (this.improving?.analysis.id === offered.analysis.id) await this.settleImprovement()
+        void this.reportCoach(offered, true)
       }
-      else if (choice === 'Copy') await vscode.env.clipboard.writeText(result.improved)
+      else if (choice === 'Copy') await vscode.env.clipboard.writeText(offered.improved)
     }
   }
 
@@ -735,6 +757,13 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
       this.virtualRefresh.fire(vscode.Uri.from({ scheme: ANALYSIS_SCHEME, path: `/${result.analysis.id}.md` }))
       return answered
     }
+    // Only the proposal of this request is offered: one that fails, is cancelled or is dropped leaves none (FIX-04).
+    const none = () => {
+      result.coach = undefined
+      result.coachMode = undefined
+      result.improved = undefined
+    }
+    const target = this.backend.target
     result.cancelled = false
     result.error = undefined
     try {
@@ -742,6 +771,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
       if (!settings.enabled) {
         const turnOn = await vscode.window.showInformationMessage('Prompt Coach is off for your account. Turn it on?', { modal: true }, 'Turn on')
         if (!turnOn) return changed()
+        if (this.dropped(target)) return none(), changed()
         await this.backend.api('/api/prompt-coach/settings', 'PUT', { enabled: true })
       }
       const { provider } = result.analysis
@@ -753,13 +783,18 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
       const model: LlmOption = { ...asked, external }
       const what = result.sent ?? { source: 'selection' as const }
       if (!consented && !(await this.confirmSend({ ...what, characters: result.task.length, toCoach: true }, model))) return changed()
+      if (this.dropped(target)) return none(), changed()
       const coach = await this.cancellable('AdaptAI: asking the Prompt Coach', signal =>
         this.backend.api<Coach>('/api/prompt-coach', 'POST', { analysis_id: result.analysis.id, task: result.task, mode, allow_external: external }, signal, result.analysis.provider),
       )
+      if (this.dropped(target)) return none(), changed()
       result.coach = coach
       result.coachMode = mode
       result.improved = improvedText(result.task, coach, mode)
     } catch (error) {
+      none()
+      if (this.dropped(target)) return changed()
+      if (error instanceof ApiError && error.detail === 'analysis_not_found') result.gone = true
       const message = explain(error, result.analysis.provider)
       result.cancelled = isCancel(message)
       result.error = result.cancelled ? 'The Prompt Coach request was cancelled.' : message

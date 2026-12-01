@@ -472,3 +472,29 @@ test('fix_11 a session cookie renewed by the backend does not stop the answer', 
     await lm.server.close()
   }
 })
+
+test('fix_06 a check of the models that ends after signing out does not start the relay again', async () => {
+  let release
+  const server = await stub((request, response) => {
+    if (request.url === '/api/llm-configs') return void (release = () => json(response, [{ enabled: true, execution: 'client' }]))
+    json(response, { detail: 'authentication_required' }, 401)
+  })
+  config.backendUrl = server.url
+  const backend = new Backend(secretStore({ 'adaptai.token': JSON.stringify({ origin: server.url, token: TOKEN }) }))
+  await backend.load()
+  const agent = agentFor(backend)
+  try {
+    const checking = agent.refresh()
+    await until(() => release)
+    await backend.signOut()
+    await agent.refresh()
+    release()
+    await checking
+    await sleep(150)
+    assert.equal(agent.state.state, 'off')
+    assert.equal(server.hits.filter(hit => hit.url.startsWith('/api/relay/')).length, 0)
+  } finally {
+    agent.dispose()
+    await server.close()
+  }
+})

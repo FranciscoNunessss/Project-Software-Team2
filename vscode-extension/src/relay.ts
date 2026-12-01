@@ -62,6 +62,8 @@ export class RelayAgent implements vscode.Disposable {
   /** The least time between two checks of the models (the page reloads often). */
   minGapMs = 3000
   private checked = 0
+  /** The backend and sign-in of the last check: another one is checked at once. */
+  private checkedFor = ''
 
   constructor(private readonly backend: Backend) {
     this.signedInOrOut = backend.onDidChangeSession(() => this.dropOthers())
@@ -90,8 +92,10 @@ export class RelayAgent implements vscode.Disposable {
       this.checked = 0
       return this.stop('off', 'Sign in to use a model on this computer.')
     }
-    if (Date.now() - this.checked < this.minGapMs) return
+    const target = this.backend.target
+    if (Date.now() - this.checked < this.minGapMs && this.checkedFor === target) return
     this.checked = Date.now()
+    this.checkedFor = target
     let needed = false
     try {
       const configs = await this.backend.api<Array<{ enabled: boolean; execution?: string }>>('/api/llm-configs', 'GET', undefined, AbortSignal.timeout(8000))
@@ -99,6 +103,8 @@ export class RelayAgent implements vscode.Disposable {
     } catch {
       return // the backend is not reachable now: keep what we have, the next refresh decides
     }
+    // A check that ends after the sign-in or the address changed decides nothing (FIX-06).
+    if (target !== this.backend.target) return
     if (!needed) return this.stop('off', 'No model is set to run on this computer.')
     if (!this.running) this.start()
   }

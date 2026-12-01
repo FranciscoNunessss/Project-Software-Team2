@@ -1073,3 +1073,65 @@ test('imp_02 a mode named by the caller (a key binding or a script) is used with
     await server.close()
   }
 })
+
+test('fix_03 Apply on the notice of a replaced proposal writes nothing and says so', async () => {
+  reset()
+  const { server, analyser } = await backendStub()
+  try {
+    config.improveApply = 'diff'
+    const notices = []
+    ui.info = message => (/apply the improved prompt/.test(message) ? new Promise(resolve => notices.push(resolve)) : undefined)
+    const first = analyser.improveInEditor('rewrite')
+    while (notices.length < 1) await new Promise(resolve => setTimeout(resolve, 10))
+    const second = analyser.improveInEditor('rewrite')
+    while (notices.length < 2) await new Promise(resolve => setTimeout(resolve, 10))
+    notices[0]('Apply')
+    await first
+    assert.equal(editor.document.text, 'write something about dogs')
+    assert.match(log.info.at(-1), /nothing was applied/i)
+    notices[1](undefined)
+    await second
+  } finally {
+    await server.close()
+  }
+})
+
+test('fix_04 after a failed Coach request the panel and the analysis offer no earlier text', async () => {
+  reset()
+  const { server, analyser, state } = await coachThenFails()
+  try {
+    vscode.env.clipboard.text = 'write something about dogs'
+    const result = await analyser.fromClipboard()
+    ui.quickPick = items => items.find(item => item.mode === 'rewrite')
+    await analyser.coachResult(result.analysis.id)
+    state.fail = true
+    await analyser.coachResult(result.analysis.id)
+    const shown = require('../dist/dashboard.js').richResult(result)
+    assert.match(shown.coachError, /Prompt Coach failed/)
+    assert.equal(shown.coachCard, undefined, 'the panel offers the earlier proposal')
+    assert.equal(result.improved, undefined)
+  } finally {
+    await server.close()
+  }
+})
+
+test('fix_04 a notice acts on the proposal it announced, also after a later request failed', async () => {
+  reset()
+  const { server, analyser, state } = await coachThenFails()
+  try {
+    vscode.env.clipboard.text = 'write something about dogs'
+    const result = await analyser.fromClipboard()
+    ui.quickPick = items => items.find(item => item.mode === 'rewrite')
+    let press
+    ui.info = message => (/improved text ready/.test(message) && !press ? new Promise(resolve => (press = resolve)) : undefined)
+    const first = analyser.coachResult(result.analysis.id)
+    while (!press) await new Promise(resolve => setTimeout(resolve, 10))
+    state.fail = true
+    await analyser.coachResult(result.analysis.id)
+    press('Copy')
+    await first
+    assert.equal(vscode.env.clipboard.text, REWRITE)
+  } finally {
+    await server.close()
+  }
+})

@@ -94,7 +94,9 @@ export class ChatService {
 
   // ---- sending ----------------------------------------------------------------------------------
 
-  private async ensureChat(): Promise<string> {
+  /** The chat to write in; null when the sign-in or the backend changed while it was asked for or made (FIX-14). */
+  private async ensureChat(): Promise<string | null> {
+    const target = this.backend.target
     const kept = this.restored ? this.chatId : undefined
     if (kept) {
       // Asked once. Only "not found" drops it: when the backend cannot say, the chat is kept.
@@ -108,8 +110,10 @@ export class ChatService {
         else if (found) this.restored = false
       }
     }
+    if (target !== this.backend.target) return null
     if (this.chatId) return this.chatId
     const chat = await this.backend.api<{ id: string }>('/api/chats', 'POST', {})
+    if (target !== this.backend.target) return null // a chat of the earlier sign-in is not the one to go on in (FIX-09)
     await this.setCurrent(chat.id)
     return chat.id
   }
@@ -173,6 +177,7 @@ export class ChatService {
     if (!(await this.confirm(option, prompt.length))) return sink.markdown('_Cancelled. Nothing was sent._')
     sink.progress(`Asking ${destination(option)}…`)
     const id = await this.ensureChat()
+    if (id === null) return sink.markdown('_The sign-in or the backend changed. Nothing was sent._')
     const own = this.analysed.get(id)
     const analysisId = own?.text === prompt ? own.id : undefined
     await this.stream(sink, `/api/chats/${encodeURIComponent(id)}/messages`, { content: prompt, ...this.target(option, options), analysis_id: analysisId }, signal, option.provider)
@@ -199,10 +204,12 @@ export class ChatService {
 
   /** `/analyse text`: the analysis inside the chat session, as the app's Analyse button does. */
   async analyse(text: string, sink: Sink, signal: AbortSignal): Promise<void> {
+    const target = this.backend.target
     const sessionId = await this.ensureChat().catch(() => undefined)
-    const result = await this.analyser.analyseText(text, { sessionId, previousId: this.previous(sessionId), signal })
+    if (sessionId === null && this.analyser.dropped(target)) return sink.markdown('_No analysis was made: the sign-in or the backend changed._')
+    const result = await this.analyser.analyseText(text, { sessionId: sessionId ?? undefined, previousId: this.previous(sessionId ?? undefined), signal })
     if (!result) return sink.markdown('_No analysis was made (it was cancelled or failed; the reason is in the notification)._')
-    this.remember(sessionId, result.task, result.analysis.id)
+    this.remember(sessionId ?? undefined, result.task, result.analysis.id)
     sink.markdown(renderAnalysis(result.analysis, { source: result.source, at: result.at }))
     sink.button({ command: 'adaptai.taskOutcome', title: 'Task solved?', arguments: [result.analysis.id] })
     sink.button({ command: 'adaptai.useModel', title: 'Use this model in the chat', arguments: [result.analysis.id] })
@@ -216,12 +223,17 @@ export class ChatService {
    */
   async analyseForPage(text: string, opts: { thenCoach?: boolean; signal?: AbortSignal } = {}): Promise<Result | undefined> {
     const continuing = this.analyser.continueFrom
-    const sessionId = continuing?.sessionId ?? (await this.ensureChat().catch(() => undefined))
+    const target = this.backend.target
+    const asked = continuing ? continuing.sessionId : await this.ensureChat().catch(() => undefined)
+    if (asked === null && this.analyser.dropped(target)) return undefined
+    const sessionId = asked ?? undefined
     const previousId = continuing ? continuing.previousId : this.previous(sessionId)
     const result = await this.analyser.analyseText(text, { sessionId, previousId, signal: opts.signal, quiet: true, thenCoach: opts.thenCoach })
     if (!result) return undefined
     this.remember(sessionId, text, result.analysis.id)
-    if (continuing) this.analyser.continueFrom = { ...continuing, previousId: result.analysis.id }
+    // Only while that session is still the one being continued: it may have been stopped or changed meanwhile (FIX-08).
+    const now = this.analyser.continueFrom
+    if (continuing && now?.sessionId === continuing.sessionId) this.analyser.continueFrom = { ...now, previousId: result.analysis.id }
     return result
   }
 

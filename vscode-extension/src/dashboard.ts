@@ -832,11 +832,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
     if (!(await this.confirm(title, text, 'Delete', true))) return
     await this.act(async () => {
       await this.backend.api(path, 'DELETE')
-      // The whole history takes the sessions with it: the chat in use and a session being continued are gone (FIX-09).
-      if (what !== 'history') return
-      this.analyser.continueFrom = undefined
-      this.analyser.forgetRequest()
-      await this.chat.setCurrent(undefined)
+      if (what === 'history') await this.sessionGone()
     }, 'Deleted.')
   }
 
@@ -893,7 +889,22 @@ export class Dashboard implements vscode.WebviewViewProvider {
 
   private async deleteChat(id: string): Promise<void> {
     if (!(await this.confirm('Delete this chat?', 'The conversation is deleted from the backend.', 'Delete', true))) return
-    await this.act(() => this.chat.remove(id), 'Deleted.')
+    await this.act(async () => {
+      await this.chat.remove(id)
+      await this.sessionGone(id) // a chat is a session of the backend
+    }, 'Deleted.')
+  }
+
+  /**
+   * What the window holds of a session deleted on the backend goes with it, said before the page is read again
+   * (FIX-09): Retry, its analyses, its continuation and the chat in use. Without an id, every session was deleted.
+   */
+  private async sessionGone(id?: string): Promise<void> {
+    if (id) this.analyser.forgetRequest(id)
+    else this.analyser.forgetRequest()
+    this.analyser.forgetAnalyses(id)
+    if (!id || this.analyser.continueFrom?.sessionId === id) this.analyser.continueFrom = undefined
+    if (!id || this.chat.current === id) await this.chat.setCurrent(undefined)
   }
 
   private async outcome(id: string): Promise<void> {
@@ -1019,12 +1030,9 @@ export class Dashboard implements vscode.WebviewViewProvider {
     }
     if (answer.__extra === 'delete') {
       if (!(await this.confirm('Delete this session?', 'Its analyses, choices and the learned memory they produced are deleted. This cannot be undone.', 'Delete', true))) return
-      if (this.analyser.continueFrom?.sessionId === detail.id) this.analyser.continueFrom = undefined
       await this.act(async () => {
         await this.backend.api(`/api/sessions/${encodeURIComponent(detail.id)}`, 'DELETE')
-        // The chat in use went with its session: said before the page is read again (FIX-09).
-        this.analyser.forgetRequest(detail.id)
-        if (this.chat.current === detail.id) await this.chat.setCurrent(undefined)
+        await this.sessionGone(detail.id)
       }, 'Deleted.')
     }
   }

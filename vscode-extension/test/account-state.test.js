@@ -38,16 +38,38 @@ async function backendStub(mode = {}) {
     if (path === '/api/auth/me') return send({ email: account.endsWith('m') ? 'b@example.invalid' : 'a@example.invalid' })
     if (path === '/api/llm-options') return send(OPTIONS)
     if (path === '/api/features') return send({ prompt_coach: true, chat: true })
-    if (path === '/api/prompt-coach/settings') return send({ enabled: true })
+    if (path === '/api/prompt-coach/settings') return send({ enabled: !mode.coachOff })
+    const drop = session => {
+      chats.delete(session)
+      sessions.delete(session)
+      for (const [id, of] of analyses) if (of === session) analyses.delete(id)
+    }
     if (path === '/api/prompt-coach') {
-      if (mode.coachFails) return refuse(502, 'provider_unavailable')
-      return send({ status: 'ok', fallback: false, dropped: 0, open_questions: [], rewrite: 'A better text.', suggestions: [] })
+      const answer = () => {
+        if (!analyses.has(sent.analysis_id)) return refuse(404, 'analysis_not_found')
+        if (mode.coachFails) return refuse(502, 'provider_unavailable')
+        return send({ status: 'ok', fallback: false, dropped: 0, open_questions: [], rewrite: 'A better text.', suggestions: [] })
+      }
+      if (mode.holdCoach) return void (mode.release = answer)
+      return answer()
+    }
+    if (path === '/api/progress/history' && request.method === 'DELETE') {
+      for (const [id, owner] of sessions) if (owner === account) drop(id)
+      return send({ status: 'deleted' })
+    }
+    const removed = path.match(/^\/api\/chats\/([^/]+)$/)
+    if (removed && request.method === 'DELETE') {
+      drop(removed[1])
+      response.writeHead(204)
+      return response.end()
     }
     if (path === '/api/chats' && request.method === 'POST') {
       const id = `chat-${++count}`
       chats.set(id, account)
       sessions.set(id, account)
-      return send({ id, title: 'New chat', message_count: 0, messages: [] }, 201)
+      const created = () => send({ id, title: 'New chat', message_count: 0, messages: [] }, 201)
+      if (mode.holdChat) return void (mode.release = created)
+      return created()
     }
     const detail = path.match(/^\/api\/chats\/([^/]+)$/)
     if (detail) {
@@ -64,18 +86,24 @@ async function backendStub(mode = {}) {
       return response.end('event: done\ndata: {"chat":"ok"}\n\n')
     }
     if (path === '/api/analyze') {
-      const session = sent.session_id ?? `own-${++count}`
-      if (sent.session_id && sessions.get(session) !== account) return refuse(404, 'session_not_found')
-      if (sent.previous_analysis_id && analyses.get(sent.previous_analysis_id) !== session) return refuse(422, 'previous_analysis_other_session')
-      sessions.set(session, account)
-      const id = `a-${++count}`
-      analyses.set(id, session)
-      return send(fixture({ id, session_id: session }))
+      const answer = () => {
+        if (mode.analyseFails) return refuse(502, 'provider_unavailable')
+        const session = sent.session_id ?? `own-${++count}`
+        if (sent.session_id && sessions.get(session) !== account) return refuse(404, 'session_not_found')
+        if (sent.previous_analysis_id && analyses.get(sent.previous_analysis_id) !== session) return refuse(422, 'previous_analysis_other_session')
+        sessions.set(session, account)
+        const id = `a-${++count}`
+        analyses.set(id, session)
+        return send(fixture({ id, session_id: session }))
+      }
+      if (mode.hold) return void (mode.release = answer)
+      return answer()
     }
     return refuse(404, 'not_found')
   })
   const analysed = () => server.hits.filter(hit => hit.url === '/api/analyze').map(hit => JSON.parse(hit.body))
-  return { server, chats, messages, analysed }
+  const coached = () => server.hits.filter(hit => hit.url === '/api/prompt-coach').map(hit => JSON.parse(hit.body).analysis_id)
+  return { server, chats, messages, analyses, analysed, coached }
 }
 
 async function setup(mode = {}, memento) {
@@ -365,3 +393,222 @@ for (const fails of [false, true]) {
     }
   })
 }
+
+// ---- FIX-01, FIX-08, FIX-09: what a request made with commands, and a deletion, leave behind ------
+
+const until = async check => {
+  for (let i = 0; i < 400 && !check(); i++) await new Promise(resolve => setTimeout(resolve, 10))
+  assert.ok(check(), 'timed out waiting')
+}
+const past = result => ({ sessionId: result.analysis.session_id, previousId: result.analysis.id, title: 'a past session' })
+
+for (const continued of [true, false]) {
+  test(`fix_01 Retry of a command analysis ${continued ? 'stays in the session it continued' : 'with no session gets none'}, whatever was picked since`, async () => {
+    const mode = {}
+    const { server, analyser, analysed } = await setup(mode)
+    try {
+      const a = await analyser.fromText('the text of session a')
+      const b = await analyser.fromText('the text of session b')
+      if (continued) analyser.continueFrom = past(a)
+      mode.analyseFails = true
+      await analyser.fromText('the text that fails')
+      mode.analyseFails = false
+      analyser.continueFrom = past(b)
+      await analyser.retry()
+      assert.equal(analysed().at(-1).session_id, continued ? a.analysis.session_id : undefined)
+      assert.equal(analysed().at(-1).previous_analysis_id, continued ? a.analysis.id : undefined)
+    } finally {
+      await server.close()
+    }
+  })
+}
+
+test('fix_08 a continuation stopped while an analysis runs stays stopped', async () => {
+  const mode = {}
+  const parts = await setup(mode)
+  const { server, analyser, chat } = parts
+  try {
+    const dash = await panel(parts)
+    analyser.continueFrom = past(await chat.analyseForPage('Plan the release of a small tool'))
+    mode.hold = true
+    const running = chat.analyseForPage('Compare two database designs')
+    await until(() => mode.release)
+    await dash.handle({ type: 'continueClear' })
+    mode.release()
+    await running
+    assert.equal(analyser.continueFrom, undefined)
+  } finally {
+    await server.close()
+  }
+})
+
+test('fix_09 deleting the current chat in the list forgets Retry, the continuation and its analyses', async () => {
+  const parts = await setup()
+  const { server, analyser, chat, analysed } = parts
+  try {
+    const dash = await panel(parts)
+    dash.confirm = async () => true
+    analyser.continueFrom = past(await chat.analyseForPage('Plan the release of a small tool'))
+    const id = chat.current
+    await dash.handle({ type: 'chatDelete', id })
+    assert.equal(analyser.continueFrom, undefined)
+    assert.equal(analyser.results.size, 0, 'the panel still shows the deleted analysis')
+    await analyser.retry()
+    assert.equal(analysed().length, 1, 'Retry sent the request of the deleted chat')
+    assert.ok(await chat.analyseForPage('Compare two database designs'), analyser.lastError)
+  } finally {
+    await server.close()
+  }
+})
+
+test('fix_09 after Delete all usage history the Coach analyses the text again', async () => {
+  const parts = await setup()
+  const { server, analyser, analyses, coached } = parts
+  try {
+    const dash = await panel(parts)
+    dash.confirm = async () => true
+    await vscode.env.clipboard.writeText('make the report better')
+    await analyser.coachClipboard()
+    await dash.handle({ type: 'delete', what: 'history' })
+    assert.equal(analyser.results.size, 0)
+    await vscode.env.clipboard.writeText('make the report better')
+    await analyser.coachClipboard()
+    assert.equal(coached().length, 2)
+    assert.ok(analyses.has(coached().at(-1)), 'the Coach was asked about a deleted analysis')
+  } finally {
+    await server.close()
+  }
+})
+
+// ---- FIX-14: an answer that arrives for someone else ---------------------------------------------
+
+const dropped = () => log.info.filter(message => /was dropped/.test(message)).length
+const everything = () => JSON.stringify([log.info, log.error, log.warning.map(item => item.message)])
+const other = async backend => {
+  await backend.signOut()
+  await backend.signInWithToken(OTHER_TOKEN)
+}
+
+for (const [name, ask] of [['the panel', parts => parts.chat.analyseForPage('private words of the first account')], ['a command', parts => parts.analyser.fromText('private words of the first account')]]) {
+  for (const fails of [false, true]) {
+    test(`fix_14 an analysis from ${name} that ${fails ? 'fails' : 'ends'} after another sign-in is dropped`, async () => {
+      const mode = {}
+      const parts = await setup(mode)
+      const { server, backend, analyser } = parts
+      try {
+        await panel(parts)
+        mode.hold = true
+        const running = ask(parts)
+        await until(() => mode.release)
+        await other(backend)
+        mode.analyseFails = fails
+        mode.release()
+        assert.equal(await running, undefined)
+        assert.equal(analyser.results.size, 0, 'the other account holds the analysis')
+        assert.equal(analyser.lastError, undefined)
+        assert.equal(dropped(), 1)
+        assert.doesNotMatch(everything(), /private words/)
+      } finally {
+        await server.close()
+      }
+    })
+  }
+}
+
+for (const [name, ask] of [['the panel', parts => parts.chat.analyseForPage('private words of the first account')], ['@adaptai /analyse', parts => parts.chat.analyse('private words of the first account', sink(), live())], ['a chat message', parts => parts.chat.send('private words of the first account', sink(), live())]]) {
+  test(`fix_14 a chat still being created for ${name} at another sign-in is not used, and the text is not sent`, async () => {
+    const mode = { holdChat: true }
+    const parts = await setup(mode)
+    const { server, backend, chat, analysed, messages } = parts
+    try {
+      const running = ask(parts)
+      await until(() => mode.release)
+      await other(backend)
+      mode.release()
+      await running
+      assert.equal(chat.current, undefined, 'the other account is left in that chat')
+      assert.equal(analysed().length, 0)
+      assert.equal(messages.length, 0)
+      assert.equal(server.hits.filter(hit => /\/messages$/.test(hit.url)).length, 0)
+    } finally {
+      await server.close()
+    }
+  })
+}
+
+test('fix_14 the Coach is not turned on for an account that signed in while it was asked', async () => {
+  const mode = { coachOff: true }
+  const { server, backend, analyser, coached } = await setup(mode)
+  try {
+    const result = await analyser.fromText('private words of the first account')
+    ui.info = async (_message, rest) => (rest.includes('Turn on') ? (await other(backend), 'Turn on') : undefined)
+    assert.equal(await analyser.coach(result, 'rewrite', true), false)
+    assert.equal(server.hits.filter(hit => hit.method === 'PUT').length, 0)
+    assert.equal(coached().length, 0)
+  } finally {
+    await server.close()
+  }
+})
+
+test('fix_14 a text confirmed after the sign-in changed is not sent', async () => {
+  const { server, backend, analyser, analysed } = await setup()
+  try {
+    ui.warning = async (_message, _options, buttons) => (await other(backend), buttons[0])
+    config.chatModel = 'server:groq'
+    await analyser.fromEditor({ wholeFile: true })
+    assert.equal(analysed().length, 0)
+    assert.equal(dropped(), 1)
+  } finally {
+    await server.close()
+  }
+})
+
+test('fix_14 a Coach answer that arrives after another sign-in writes nothing', async () => {
+  const mode = {}
+  const { server, backend, analyser } = await setup(mode)
+  try {
+    await vscode.env.clipboard.writeText('make the report better')
+    mode.holdCoach = true
+    const running = analyser.coachClipboard()
+    await until(() => mode.release)
+    await other(backend)
+    mode.release()
+    const result = await running
+    assert.equal(await vscode.env.clipboard.readText(), 'make the report better')
+    assert.equal(result.improved, undefined)
+    assert.equal(result.coach, undefined)
+    assert.equal(dropped(), 1)
+  } finally {
+    await server.close()
+  }
+})
+
+// ---- FIX-15: the latest analysis, and one that is gone -------------------------------------------
+
+test('fix_15 the Coach uses the latest analysis of a text', async () => {
+  const { server, analyser, coached } = await setup()
+  try {
+    await analyser.fromText('make the report better', true)
+    const latest = await analyser.fromText('make the report better', true)
+    await vscode.env.clipboard.writeText('make the report better')
+    await analyser.coachClipboard()
+    assert.equal(coached().at(-1), latest.analysis.id)
+  } finally {
+    await server.close()
+  }
+})
+
+test('fix_15 an analysis deleted elsewhere is analysed again the next time', async () => {
+  const { server, analyser, analyses, analysed, coached } = await setup()
+  try {
+    await analyser.fromText('make the report better', true)
+    analyses.clear() // deleted in the web app
+    await vscode.env.clipboard.writeText('make the report better')
+    await analyser.coachClipboard()
+    await analyser.coachClipboard()
+    assert.equal(analysed().length, 2)
+    assert.ok(analyses.has(coached().at(-1)))
+  } finally {
+    await server.close()
+  }
+})

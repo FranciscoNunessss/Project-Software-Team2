@@ -29,7 +29,7 @@ const backend = {
 const shown = []
 const analyser = {
   onDidAnalyse: () => ({}),
-  results: new Map(), forgetRequest() {},
+  results: new Map(), forgetRequest() {}, forgetAnalyses() {},
   continueFrom: undefined,
   lastError: undefined,
   show: async result => void shown.push(result),

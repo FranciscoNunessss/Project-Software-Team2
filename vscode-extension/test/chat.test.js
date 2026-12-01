@@ -305,6 +305,24 @@ test('fix_01 Retry after a failed /analyse repeats that text in the chat session
   }
 })
 
+test('fix_01 Retry stays in its session when another session was picked to continue after the failure', async () => {
+  reset()
+  let fail = true
+  const { server, chat, analyser } = await backendStub({ analyzeFails: () => fail })
+  try {
+    await chat.analyse('Compare two API designs', sink(), live())
+    analyser.continueFrom = { sessionId: 'past', previousId: 'past-a', title: 'Past' }
+    fail = false
+    await analyser.retry()
+    const last = server.hits.filter(hit => hit.url === '/api/analyze').map(hit => JSON.parse(hit.body)).at(-1)
+    assert.equal(last.session_id, 'chat-1')
+    assert.equal(last.previous_analysis_id, undefined, 'an analysis of another session went with it')
+    assert.deepEqual(analyser.continueFrom, { sessionId: 'past', previousId: 'past-a', title: 'Past' })
+  } finally {
+    await server.close()
+  }
+})
+
 test('par_01 the extension registers the chat participant once', () => {
   // A second registration of the same id is an error in VS Code, and only a real window reports it.
   const activation = require('node:fs').readFileSync(require.resolve('../dist/extension.js'), 'utf8')

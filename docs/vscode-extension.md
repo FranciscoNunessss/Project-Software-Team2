@@ -544,7 +544,7 @@ Requirements F-IDE-04 and F-IDE-05 ([requirement](vscode-extension-requirement.m
 
 | Id | Requirement |
 |---|---|
-| FIX-01 | **AdaptAI: Retry** repeats the latest analysis, wherever it was asked (a command, the panel or `@adaptai /analyse`), with the same text and in the same session. It never repeats an older one. It only analyses: its question announces no Coach request, and the message that follows offers the Coach. |
+| FIX-01 | **AdaptAI: Retry** repeats the latest analysis, wherever it was asked (a command, the panel or `@adaptai /analyse`), with the same text and in the same session, also when you picked another session to continue after the failed attempt. It never repeats an older one. It only analyses: its question announces no Coach request, and the message that follows offers the Coach. |
 | FIX-02 | When a Coach request made from **Improve the prompt**, **Coach the clipboard** or the Coach on an analysis fails, a warning says so with the reason, also when the analysis was made earlier and no document opens. A request you cancelled adds no warning. |
 | FIX-03 | A new Coach request leaves a proposal that is still waiting as it is until a new proposal replaces it: when the new request fails or is cancelled, **Apply** still applies the proposal in the diff. |
 | FIX-04 | After asking the Coach on an analysis, only the proposal of that request is offered: a request that failed or was cancelled offers no earlier text. |

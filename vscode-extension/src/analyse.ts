@@ -486,7 +486,9 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
     const options = await this.options()
     if (!options) return undefined
     const project = await this.projectLine()
-    const plan = analysisPlan(task.text, options, { chat: this.chatModel(options), sessionId: request.sessionId ?? this.continueFrom?.sessionId, previousId: request.previousId ?? this.continueFrom?.previousId, context: project })
+    // A request made in a session keeps it and its own earlier analysis: nothing of a session picked since then is mixed in (FIX-01).
+    const session = request.sessionId ? request : this.continueFrom
+    const plan = analysisPlan(task.text, options, { chat: this.chatModel(options), sessionId: session?.sessionId, previousId: session?.previousId, context: project })
     if ('error' in plan) return void vscode.window.showWarningMessage(`AdaptAI: ${plan.error}`)
     if (!(await this.confirmSend({ source: request.source, name: request.name, characters: task.text.length, noSelection: request.noSelection, thenCoach: request.thenCoach }, plan.via))) return undefined
     const started = Date.now()
@@ -509,7 +511,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
         project,
         sent: { source: request.source, name: request.name },
       }
-      if (this.continueFrom) this.continueFrom = { ...this.continueFrom, previousId: analysis.id }
+      if (this.continueFrom && session?.sessionId === this.continueFrom.sessionId) this.continueFrom = { ...this.continueFrom, previousId: analysis.id }
       if (request.quiet) {
         this.results.set(analysis.id, result)
         this.lensChanged.fire()

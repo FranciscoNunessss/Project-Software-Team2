@@ -57,8 +57,17 @@ export class Backend {
   private readonly changed = new vscode.EventEmitter<void>()
   readonly onDidChangeSession = this.changed.event
   idleMs = IDLE_TIMEOUT_MS
+  /** Counts the changes of sign-in, so an answer asked for before one is not used after it. */
+  private sessions = 0
 
   constructor(private readonly secrets: vscode.SecretStorage) {}
+
+  /** A sign-in or sign-out ends the password session of the tokens before anyone hears of the change (FIX-07). */
+  private sessionChanged(): void {
+    this.sessions++
+    this.manage = undefined
+    this.changed.fire()
+  }
 
   get url(): string {
     const configured = vscode.workspace.getConfiguration('adaptai').get<string>('backendUrl', 'http://127.0.0.1:8000')
@@ -171,7 +180,7 @@ export class Backend {
     }
     if (this.cookieHeader() !== before) {
       await this.persist()
-      this.changed.fire()
+      this.sessionChanged()
     }
   }
 
@@ -333,7 +342,7 @@ export class Backend {
     this.token = token
     this.credOrigin = this.origin
     await this.persist()
-    this.changed.fire()
+    this.sessionChanged()
     return email
   }
 
@@ -367,20 +376,20 @@ export class Backend {
       this.credOrigin = this.origin
       this.cookies.clear()
       await this.persist()
-      this.changed.fire()
+      this.sessionChanged()
       return { email: who, auth: 'token' }
     }
-    this.changed.fire()
+    this.sessionChanged()
     return { email: who, auth: 'cookie' }
   }
 
   // ---- account and token management (a token cannot manage tokens, so a short password session does) ----------
 
-  private manage: { cookie: string; until: number } | undefined
+  private manage: { cookie: string; origin: string; until: number } | undefined
 
   /** True for ten minutes after the password was confirmed for token management. */
   get managing(): boolean {
-    return Boolean(this.manage && this.manage.until > Date.now() && this.usable)
+    return Boolean(this.manage && this.manage.until > Date.now() && this.usable && this.manage.origin === this.origin)
   }
 
   /** Creates an account (the same call as the app's sign-up) and signs in with it. */
@@ -405,13 +414,16 @@ export class Backend {
     if (problem) throw new ApiError(0, problem)
     const built = buildApiUrl(this.url, '/api/auth/login')
     if (!built.ok) throw new ApiError(0, built.reason)
+    const origin = this.origin ?? ''
+    const session = this.sessions
     const response = await fetch(built.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password }), signal: AbortSignal.timeout(10_000), redirect: 'manual' })
     if (!response.ok) {
       const detail = ((await response.json().catch(() => ({}))) as { detail?: unknown }).detail
       throw new ApiError(response.status, typeof detail === 'string' ? detail : 'sign_in_failed')
     }
     const cookie = response.headers.getSetCookie().map(line => line.split(';')[0]).join('; ')
-    this.manage = { cookie, until: Date.now() + 10 * 60_000 }
+    if (session !== this.sessions || origin !== this.origin) throw new ApiError(0, 'The sign-in changed while the password was checked. Try again.')
+    this.manage = { cookie, origin, until: Date.now() + 10 * 60_000 }
   }
 
   /** A call to /api/tokens with the temporary password session. */
@@ -445,12 +457,11 @@ export class Backend {
     } catch {
       // Offline: still forget the credentials locally.
     } finally {
-      this.manage = undefined
       this.token = undefined
       this.cookies.clear()
       this.credOrigin = undefined
       await this.persist()
-      this.changed.fire()
+      this.sessionChanged()
     }
   }
 }

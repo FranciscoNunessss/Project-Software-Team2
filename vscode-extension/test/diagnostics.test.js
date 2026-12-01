@@ -116,7 +116,7 @@ test('an SSE error is recorded as a failure without inventing a first text', asy
 test('reload timing covers all data loading and preserves the page failure message', async () => {
   const posted = []
   const backend = { auth: 'token', onDidChangeSession: () => ({}), status: async () => ({ email: null }), api: async () => { await delay(20); throw new Error('backend unavailable') } }
-  const dashboard = new Dashboard(backend, { onDidAnalyse: () => ({}), results: new Map() }, {}, {})
+  const dashboard = new Dashboard(backend, { onDidAnalyse: () => ({}), results: new Map(), forgetRequest() {} }, {}, {})
   dashboard.view = { webview: { postMessage: message => posted.push(message) } }
   startDiagnostics()
   await dashboard.reload()

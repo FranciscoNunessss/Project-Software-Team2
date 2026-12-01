@@ -25,8 +25,10 @@ export type Sink = {
 export class ChatService {
   private chatId: string | undefined
   private lastAnswerId: string | undefined
-  /** The text of the last analysis, so a message with exactly that text carries it (as the app does). */
-  private analysed: { text: string; id: string } | undefined
+  /** The last analysis of each session: a message of the same text carries it (as the app does), and the next analysis names it (FIX-08). */
+  private readonly analysed = new Map<string, { text: string; id: string }>()
+  /** The chat comes from an earlier window and is not known to be there yet (FIX-09). */
+  private restored: boolean
   private readonly changed = new vscode.EventEmitter<void>()
   readonly onDidChange = this.changed.event
   /** How the last `send` ended: an answer, stopped by the user, failed, or not sent at all. */
@@ -38,6 +40,7 @@ export class ChatService {
     private readonly memento?: vscode.Memento,
   ) {
     this.chatId = memento?.get<string>('adaptai.chatId')
+    this.restored = this.chatId !== undefined
   }
 
   get current(): string | undefined {
@@ -47,7 +50,8 @@ export class ChatService {
   async setCurrent(id: string | undefined): Promise<void> {
     this.chatId = id
     this.lastAnswerId = undefined
-    this.analysed = undefined
+    this.analysed.clear()
+    this.restored = false
     await this.memento?.update('adaptai.chatId', id)
     this.changed.fire()
   }
@@ -91,6 +95,19 @@ export class ChatService {
   // ---- sending ----------------------------------------------------------------------------------
 
   private async ensureChat(): Promise<string> {
+    const kept = this.restored ? this.chatId : undefined
+    if (kept) {
+      // Asked once. Only "not found" drops it: when the backend cannot say, the chat is kept.
+      const found = await this.backend.api(`/api/chats/${encodeURIComponent(kept)}`, 'GET', undefined, AbortSignal.timeout(8000)).then(
+        () => true,
+        error => (error instanceof ApiError && error.status === 404 ? false : undefined),
+      )
+      // Another request may have replaced the chat while this one was asking.
+      if (this.chatId === kept) {
+        if (found === false) await this.setCurrent(undefined)
+        else if (found) this.restored = false
+      }
+    }
     if (this.chatId) return this.chatId
     const chat = await this.backend.api<{ id: string }>('/api/chats', 'POST', {})
     await this.setCurrent(chat.id)
@@ -156,7 +173,8 @@ export class ChatService {
     if (!(await this.confirm(option, prompt.length))) return sink.markdown('_Cancelled. Nothing was sent._')
     sink.progress(`Asking ${destination(option)}…`)
     const id = await this.ensureChat()
-    const analysisId = this.analysed && this.analysed.text === prompt ? this.analysed.id : undefined
+    const own = this.analysed.get(id)
+    const analysisId = own?.text === prompt ? own.id : undefined
     await this.stream(sink, `/api/chats/${encodeURIComponent(id)}/messages`, { content: prompt, ...this.target(option, options), analysis_id: analysisId }, signal, option.provider)
   }
 
@@ -171,12 +189,20 @@ export class ChatService {
     await this.stream(sink, `/api/chats/${encodeURIComponent(this.chatId)}/messages/${encodeURIComponent(this.lastAnswerId)}/retry`, { provider, configuration_id, model, allow_external }, signal, option.provider)
   }
 
+  private previous(sessionId: string | undefined): string | undefined {
+    return sessionId ? this.analysed.get(sessionId)?.id : undefined
+  }
+
+  private remember(sessionId: string | undefined, text: string, id: string): void {
+    if (sessionId) this.analysed.set(sessionId, { text, id })
+  }
+
   /** `/analyse text`: the analysis inside the chat session, as the app's Analyse button does. */
   async analyse(text: string, sink: Sink, signal: AbortSignal): Promise<void> {
     const sessionId = await this.ensureChat().catch(() => undefined)
-    const result = await this.analyser.analyseText(text, { sessionId, previousId: this.analysed?.id, signal })
+    const result = await this.analyser.analyseText(text, { sessionId, previousId: this.previous(sessionId), signal })
     if (!result) return sink.markdown('_No analysis was made (it was cancelled or failed; the reason is in the notification)._')
-    this.analysed = { text: result.task, id: result.analysis.id }
+    this.remember(sessionId, result.task, result.analysis.id)
     sink.markdown(renderAnalysis(result.analysis, { source: result.source, at: result.at }))
     sink.button({ command: 'adaptai.taskOutcome', title: 'Task solved?', arguments: [result.analysis.id] })
     sink.button({ command: 'adaptai.useModel', title: 'Use this model in the chat', arguments: [result.analysis.id] })
@@ -191,10 +217,10 @@ export class ChatService {
   async analyseForPage(text: string, opts: { thenCoach?: boolean; signal?: AbortSignal } = {}): Promise<Result | undefined> {
     const continuing = this.analyser.continueFrom
     const sessionId = continuing?.sessionId ?? (await this.ensureChat().catch(() => undefined))
-    const previousId = continuing ? continuing.previousId : this.analysed?.id
+    const previousId = continuing ? continuing.previousId : this.previous(sessionId)
     const result = await this.analyser.analyseText(text, { sessionId, previousId, signal: opts.signal, quiet: true, thenCoach: opts.thenCoach })
     if (!result) return undefined
-    this.analysed = { text, id: result.analysis.id }
+    this.remember(sessionId, text, result.analysis.id)
     if (continuing) this.analyser.continueFrom = { ...continuing, previousId: result.analysis.id }
     return result
   }

@@ -29,7 +29,7 @@ const backend = {
 const shown = []
 const analyser = {
   onDidAnalyse: () => ({}),
-  results: new Map(),
+  results: new Map(), forgetRequest() {},
   continueFrom: undefined,
   lastError: undefined,
   show: async result => void shown.push(result),
@@ -116,6 +116,71 @@ test('deleting a session asks first, and cancelling deletes nothing', async () =
   answers.push({ __extra: 'delete' }, {})
   await dash.handle({ type: 'sessionOpen', id: 's1' })
   assert.ok(calls.some(c => c[0] === 'DELETE' && c[1] === '/api/sessions/s1'))
+})
+
+// Runs a page action with the chat in the given conversation, and returns what the chat was told to open.
+async function opened(current, action) {
+  const told = []
+  const { setCurrent } = chat
+  chat.current = current
+  chat.setCurrent = async id => void told.push(id)
+  try {
+    await action()
+  } finally {
+    chat.current = undefined
+    chat.setCurrent = setCurrent
+  }
+  return told
+}
+
+test('fix_09 deleting the current conversation in the history starts a new one', async () => {
+  const remove = async () => {
+    answers.push({ __extra: 'delete' }, {})
+    await dash.handle({ type: 'sessionOpen', id: 's1' })
+  }
+  responses = { 'GET /api/sessions/s1': session }
+  assert.deepEqual(await opened('s1', remove), [undefined])
+  assert.deepEqual(await opened('c2', remove), [], 'another conversation stays')
+  responses = { 'GET /api/sessions/s1': session, 'DELETE /api/sessions/s1': () => Promise.reject(new Error('refused')) }
+  assert.deepEqual(await opened('s1', remove), [], 'nothing was deleted')
+})
+
+test('fix_09 Delete all usage history starts a new conversation and stops continuing', async () => {
+  const remove = answer => async () => {
+    answers.push(answer)
+    await dash.handle({ type: 'delete', what: 'history' })
+  }
+  responses = {}
+  const past = { sessionId: 's1', previousId: 'a2', title: 'Migration' }
+  analyser.continueFrom = past
+  assert.deepEqual(await opened('c1', remove(undefined)), [], 'cancelled')
+  assert.equal(analyser.continueFrom, past)
+  assert.deepEqual(await opened('c1', remove({})), [undefined])
+  assert.equal(analyser.continueFrom, undefined)
+  analyser.continueFrom = past
+  assert.deepEqual(await opened('c1', async () => {
+    answers.push({})
+    await dash.handle({ type: 'delete', what: 'memory' })
+  }), [], 'clearing the memory keeps the conversation')
+  assert.equal(analyser.continueFrom, past)
+  analyser.continueFrom = undefined
+})
+
+test('fix_09 a deletion in the history tells Retry which request is gone', async () => {
+  const told = []
+  const { forgetRequest } = analyser
+  analyser.forgetRequest = (...args) => void told.push(args)
+  try {
+    responses = { 'GET /api/sessions/s1': session }
+    answers.push({ __extra: 'delete' }, {})
+    await dash.handle({ type: 'sessionOpen', id: 's1' })
+    assert.deepEqual(told, [['s1']])
+    answers.push({})
+    await dash.handle({ type: 'delete', what: 'history' })
+    assert.deepEqual(told, [['s1'], []])
+  } finally {
+    analyser.forgetRequest = forgetRequest
+  }
 })
 
 test('an OpenRouter catalogue model is chosen once and stays for the messages after it, until another model is picked', async () => {

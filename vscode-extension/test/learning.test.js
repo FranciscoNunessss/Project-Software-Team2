@@ -107,8 +107,8 @@ const backend = {
     return value
   },
 }
-const analyser = { onDidAnalyse: () => ({}), results: new Map(), show: async () => {} }
-const chat = { current: undefined, list: async () => [] }
+const analyser = { onDidAnalyse: () => ({}), results: new Map(), forgetRequest() {}, show: async () => {} }
+const chat = { current: undefined, list: async () => [], setCurrent: async () => undefined }
 const dash = new Dashboard(backend, analyser, chat, { open: async () => {} })
 let changed = 0
 dash.onLearningChange = () => changed++

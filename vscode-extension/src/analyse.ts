@@ -573,6 +573,14 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
     }
   }
 
+  /**
+   * Retry must not send what was asked under another account or backend, or in a session that was deleted
+   * (FIX-09). With a session, only a request made in it is forgotten.
+   */
+  forgetRequest(sessionId?: string): void {
+    if (!sessionId || this.lastRequest?.sessionId === sessionId) this.lastRequest = undefined
+  }
+
   /** A failed attempt is never presented as an answer: it is an error with the reason and a way to retry. */
   private failed(task: string, error: unknown, via: LlmOption | undefined, quiet = false): undefined {
     const message = explain(error, via?.provider)
@@ -718,6 +726,8 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
 
   /** True when the Coach answered; false when the request failed or was cancelled. */
   async coach(result: Result, mode: CoachMode, consented = false): Promise<boolean> {
+    // The analysis asked about becomes the latest one: it is what the panel shows (FIX-10).
+    if (this.results.delete(result.analysis.id)) this.results.set(result.analysis.id, result)
     const changed = (answered = false) => {
       this.lensChanged.fire()
       this.refreshed.fire()

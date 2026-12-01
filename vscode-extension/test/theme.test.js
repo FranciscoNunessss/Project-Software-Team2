@@ -6,7 +6,7 @@ const { installVscode } = require('./helpers')
 installVscode({})
 const { Dashboard } = require('../dist/dashboard.js')
 
-const dash = new Dashboard({ auth: 'none', onDidChangeSession: () => {} }, { onDidAnalyse: () => {}, results: new Map() }, {}, {})
+const dash = new Dashboard({ auth: 'none', onDidChangeSession: () => {} }, { onDidAnalyse: () => {}, results: new Map(), forgetRequest() {} }, {}, {})
 const view = { webview: { cspSource: 'https://synthetic.invalid', onDidReceiveMessage: () => {} }, onDidChangeVisibility: () => {}, onDidDispose: () => {} }
 dash.resolveWebviewView(view)
 const html = view.webview.html

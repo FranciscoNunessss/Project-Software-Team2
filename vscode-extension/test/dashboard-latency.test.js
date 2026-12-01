@@ -22,8 +22,8 @@ function setup() {
       finally { state.active-- }
     },
   }
-  const analyser = { results: new Map(), onDidAnalyse: fn => { onAnalysis = fn } }
-  const chat = { current: undefined, list: () => backend.api('/api/chats'), analyseForPage: async () => undefined, send: async () => {}, retry: async () => {} }
+  const analyser = { results: new Map(), forgetRequest() {}, onDidAnalyse: fn => { onAnalysis = fn } }
+  const chat = { current: undefined, list: () => backend.api('/api/chats'), analyseForPage: async () => undefined, send: async () => {}, retry: async () => {}, setCurrent: async () => undefined }
   const dashboard = new Dashboard(backend, analyser, chat, {})
   dashboard.view = { webview: { postMessage: message => posted.push(message) } }
   return { dashboard, backend, analyser, chat, calls, posted, state, responses, session: () => onSession(), analysis: () => onAnalysis() }

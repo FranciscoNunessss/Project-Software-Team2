@@ -244,12 +244,12 @@
       "editor/title": [
         {
           "command": "adaptai.applyImprovement",
-          "when": "adaptai.improving && isInDiffEditor",
+          "when": "adaptai.improving && isInDiffEditor && resourceScheme == adaptai-coach",
           "group": "navigation@1"
         },
         {
           "command": "adaptai.dismissImprovement",
-          "when": "adaptai.improving && isInDiffEditor",
+          "when": "adaptai.improving && isInDiffEditor && resourceScheme == adaptai-coach",
           "group": "navigation@2"
         },
         {

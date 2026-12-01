@@ -11,7 +11,7 @@ const { buildMessage } = require('../dist/codemsg.js')
 const posted = []
 const sent = []
 const backend = { auth: 'token', managing: false, urlProblem: undefined, onDidChangeSession: () => ({}), status: async () => ({ email: 'a@b.c', online: true }), api: async () => ({}) }
-const analyser = { onDidAnalyse: () => ({}), results: new Map(), continueFrom: undefined }
+const analyser = { onDidAnalyse: () => ({}), results: new Map(), forgetRequest() {}, continueFrom: undefined }
 const chat = {
   current: undefined,
   list: async () => [],

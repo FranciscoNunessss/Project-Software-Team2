@@ -12,7 +12,7 @@ const asked = []
 let outcome
 const analyser = {
   onDidAnalyse: () => ({}),
-  results: new Map(),
+  results: new Map(), forgetRequest() {},
   lastError: undefined,
   fromEditor: async options => run('editor', options),
   fromClipboard: async (thenCoach, quiet) => run('clipboard', { thenCoach, quiet }),
@@ -22,13 +22,13 @@ function run(kind, options) {
   return outcome(kind)
 }
 const backend = { auth: 'token', managing: false, urlProblem: undefined, url: 'http://127.0.0.1:1', onDidChangeSession: () => ({}), status: async () => ({ email: 'a@b.c', online: true }), api: async () => ({}) }
-const dash = new Dashboard(backend, analyser, { current: undefined, list: async () => [] }, {})
+const dash = new Dashboard(backend, analyser, { current: undefined, list: async () => [], setCurrent: async () => undefined }, {})
 dash.preload = () => Promise.resolve()
 dash.resolveWebviewView({ visible: true, webview: { options: {}, html: '', cspSource: 'csp', postMessage: async message => void posted.push(message), onDidReceiveMessage: () => ({}) }, onDidChangeVisibility: () => ({}), onDidDispose: () => ({}) })
 let html
 {
   const view = { webview: { cspSource: 'csp', onDidReceiveMessage: () => {} }, onDidChangeVisibility: () => {}, onDidDispose: () => {} }
-  const other = new Dashboard({ auth: 'none', onDidChangeSession: () => {} }, { onDidAnalyse: () => {}, results: new Map() }, {}, {})
+  const other = new Dashboard({ auth: 'none', onDidChangeSession: () => {} }, { onDidAnalyse: () => {}, results: new Map(), forgetRequest() {} }, {}, {})
   other.resolveWebviewView(view)
   html = view.webview.html
 }

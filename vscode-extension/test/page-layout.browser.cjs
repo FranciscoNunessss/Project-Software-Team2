@@ -5,7 +5,8 @@ const path = require('node:path')
 const vm = require('node:vm')
 const assert = require('node:assert/strict')
 const repo = path.resolve(__dirname, '../..')
-require(path.join(repo, 'vscode-extension/test/helpers')).installVscode({})
+const { installVscode, fixture } = require(path.join(repo, 'vscode-extension/test/helpers'))
+installVscode({})
 const { Dashboard } = require(path.join(repo, 'vscode-extension/dist/dashboard'))
 const { chromium } = require(path.join(repo, 'e2e/node_modules/@playwright/test'))
 const dash = new Dashboard({ auth: 'none', onDidChangeSession: () => {} }, { onDidAnalyse: () => {}, results: new Map() }, {}, {})
@@ -275,6 +276,37 @@ const WIDTHS = [300, 320, 340, 480, 760, 899, 900, 1200]
     assert.match(await page.locator('#main').innerText(), /Refusing plain http to example\.com/)
     await post({ type: 'data', tab: 'analyse', signedOut: true })
     assert.doesNotMatch(await page.locator('#main').innerText(), /Refusing plain http/)
+    await page.close()
+  })
+
+  // What the page gets for an analysis whose Coach request failed or was cancelled.
+  const coachState = extra => {
+    const results = new Map([['a1', { task: 'make it better', analysis: fixture({ id: 'a1' }), truncated: false, at: 'now', source: 'typed text', coachAvailable: true, ...extra }]])
+    const failing = new Dashboard({ auth: 'none', onDidChangeSession: () => {} }, { onDidAnalyse: () => {}, results }, {}, {})
+    return failing.assistantState()
+  }
+
+  await check('fix_02 a failed Coach request shows in the Coach box and with the analysis', async () => {
+    const { page, post, errors } = await open(600)
+    const state = coachState({ error: 'The model could not be reached.' })
+    await post({ ...data, messages: [], ...state })
+    await page.locator('#task').fill('make it better')
+    await page.locator('.coachbtn').click()
+    assert.match(await page.locator('.pop.coach').innerText(), /The Prompt Coach failed: The model could not be reached\./)
+    await page.locator('#nav button[data-tab="analysis"]').click()
+    await post({ type: 'data', tab: 'analysis', ...state })
+    assert.match(await page.locator('main').getByRole('alert').innerText(), /The Prompt Coach failed: The model could not be reached\./)
+    assert.equal(errors.length, 0, errors.join('; '))
+    await page.close()
+  })
+
+  await check('fix_02 a cancelled Coach request says cancelled, not failed', async () => {
+    const { page, post } = await open(600)
+    await page.locator('#nav button[data-tab="analysis"]').click()
+    await post({ type: 'data', tab: 'analysis', ...coachState({ error: 'The Prompt Coach request was cancelled.', cancelled: true }) })
+    const text = await page.locator('main').innerText()
+    assert.match(text, /The Prompt Coach request was cancelled\./)
+    assert.doesNotMatch(text, /Coach failed/)
     await page.close()
   })
 

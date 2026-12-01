@@ -223,7 +223,7 @@ const backend = {
     return value ?? {}
   },
 }
-const dash = new Dashboard(backend, { onDidAnalyse: () => ({}), results: new Map() }, { current: undefined, list: async () => [] }, {})
+const dash = new Dashboard(backend, { onDidAnalyse: () => ({}), results: new Map(), forgetRequest() {} }, { current: undefined, list: async () => [], setCurrent: async () => undefined }, {})
 dash.preload = () => Promise.resolve()
 dash.resolveWebviewView({ visible: true, webview: { options: {}, html: '', cspSource: 'csp', postMessage: async message => void posted.push(message), onDidReceiveMessage: () => ({}) }, onDidChangeVisibility: () => ({}), onDidDispose: () => ({}) })
 test.beforeEach(() => {

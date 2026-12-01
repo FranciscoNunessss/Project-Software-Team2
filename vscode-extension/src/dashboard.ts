@@ -250,6 +250,8 @@ export class Dashboard implements vscode.WebviewViewProvider {
     if (this.scope !== undefined) {
       this.analyser.results.clear()
       this.analyser.continueFrom = undefined
+      this.analyser.forgetRequest()
+      void this.chat.setCurrent(undefined)
       this.chatOverride = undefined
       this.teamRoute = { view: 'list', weeks: 4 }
       for (const resolve of this.dialogs.values()) resolve(undefined)
@@ -828,7 +830,10 @@ export class Dashboard implements vscode.WebviewViewProvider {
     const texts = { memory: ['Clear learned memory?', 'This cannot be undone. Your progress history and saved preferences stay.', '/api/context/memory'], conversations: ['Delete stored conversations?', 'The saved task text and responses are deleted. This cannot be undone.', '/api/context/conversations'], history: ['Delete all usage history?', 'Sessions, choices, learned memory and advice are deleted. This cannot be undone.', '/api/progress/history'] } as const
     const [title, text, path] = texts[what]
     if (!(await this.confirm(title, text, 'Delete', true))) return
-    await this.act(() => this.backend.api(path, 'DELETE'), 'Deleted.')
+    await this.act(async () => {
+      await this.backend.api(path, 'DELETE')
+      if (what === 'history') await this.sessionGone()
+    }, 'Deleted.')
   }
 
   // ---- tokens --------------------------------------------------------------------------------------------
@@ -884,7 +889,19 @@ export class Dashboard implements vscode.WebviewViewProvider {
 
   private async deleteChat(id: string): Promise<void> {
     if (!(await this.confirm('Delete this chat?', 'The conversation is deleted from the backend.', 'Delete', true))) return
-    await this.act(() => this.chat.remove(id), 'Deleted.')
+    await this.act(async () => {
+      await this.chat.remove(id)
+      await this.sessionGone(id) // a chat is a session of the backend
+    }, 'Deleted.')
+  }
+
+  /**
+   * What the window holds of a session deleted on the backend goes with it, said before the page is read again
+   * (FIX-09): what the Analyser has of it, and the chat in use. Without an id, every session was deleted.
+   */
+  private async sessionGone(id?: string): Promise<void> {
+    this.analyser.forgetSession(id)
+    if (!id || this.chat.current === id) await this.chat.setCurrent(undefined)
   }
 
   private async outcome(id: string): Promise<void> {
@@ -993,7 +1010,8 @@ export class Dashboard implements vscode.WebviewViewProvider {
     if (answer.pick) {
       const item = detail.analyses.find(entry => entry.result.id === answer.pick)
       if (!item) return
-      const result: Result = { task: '', analysis: item.result, truncated: false, at: new Date(item.created_at).toLocaleString(), source: 'history', coachAvailable: false }
+      // An analysis still held in this window keeps its text, its Coach and its disputes (FIX-05).
+      const result: Result = this.analyser.results.get(item.result.id) ?? { task: '', analysis: item.result, truncated: false, at: new Date(item.created_at).toLocaleString(), source: 'history', coachAvailable: false }
       this.analyser.results.set(item.result.id, result)
       await this.analyser.show(result, false)
       return
@@ -1009,8 +1027,10 @@ export class Dashboard implements vscode.WebviewViewProvider {
     }
     if (answer.__extra === 'delete') {
       if (!(await this.confirm('Delete this session?', 'Its analyses, choices and the learned memory they produced are deleted. This cannot be undone.', 'Delete', true))) return
-      if (this.analyser.continueFrom?.sessionId === detail.id) this.analyser.continueFrom = undefined
-      await this.act(() => this.backend.api(`/api/sessions/${encodeURIComponent(detail.id)}`, 'DELETE'), 'Deleted.')
+      await this.act(async () => {
+        await this.backend.api(`/api/sessions/${encodeURIComponent(detail.id)}`, 'DELETE')
+        await this.sessionGone(detail.id)
+      }, 'Deleted.')
     }
   }
 
@@ -1408,7 +1428,8 @@ export function richResult(result: Result): unknown {
           questions: result.coach.open_questions,
         }
       : undefined,
-    coachError: result.error,
+    coachError: result.error && !result.cancelled ? 'The Prompt Coach failed: ' + result.error : result.error,
+    coachCancelled: Boolean(result.cancelled),
     at: result.at,
   }
 }
@@ -1688,6 +1709,7 @@ function page(nonce: string, csp: string, tab: Tab): string {
       out.push(cc)
       if (r.coachCard) out.push(coachPanel(r.coachCard, null))
     }
+    if (r.coachError) out.push(coachProblem(r))
 
     const profile = el('section', { class: 'card' }, el('div', { class: 'ch' }, el('div', null, el('p', { class: 'eyebrow', text: 'Task analysis' }), el('h2', { text: 'Complexity profile' })), el('span', { class: 'pill', text: r.tag })))
     const list = el('div', { class: 'plist' })
@@ -1870,7 +1892,9 @@ function page(nonce: string, csp: string, tab: Tab): string {
     const mode = el('select', { 'aria-label': 'How the Prompt Coach helps' }, el('option', { value: 'rewrite', text: 'Rewrite' }), el('option', { value: 'edits', text: 'Edits' }), el('option', { value: 'tips', text: 'Tips' }))
     box.append(el('p', { class: 'muted', style: 'margin:10px 6px 6px', text: 'Selecting Improve sends this task to ' + destinationText(d) + '. It changes your text only when you press Use this text.' }),
       el('div', { class: 'btns', style: 'padding:0 6px 6px' }, mode, el('button', { class: 'btn small primary', text: d.coachBusy ? 'Improving…' : 'Improve with Prompt Coach', disabled: !!(d.coachBusy || d.analysing || !area.value.trim()), onclick: () => send('coach', { text: area.value, mode: mode.value }) })))
-    if (d.last && d.last.coachCard && d.last.task && d.last.task.trim() === area.value.trim()) box.append(coachPanel(d.last.coachCard, area))
+    const same = d.last && d.last.task && d.last.task.trim() === area.value.trim()
+    if (same && d.last.coachError) box.append(coachProblem(d.last))
+    if (same && d.last.coachCard) box.append(coachPanel(d.last.coachCard, area))
     return box
   }
 
@@ -2001,6 +2025,11 @@ function page(nonce: string, csp: string, tab: Tab): string {
     follow = !stay
     setTimeout(() => { if (stay) { const box = document.getElementById('msgs'); if (box) box.scrollTop = stay.top } else toEnd() }, 0)
     return [wrap]
+  }
+
+  // Why the Coach did not answer: an alert when it failed, a quiet line when you cancelled it.
+  function coachProblem(r) {
+    return el('div', { class: r.coachCancelled ? 'muted' : 'err', role: r.coachCancelled ? 'status' : 'alert', text: r.coachError })
   }
 
   function coachPanel(c, area) {
@@ -2399,7 +2428,7 @@ function page(nonce: string, csp: string, tab: Tab): string {
     if (d.failed) return main.append(el('div', { class: 'err', text: d.failed }), el('p'), el('button', { class: 'btn', text: 'Try again', onclick: () => send('ready', { force: true }) }))
     if (connection && connection.online === false) main.append(el('div', { class: 'err', role: 'alert', text: 'The backend is not reachable. Check that it is running; this page loads again by itself when it is.' }), el('button', { class: 'btn small', text: 'Try again', onclick: () => send('ready', { force: true }) }))
     if (d.refreshing) main.append(el('p', { class: 'muted', role: 'status', text: 'Updating…' }))
-    if (d.refreshError) main.append(el('div', { class: 'err', text: 'Could not update: ' + d.refreshError }), el('button', { class: 'btn small', text: 'Try again', onclick: () => send('ready', { force: true }) }))
+    if (d.refreshError && !(connection && connection.online === false)) main.append(el('div', { class: 'err', text: 'Could not update: ' + d.refreshError }), el('button', { class: 'btn small', text: 'Try again', onclick: () => send('ready', { force: true }) }))
     try {
       main.append(...{ analysis: analysisTab, analyse: assistantTab, progress: progressTab, team: teamTab, profile: profileTab, models: modelsTab, shortcuts: shortcutsTab }[tab](d))
     } catch {

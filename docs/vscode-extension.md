@@ -483,8 +483,8 @@ Requirements F-IDE-04 and F-IDE-05 ([requirement](vscode-extension-requirement.m
 | Id | Requirement |
 |---|---|
 | APP-01 | The proposal opens in a VS Code diff: the file as it is on the left, the same file with the proposed lines in place of the selected ones on the right. The file is not touched. The diff's title bar has **Accept** and **Reject**, and the commands are in the Command Palette while a proposal waits. |
-| APP-02 | Accept replaces the selected lines with the proposed ones in one single edit: one Ctrl+Z puts the file back as it was. It closes the diff and the file is not saved by it. Reject closes the diff and changes nothing. In both the buttons go away. |
-| APP-03 | Only the selected lines are replaced. Lines outside them may change while the diff is open without harm: when lines are added or removed above, Accept finds the same code where it is now (the one place with exactly that text; if the text appears twice, it does nothing and says so). If the selected lines themselves changed after the proposal was made, Accept does nothing and says so (APP-07). |
+| APP-02 | Accept replaces the selected lines with the proposed ones in one single edit: one Ctrl+Z puts the file back as it was. It closes the diff and the file is not saved by it. Reject closes the diff and changes nothing. In both the buttons go away. Both act on the proposal of the diff in front, also with the cursor on its left side; with no proposal diff in front, on the latest proposal still waiting. |
+| APP-03 | Only the selected lines are replaced. Lines outside them may change while the diff is open without harm. Accept writes where the selection was when nothing above it changed, the same code is still there and no copy of it is gone. Otherwise it finds the code where it is now, only if there was one place with exactly that text when the proposal was made and there is one now; in any other case it does nothing and says so. If the selected lines themselves changed after the proposal was made, Accept does nothing and says so (APP-07): it then writes only where those lines are, and only if they are as they were again. The same text elsewhere is not them. |
 | APP-04 | A second proposal in the same file replaces the first one. A proposal whose file is closed is forgotten. Accept or Reject with nothing waiting say so and change nothing. |
 
 **The chat page (UI).**
@@ -495,7 +495,7 @@ Requirements F-IDE-04 and F-IDE-05 ([requirement](vscode-extension-requirement.m
 | UI-02 | The list of messages is what scrolls. The box to write stays at the bottom and never covers a message. |
 | UI-03 | From 300 to 1200 px wide nothing is cut off and the page never scrolls sideways. Under 900 px the menu is a bar of tabs at the top instead of a column. |
 | UI-04 | At 300 px the bar of tabs has no scroll bar of its own: its tabs wrap onto more lines instead (two or three, depending on the width). |
-| UI-05 | When the backend is not reachable, every tab shows a clear message, "The backend is not reachable", with **Try again**, on top of what it already shows. When it is reachable again the tab loads by itself. |
+| UI-05 | When the backend is not reachable, every tab shows a clear message, "The backend is not reachable", with **Try again**, on top of what it already shows, and no second message about the same failure. When it is reachable again the tab loads by itself. |
 
 **Buttons in the chat box (BTN).** The same actions as the commands and key bindings, one click away. The commands, the right click menu and the key bindings stay.
 
@@ -536,6 +536,35 @@ Requirements F-IDE-04 and F-IDE-05 ([requirement](vscode-extension-requirement.m
 | Id | Requirement |
 |---|---|
 | RES-01 | The message that follows an analysis names the backend (its address) and the model, so the user sees where the text went. A question before sending still appears only for an external model or a whole file. |
+| RES-02 | The Prompt Coach follows the same rule. LM Studio, Ollama and the demonstration model of the backend are not external: for them the Coach asks nothing about a selection, never says the text goes outside the machine, and sends no consent. Every other provider, one the extension does not know included, asks as before. When the analysed text was a whole file, the Coach request that uses that analysis again still asks, whatever the model and the `adaptai.confirmExternal` setting. |
+| RES-03 | RES-02 holds for every command that asks the Coach with an analysis made earlier, **Coach the clipboard** included: nothing goes to an external model without a question (unless the user chose not to be asked again, for text that is not a whole file), and a model that is not external asks nothing about that text. The question names what is sent now: the selection, the whole file, the clipboard text or the typed text. |
+| RES-04 | The question before a Coach request names the model that made the analysis, which is the one the Coach uses, also when the assessor handed the task over to another model. It says the text is sent to the Prompt Coach, not that it is analysed, and its button is **Send**. |
+
+**Fixes found in testing (FIX).** Defects found while testing the extension on 30 Nov and 1 Dec 2026.
+
+| Id | Requirement |
+|---|---|
+| FIX-01 | **AdaptAI: Retry** repeats the latest analysis, wherever it was asked (a command, the panel or `@adaptai /analyse`), with the same text and in the same session, also when you picked another session to continue after the failed attempt; one asked with no session to continue gets none. It never repeats an older one. It only analyses: its question announces no Coach request, and the message that follows offers the Coach. |
+| FIX-02 | When a Coach request fails, the reason is shown. From **Improve the prompt**, **Coach the clipboard** or the Coach on an analysis a warning says so, also when the analysis was made earlier and no document opens; a request you cancelled adds no warning. In the panel the reason shows with the analysis and in the Coach box. |
+| FIX-03 | **Apply** writes the proposal that its diff shows. A waiting proposal stays until a new one is shown in a diff or applied: when a new request fails or is cancelled, or its notice is ignored, **Apply** still writes the waiting one. A new proposal's diff closes the earlier Coach diff, and **Apply** and **Dismiss** appear only on a Coach diff. **Apply** on the notice of a proposal that was replaced or already answered writes nothing and says so. |
+| FIX-04 | After asking the Coach on an analysis, only the proposal of that request is offered: a request that failed or was cancelled offers no earlier text, in a notice, in the panel or in the analysis document. A notice acts on the proposal it announced. |
+| FIX-05 | Opening the full report of an analysis from the history does not replace an analysis still held in this window: its text, its Coach and its disputes stay. |
+| FIX-06 | Signing out stops the relay at once, also right after it was last checked, and a check of the models still running then does not start it again. |
+| FIX-07 | The password session of **API tokens** (Profile) belongs to the backend and the sign-in it was confirmed with: it is sent only to that backend, and any sign-in or sign-out ends it. A password confirmed while the sign-in or the address changed opens nothing. |
+| FIX-08 | An analysis in the chat or the panel names an earlier analysis only from the session the request goes to, and a chat message carries an analysis only of its own chat. After **Continue this session** is stopped, the next analysis and message go through; an analysis still running then does not bring the continuation back. |
+| FIX-09 | The chat does not go on in a conversation that is not there for you. After a sign-in or sign-out, a change of backend address, deleting the current conversation in the history or in the list of chats, or **Delete all usage history**, the next request starts a new one (earlier chats stay in the list); so does a conversation kept from an earlier window that the backend no longer has. **Retry** forgets a request made before a sign-in, sign-out or change of backend, or in a session deleted since. A deleted session takes with it what the window holds of it: its analyses leave the panel and are not used again, it is no longer continued, and a Coach proposal on them is not applied or copied. |
+| FIX-10 | The panel's **Latest analysis** is the one last asked about: when **Improve the prompt**, **Coach the clipboard** or the Coach on an analysis uses an earlier analysis, the panel shows that one, with the Coach's answer or the reason it failed. |
+| FIX-11 | An answer of the LM Studio relay goes only to the backend and the sign-in that asked for it. When the backend address or the sign-in changes while a request runs, the extension stops the request to LM Studio and sends nothing more of it. |
+| FIX-12 | Accept never writes a proposed change on another copy of the selected code (APP-03). |
+| FIX-13 | **Accept** and **Reject** act on the proposal of the diff in front (APP-02). |
+| FIX-14 | An analysis or a Coach request answered after a sign-in, sign-out or change of backend address is dropped: nothing of it is kept, shown or written, and a message says so without the text. One not sent yet is not sent. The same holds for a chat message and a retried answer: one not sent yet is not sent, and an answer still arriving is stopped. A Coach proposal made before the change is not applied or copied, and asking for it says so. |
+| FIX-15 | The Coach uses the latest analysis of a text. When the backend says an analysis is no longer stored (deleted in the web app, for example), the next request analyses the text again. |
+
+**Chat participant (PAR).**
+
+| Id | Requirement |
+|---|---|
+| PAR-01 | The extension registers the `@adaptai` chat participant once when it starts, so VS Code reports no error about it and the participant is released with the extension. |
 
 **Refused backend address (CFG-02).** When `adaptai.backendUrl` is refused (plain http to another machine), an error message says why with **Open settings**, and the signed-out view of the page shows the same reason.
 
@@ -544,7 +573,7 @@ Requirements F-IDE-04 and F-IDE-05 ([requirement](vscode-extension-requirement.m
 **Decisions.** The backend takes only text in `content`, so the code travels inside the message, written by the extension; the page and the loaded history hide it behind the caption. The change request is a message in the current chat, so it also appears in the chat list. The default backend address is unchanged. Left out on purpose: the VS Code chat, `/` commands, a side by side comparison, a key binding and a refusal of files by name.
 
 
-**Code that changed (APP-07, release plan task E1).** A proposal is never applied to code that changed after it was asked for: if the selected lines changed while the model was answering, nothing is written; if they changed after the proposal was shown, Accept does nothing. Both say so with an **Ask again** button that opens the question again with the same instruction filled in. Lines outside the selection may change freely: only the selected lines are ever replaced.
+**Code that changed (APP-07, release plan task E1).** A proposal is never applied to code that changed after it was asked for: if the selected lines changed while the model was answering, nothing is written; if they changed after the proposal was shown, Accept does nothing. Both say so with an **Ask again** button that opens the question again with the same instruction filled in. Lines outside the selection may change: only the selected lines are ever replaced. When that code is in the file more than once, a change above it makes Accept do nothing (APP-03).
 
 **Measuring a model (release plan task E1).** `test/edit-samples.cjs` holds 10 sample edits (rename, type hints, async/await, JSDoc, early return and others), each with a check that the code does the change. `test/measure-edits.cjs` sends them through the extension's own chat code to a real backend and model and prints, per model, how many answers were usable (exactly one closed, non-empty code block: the rule of CHG-03) and how many also do the change. Use a throw-away account, because every sample starts a chat:
 

@@ -56,6 +56,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const relayStatus = new RelayStatus(relay)
   relay.watch()
   void relay.refresh()
+  // Once: VS Code refuses a second participant with the same id (PAR-01).
+  const participant = registerParticipant(chat)
 
   context.subscriptions.push(
     dashboard,
@@ -66,7 +68,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     relay.onDidChange(() => void dashboard.reload()),
     vscode.window.registerWebviewViewProvider(Dashboard.viewType, dashboard, { webviewOptions: { retainContextWhenHidden: true } }),
     vscode.workspace.registerTextDocumentContentProvider(PROGRESS_SCHEME, progress),
-    ...(registerParticipant(chat) ? [registerParticipant(chat) as vscode.Disposable] : []),
+    ...(participant ? [participant] : []),
     vscode.workspace.registerTextDocumentContentProvider(DIFF_SCHEME, analyser),
     vscode.workspace.registerTextDocumentContentProvider(ANALYSIS_SCHEME, analyser),
     vscode.languages.registerCodeLensProvider({ scheme: ANALYSIS_SCHEME }, analyser),
@@ -81,6 +83,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         void dashboard.reload()
         void dashboard.preload()
         void statusBar.refresh()
+        void relay.refresh() // stops what was being answered for the other address (FIX-11)
         }
     }),
     vscode.commands.registerCommand('adaptai.open', () => dashboard.open()),
@@ -116,8 +119,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.window.onDidChangeTextEditorSelection(() => dashboard.postSelection()),
     vscode.window.onDidChangeActiveTextEditor(() => dashboard.postSelection()),
     vscode.commands.registerCommand('adaptai.suggestChange', () => assist.suggestFromEditor()),
-    vscode.commands.registerCommand('adaptai.acceptChange', () => changes.accept()),
-    vscode.commands.registerCommand('adaptai.rejectChange', () => changes.reject()),
+    vscode.commands.registerCommand('adaptai.acceptChange', (uri?: vscode.Uri) => changes.accept(uri)),
+    vscode.commands.registerCommand('adaptai.rejectChange', (uri?: vscode.Uri) => changes.reject(uri)),
     vscode.commands.registerCommand('adaptai.openAnalyse', () => dashboard.open('analysis')),
     vscode.commands.registerCommand('adaptai.openProgress', () => dashboard.open('progress')),
     vscode.commands.registerCommand('adaptai.chatOpenView', () => vscode.commands.executeCommand('workbench.action.chat.open', { query: '@adaptai ', isPartialQuery: true })),

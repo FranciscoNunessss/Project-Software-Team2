@@ -32,7 +32,7 @@ const backend = {
     return typeof value === 'function' ? value(path, body) : value
   },
 }
-const analyser = { onDidAnalyse: () => ({}), results: new Map(), continueFrom: undefined, lastError: undefined, show: async () => undefined }
+const analyser = { onDidAnalyse: () => ({}), results: new Map(), forgetRequest() {}, continueFrom: undefined, lastError: undefined, show: async () => undefined }
 const chat = { current: undefined, list: async () => [], send: async () => undefined, setCurrent: async () => undefined }
 const dash = new Dashboard(backend, analyser, chat, { open: async () => {} })
 const dialogs = []

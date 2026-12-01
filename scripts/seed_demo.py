@@ -98,8 +98,34 @@ LEARNING_WEEKS = 4
 DEMO_RESULT = json.loads((Path(__file__).parent / "demo_result.json").read_text("utf-8"))
 
 
-def demo_result(analysis: str, session: str) -> str:
-    return json.dumps({**DEMO_RESULT, "id": analysis, "session_id": session})
+# The presenter's older tasks were described less completely: each step of progress makes more
+# of the profile determined, so the "Learning progress" panel (first analysis of each session)
+# shows a rising completeness. Scores and flags only.
+PROFILE_STEPS = (
+    (),
+    ("reasoning", "domain"),
+    ("reasoning", "domain", "ambiguity", "risk"),
+    ("reasoning", "domain", "ambiguity", "risk", "tools", "modality"),
+)
+
+
+class Refused(Exception):
+    """The seed cannot run as asked; main() prints it and exits 2."""
+
+
+def demo_result(analysis: str, session: str, progress: int | None = None) -> str:
+    result = {**DEMO_RESULT, "id": analysis, "session_id": session}
+    if progress is not None:
+        profile = dict(result["profile"])
+        for name in PROFILE_STEPS[progress]:
+            profile[name] = (
+                {**profile[name], "required": ["text"], "confidence": "medium"}
+                if name == "modality"
+                else {**profile[name], "score": 2, "confidence": "medium"}
+            )
+        result["profile"] = profile
+        result.pop("completeness", None)  # recomputed by the app from the profile
+    return json.dumps(result)
 
 
 def learning_history(index: int, now: int) -> list[dict]:
@@ -172,6 +198,9 @@ def presenter_history(now: int) -> list[dict]:
                     "scores": scores,
                     "candidate": "recommended" if task != 3 else "bigger",
                     "outcome": "resolved" if task != 2 else "resolved_with_refinement",
+                    "progress": progress,
+                    # Two tasks per session: 8 dated sessions, enough for the progress trend.
+                    "session": (LEARNING_WEEKS - week) * 2 + task // 2,
                 }
             )
     return tasks
@@ -180,17 +209,28 @@ def presenter_history(now: int) -> list[dict]:
 def store_learning(
     db, user_id: str, index: int, now: int, tasks: list[dict] | None = None, title="Demo tasks"
 ) -> None:
-    session = str(uuid4())
-    db.execute(
-        "INSERT INTO sessions(id,user_id,title) VALUES (%s,%s,%s)", (session, user_id, title)
-    )
+    sessions: dict[int, str] = {}
     columns = ",".join(DIMENSIONS)
     for task in tasks if tasks is not None else learning_history(index, now):
+        key = task.get("session", 0)
+        if key not in sessions:
+            sessions[key] = str(uuid4())
+            # Dated like its first task, so the history and the trend put it in its week.
+            db.execute(
+                "INSERT INTO sessions(id,user_id,title,created_at) VALUES (%s,%s,%s,%s)",
+                (sessions[key], user_id, title, task["created_at"]),
+            )
+        session = sessions[key]
         analysis = str(uuid4())
         db.execute(
             "INSERT INTO analyses(id,session_id,request_json,result_json,created_at) "
             "VALUES (%s,%s,'{}',%s,%s)",
-            (analysis, session, demo_result(analysis, session), task["created_at"]),
+            (
+                analysis,
+                session,
+                demo_result(analysis, session, task.get("progress")),
+                task["created_at"],
+            ),
         )
         db.execute(
             f"INSERT INTO request_quality(analysis_id,user_id,{columns},prompt_version,created_at) "
@@ -225,9 +265,9 @@ def seed(store: Storage, admin_email: str, now: int, presenter: bool = False) ->
             "SELECT id FROM users WHERE email=%s", (admin_email.strip().lower(),)
         ).fetchone()
         if admin is None:
-            raise SystemExit(f"error: no account with email {admin_email}: sign up first")
+            raise Refused(f"no account with email {admin_email}: sign up first")
         if db.execute("SELECT 1 FROM organisations WHERE demo").fetchone():
-            raise SystemExit("error: a demo organisation already exists: run --reset first")
+            raise Refused("a demo organisation already exists: run --reset first")
         organisation = str(uuid4())
         db.execute(
             "INSERT INTO organisations(id,name,demo,created_at) VALUES (%s,%s,TRUE,%s)",
@@ -307,7 +347,11 @@ def main() -> int:
         print("error: --admin-email is required", file=sys.stderr)
         return 2
     now = int(time.time())
-    created = seed(store, args.admin_email, now, presenter=args.presenter_history)
+    try:
+        created = seed(store, args.admin_email, now, presenter=args.presenter_history)
+    except Refused as reason:
+        print(f"error: {reason}", file=sys.stderr)
+        return 2
     print(
         f"created the demo organisation with {len(created['groups'])} groups and "
         f"{len(created['user_ids'])} synthetic members; {args.admin_email} is its admin"

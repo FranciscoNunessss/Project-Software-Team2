@@ -4,6 +4,8 @@ import importlib.util
 import time
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -131,7 +133,20 @@ def test_presenter_history_fills_my_progress_and_is_removed_by_reset():
         if item["title"] == seed.PRESENTER_TITLE
     )
     detail = presenter.get(f"/api/sessions/{session['id']}?limit=100&offset=0")
-    assert detail.status_code == 200 and len(detail.json()["analyses"]) == 16
+    assert detail.status_code == 200 and len(detail.json()["analyses"]) == 2
+    sessions = [
+        item
+        for item in presenter.get("/api/sessions").json()
+        if item["title"] == seed.PRESENTER_TITLE
+    ]
+    assert len(sessions) == 8
+    for item in sessions:
+        assert presenter.get(f"/api/sessions/{item['id']}?limit=100&offset=0").status_code == 200
+    # The Learning progress panel has a trend: older tasks were described less completely.
+    assert presenter.get("/api/progress/learning").json()["verdict"] == "improving"
+    # A second seed without --reset is refused, and nothing is added.
+    with pytest.raises(seed.Refused):
+        seed.seed(store, "presenter@example.com", int(time.time()), presenter=True)
     # The history opens every demo task: each stored result is a valid analysis.
     session = next(
         item
@@ -139,7 +154,20 @@ def test_presenter_history_fills_my_progress_and_is_removed_by_reset():
         if item["title"] == seed.PRESENTER_TITLE
     )
     detail = presenter.get(f"/api/sessions/{session['id']}?limit=100&offset=0")
-    assert detail.status_code == 200 and len(detail.json()["analyses"]) == 16
+    assert detail.status_code == 200 and len(detail.json()["analyses"]) == 2
+    sessions = [
+        item
+        for item in presenter.get("/api/sessions").json()
+        if item["title"] == seed.PRESENTER_TITLE
+    ]
+    assert len(sessions) == 8
+    for item in sessions:
+        assert presenter.get(f"/api/sessions/{item['id']}?limit=100&offset=0").status_code == 200
+    # The Learning progress panel has a trend: older tasks were described less completely.
+    assert presenter.get("/api/progress/learning").json()["verdict"] == "improving"
+    # A second seed without --reset is refused, and nothing is added.
+    with pytest.raises(seed.Refused):
+        seed.seed(store, "presenter@example.com", int(time.time()), presenter=True)
     assert seed.reset(store) == 0
     assert presenter.get("/api/progress/indicators").json()["tasks"] == 0
     with store.connect() as db:

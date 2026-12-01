@@ -546,7 +546,7 @@ Requirements F-IDE-04 and F-IDE-05 ([requirement](vscode-extension-requirement.m
 |---|---|
 | FIX-01 | **AdaptAI: Retry** repeats the latest analysis, wherever it was asked (a command, the panel or `@adaptai /analyse`), with the same text and in the same session, also when you picked another session to continue after the failed attempt. It never repeats an older one. It only analyses: its question announces no Coach request, and the message that follows offers the Coach. |
 | FIX-02 | When a Coach request made from **Improve the prompt**, **Coach the clipboard** or the Coach on an analysis fails, a warning says so with the reason, also when the analysis was made earlier and no document opens. A request you cancelled adds no warning. |
-| FIX-03 | A new Coach request leaves a proposal that is still waiting as it is until a new proposal replaces it: when the new request fails or is cancelled, **Apply** still applies the proposal in the diff. |
+| FIX-03 | **Apply** writes the proposal that its diff shows. A waiting proposal stays until a new one is shown in a diff or applied: when a new request fails or is cancelled, or its notice is ignored, **Apply** still writes the waiting one. A new proposal's diff closes the earlier Coach diff, and **Apply** and **Dismiss** appear only on a Coach diff. |
 | FIX-04 | After asking the Coach on an analysis, only the proposal of that request is offered: a request that failed or was cancelled offers no earlier text. |
 | FIX-05 | Opening the full report of an analysis from the history does not replace an analysis still held in this window: its text, its Coach and its disputes stay. |
 | FIX-06 | Signing out stops the relay at once, also right after it was last checked. |

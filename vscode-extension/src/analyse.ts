@@ -261,11 +261,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
       await this.apply(result)
       return result
     }
-    // A snapshot: later requests on this analysis do not change what Apply writes until they replace it (FIX-03).
-    const waiting: Result = { ...result }
-    this.improving = waiting
-    await this.diff(waiting)
-    await vscode.commands.executeCommand('setContext', 'adaptai.improving', true)
+    const waiting = await this.waitFor(result)
     // The notice can be missed or hidden; the diff's title bar carries the same two buttons.
     const choice = await vscode.window.showInformationMessage('AdaptAI: apply the improved prompt?', 'Apply', 'Not now')
     if (choice === 'Apply') await this.applyImprovement(waiting)
@@ -311,6 +307,25 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
 
   /** The improvement whose diff is open and waiting for Apply or Dismiss. */
   private improving: Result | undefined
+
+  /**
+   * Shows a proposal in its diff and makes it the one Apply writes. It is a snapshot, so later requests on the
+   * analysis do not change it, and the earlier Coach diffs close: Apply is never on a text it would not write (FIX-03).
+   */
+  private async waitFor(result: Result): Promise<Result> {
+    const waiting: Result = { ...result }
+    this.improving = waiting
+    const shown = await this.diff(waiting)
+    const earlier = vscode.window.tabGroups.all
+      .flatMap(group => group.tabs)
+      .filter(tab => {
+        const modified = (tab.input as { modified?: vscode.Uri } | undefined)?.modified
+        return modified?.scheme === DIFF_SCHEME && modified.path !== shown?.path
+      })
+    if (earlier.length) await vscode.window.tabGroups.close(earlier)
+    await vscode.commands.executeCommand('setContext', 'adaptai.improving', true)
+    return waiting
+  }
 
   /** Apply from the diff's title bar (or the notice). Nothing happens if there is no improvement waiting. */
   async applyImprovement(only?: Result): Promise<void> {
@@ -684,10 +699,9 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
     if (!picked) return
     if (!(await this.coach(result, picked.mode))) return this.sayCoachFailed(result)
     if (result.improved) {
-      // A new proposal for the analysis whose diff is waiting takes its place.
-      if (this.improving?.analysis.id === result.analysis.id) this.improving = { ...result }
       const choice = await vscode.window.showInformationMessage('AdaptAI: improved text ready.', 'Show diff', result.target ? 'Apply' : 'Open as new file', 'Copy')
-      if (choice === 'Show diff') await this.diff(result)
+      // While a proposal waits, the diff that opens takes its place; otherwise it is only shown.
+      if (choice === 'Show diff') await (this.improving ? this.waitFor(result) : this.diff(result))
       else if ((choice === 'Apply' || choice === 'Open as new file') && (await this.apply(result))) {
         // A diff of this analysis may still be waiting: it is answered now.
         if (this.improving?.analysis.id === result.analysis.id) await this.settleImprovement()
@@ -744,8 +758,9 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
     return changed(true)
   }
 
-  async diff(result: Result): Promise<void> {
-    if (!result.improved) return
+  /** Opens original and improved side by side, and returns the address of the improved side. */
+  async diff(result: Result): Promise<vscode.Uri | undefined> {
+    if (!result.improved) return undefined
     const id = ++this.counter
     const name = result.target ? fileName(result.target.uri.path) : 'prompt.txt'
     const left = vscode.Uri.from({ scheme: DIFF_SCHEME, path: `/${id}/original/${name}` })
@@ -753,6 +768,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
     this.virtual.set(left.path, result.task)
     this.virtual.set(right.path, result.improved)
     await vscode.commands.executeCommand('vscode.diff', left, right, 'AdaptAI: original ↔ improved')
+    return right
   }
 
   /** True when the text was replaced where it was; false when the proposal was not used there. */

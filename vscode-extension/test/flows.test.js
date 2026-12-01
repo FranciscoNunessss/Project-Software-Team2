@@ -951,21 +951,72 @@ test('fix_03 Tips asked from the analysis leave the waiting proposal', async () 
   }
 })
 
-test('fix_03 a new proposal asked from the analysis replaces the waiting one', async () => {
+// A waiting proposal, then a newer rewrite asked from the same analysis. The tabs stand for the diffs VS Code holds open.
+async function newerProposal(answer) {
   reset()
   const newer = 'Write a one-page report about cats.'
   let rewrite = REWRITE
-  const { server, analyser } = await backendStub({ coach: (_body, send) => send({ status: 'ok', fallback: false, dropped: 0, open_questions: [], rewrite, suggestions: [] }) })
+  const stubbed = await backendStub({ coach: (_body, send) => send({ status: 'ok', fallback: false, dropped: 0, open_questions: [], rewrite, suggestions: [] }) })
+  config.improveApply = 'diff'
+  const diffs = () => log.executed.filter(call => call[0] === 'vscode.diff').map(call => ({ input: { original: call[1], modified: call[2] } }))
+  const closed = []
+  vscode.window.tabGroups = {
+    get all() {
+      return [{ tabs: diffs().filter(tab => !closed.includes(tab.input.modified.path)) }]
+    },
+    async close(tabs) {
+      closed.push(...[tabs].flat().map(tab => tab.input.modified.path))
+    },
+  }
+  await stubbed.analyser.improveInEditor('rewrite') // the notice is ignored, so the diff waits
+  rewrite = newer
+  ui.quickPick = items => items.find(item => item.mode === 'rewrite')
+  ui.info = message => (/improved text ready/.test(message) ? answer : undefined)
+  const done = async () => {
+    vscode.window.tabGroups = { all: [], async close() {} }
+    await stubbed.server.close()
+  }
+  return { ...stubbed, newer, closed, diffs, done }
+}
+
+test('fix_03 a new proposal that was not shown leaves the waiting one: Apply writes what the diff shows', async () => {
+  const { analyser, done } = await newerProposal(undefined)
   try {
-    config.improveApply = 'diff'
-    await analyser.improveInEditor('rewrite')
-    rewrite = newer
-    ui.quickPick = items => items.find(item => item.mode === 'rewrite')
     await analyser.coachResult()
     await analyser.applyImprovement()
-    assert.equal(editor.document.text, newer, 'Apply used the proposal that was replaced')
+    assert.equal(editor.document.text, REWRITE, 'Apply wrote a text that no diff showed')
   } finally {
-    await server.close()
+    await done()
+  }
+})
+
+test('fix_03 showing a new proposal closes the earlier diff, and Apply writes the new one', async () => {
+  const { analyser, newer, closed, diffs, done } = await newerProposal('Show diff')
+  try {
+    await analyser.coachResult()
+    assert.equal(diffs().length, 2)
+    assert.deepEqual(closed, [diffs()[0].input.modified.path], 'the earlier diff is still open')
+    await analyser.applyImprovement()
+    assert.equal(editor.document.text, newer)
+  } finally {
+    await done()
+  }
+})
+
+test('fix_03 a second Improve closes the earlier diff', async () => {
+  const { analyser, closed, diffs, done } = await newerProposal(undefined)
+  try {
+    await analyser.improveInEditor('rewrite')
+    assert.deepEqual(closed, [diffs()[0].input.modified.path])
+  } finally {
+    await done()
+  }
+})
+
+test('fix_03 Apply and Dismiss show only on a Coach diff', () => {
+  const menu = require('../package.json').contributes.menus['editor/title']
+  for (const command of ['adaptai.applyImprovement', 'adaptai.dismissImprovement']) {
+    assert.match(menu.find(item => item.command === command).when, /resourceScheme == adaptai-coach/, command)
   }
 })
 

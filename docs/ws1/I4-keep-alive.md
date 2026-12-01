@@ -99,13 +99,19 @@ observation after the AO notification, with no verified idle interval; it is not
 human G2, a proved cold-start measurement or a before/after improvement. No
 periodic workflow has been enabled and no hosted plan has changed.
 
-## Manual acceptance — G2
+## Manual acceptance — developer-reported local G2
 
-Pending actual developer results. Record the tested commit/environment, actor,
-UTC time, attempts, HTTP result and elapsed observation. Before promotion, inspect
-the two-file diff and run the exact probe step as the local equivalent. After
-promotion, verify manual/scheduled runs and pause/resume behavior in Actions.
-Do not fill “human verification” or claim an unexecuted schedule was accepted.
+On 1 December, Francisco supplied his actual PowerShell console output from this
+worktree after being given build `032808c` and the extracted probe command. One
+HTTP client returned `http_status=200 total_seconds=0.256831`; `$LASTEXITCODE` was
+`0`. The workflow source was unchanged. This records his supplied result; an
+exact UTC execution time and a verified idle interval were not supplied.
+
+This is the pre-promotion local-equivalent G2, not a GitHub manual/scheduled run
+or proof of continuous uptime. After normal promotion to main, record the actual
+Actions run/build/time and verify schedule/manual dispatch and pause/resume.
+Controlled idle before/after evidence remains outstanding. Do not claim an
+unexecuted schedule or cold-start comparison was accepted.
 
 From Git Bash or a Linux shell in the repository root, extract and run the exact
 step (the locked Python environment already includes PyYAML):

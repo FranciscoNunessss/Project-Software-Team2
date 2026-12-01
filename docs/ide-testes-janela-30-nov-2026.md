@@ -230,3 +230,28 @@ Os 6 passos temporários cobrem o **Accept** com eventos de edição reais, duas
 Na primeira corrida falharam os 5 passos de aceitar e desfazer (C01 a C05) e o passo temporário que usa o desfazer, porque o texto não voltou atrás com o **Ctrl+Z** do autoteste: é a falha intermitente já registada, **sem causa confirmada**. O sétimo falhou por uma condição errada no próprio passo temporário, corrigida antes da segunda corrida.
 
 Não verificado numa janela real: apagar chats e o histórico, o Coach depois disso, a troca de conta e o relay. Uma edição que atravesse o limite das linhas selecionadas (por exemplo, um formatador) faz o **Accept** não escrever nada.
+
+### Correções da revisão do PR #108 (1 dez)
+
+Correções de dois pontos da revisão do #108 (m1 e n1), no mesmo ramo. Requisitos em [vscode-extension.md](vscode-extension.md).
+
+| Requisito | O que estava mal |
+| --- | --- |
+| FIX-14 | Uma mensagem do chat ou um **Retry** confirmados depois de mudar a conta ou o backend ainda seguiam, e uma resposta a chegar continuava |
+| FIX-14, FIX-09 | Uma proposta do Coach anterior a essa mudança, ou de uma análise apagada, ainda podia ser aplicada ou copiada |
+| (n1) | O que se limpa depois de apagar estava dividido entre o painel e o `Analyser`; passa a estar num só sítio (`forgetSession`) |
+
+| Verificação | Resultado |
+| --- | --- |
+| Testes novos | 17: 16 falharam antes do código respetivo; o outro guarda a aplicação de uma proposta depois de apagar outro chat |
+| Testes da extensão (`pnpm test`) | 468: 456 passam, 0 falham, 12 saltam sem backend |
+| Testes de página em Chromium | passam |
+| Integração contra um backend em modo de demonstração | 12/12 |
+| Autoteste longo no VS Code real, perfil novo, modelo local, com 5 passos temporários (não ficam no repositório) | 43/45; os 2 que falharam (L04 e C03) passaram ao serem repetidos sozinhos |
+
+Os 5 passos temporários passaram: resposta do chat parada ao mudar o endereço do backend; **Suggest a change** sem diff depois da mesma mudança; **Apply** do Coach sem escrever depois dela; **Apply** sem escrever depois de apagar a sessão (apagada pelo teste através da API, não pelo painel); **Apply** a escrever quando nada mudou.
+
+Na primeira corrida, o L04 falhou por não haver texto selecionado no editor e o C03 por o pedido ao modelo ter falhado ao fim de 65 s. **Causas não confirmadas.**
+
+Não verificado numa janela real: a troca de conta, apagar pelo painel, e os botões do aviso do Coach. Um diff do Coach já aberto continua no ecrã depois de uma mudança; só o **Apply** é recusado. Uma proposta do **Suggest a change** já mostrada não é abrangida por esta verificação.
+

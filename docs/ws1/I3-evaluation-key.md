@@ -52,3 +52,20 @@ request is not a successful evaluation. No real measurements have been run by th
 Revert the PR to undo code changes. Do not work around a missing evaluation key with
 a production key. This isolation does not add queueing/token accounting (I2), activate
 rubric-2.2, or run final project measurements.
+
+## Validation record, 1 December 2026
+
+- Ruff lint and format: passed. Frontend frozen install and build: passed.
+- Playwright with fake models: 66 passed (2.3 minutes).
+- Initial compatibility selection: 53 passed; final dedicated isolation suite: 16 passed,
+  also passing with coverage enabled. No real provider requests in these tests.
+- Full backend run: interrupted after failures around 40%; not a passing full check.
+  Targeted diagnosis: `test_postgres.py` had 4 passes then a Windows `WinError 32`
+  on cleanup of `source.sqlite3` in `sqlite_snapshot`. Those migration/test files are
+  unchanged from develop. PR #96 already contains the corresponding connection-closing
+  fix; revalidate after that dependency is integrated. Core coverage gate remains pending.
+- Developer manual negative case at `fd27830`: `check_llm.py --provider groq` printed
+  `NOT RUN: EVAL_GROQ_API_KEY is not set: evaluations never use the production key`;
+  exit code 3. Reported in this chat; exact execution time not supplied.
+- Real evaluation-account smoke, account usage confirmation, Actions secret presence and
+  real workflow run: pending. The negative case is not complete G2 acceptance.

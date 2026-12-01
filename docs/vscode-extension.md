@@ -540,7 +540,7 @@ Requirements F-IDE-04 and F-IDE-05 ([requirement](vscode-extension-requirement.m
 | RES-03 | RES-02 holds for every command that asks the Coach with an analysis made earlier, **Coach the clipboard** included: nothing goes to an external model without a question (unless the user chose not to be asked again, for text that is not a whole file), and a model that is not external asks nothing about that text. The question names what is sent now: the selection, the whole file, the clipboard text or the typed text. |
 | RES-04 | The question before a Coach request names the model that made the analysis, which is the one the Coach uses, also when the assessor handed the task over to another model. It says the text is sent to the Prompt Coach, not that it is analysed, and its button is **Send**. |
 
-**Fixes found in testing (FIX).** Defects found while testing the extension on 30 Nov 2026.
+**Fixes found in testing (FIX).** Defects found while testing the extension on 30 Nov and 1 Dec 2026.
 
 | Id | Requirement |
 |---|---|
@@ -550,6 +550,10 @@ Requirements F-IDE-04 and F-IDE-05 ([requirement](vscode-extension-requirement.m
 | FIX-04 | After asking the Coach on an analysis, only the proposal of that request is offered: a request that failed or was cancelled offers no earlier text. |
 | FIX-05 | Opening the full report of an analysis from the history does not replace an analysis still held in this window: its text, its Coach and its disputes stay. |
 | FIX-06 | Signing out stops the relay at once, also right after it was last checked. |
+| FIX-07 | The password session of **API tokens** (Profile) belongs to the backend and the sign-in it was confirmed with: it is sent only to that backend, and any sign-in or sign-out ends it. A password confirmed while the sign-in or the address changed opens nothing. |
+| FIX-08 | An analysis in the chat or the panel names an earlier analysis only from the session the request goes to, and a chat message carries an analysis only of its own chat. After **Continue this session** is stopped, the next analysis and message go through. |
+| FIX-09 | The chat does not go on in a conversation that is not there for you. After a sign-in or sign-out, a change of backend address, deleting the current conversation in the history, or **Delete all usage history**, the next request starts a new one (earlier chats stay in the list); so does a conversation kept from an earlier window that the backend no longer has. **Retry** forgets a request made before a sign-in, sign-out or change of backend, or in a session deleted since. |
+| FIX-10 | The panel's **Latest analysis** is the one last asked about: when **Improve the prompt**, **Coach the clipboard** or the Coach on an analysis uses an earlier analysis, the panel shows that one, with the Coach's answer or the reason it failed. |
 
 **Chat participant (PAR).**
 

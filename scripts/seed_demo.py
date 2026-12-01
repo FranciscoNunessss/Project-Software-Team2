@@ -2,6 +2,9 @@
 
     # Preview or demo only; the person who presents must already have an account:
     ADAPTAI_ENVIRONMENT=preview python scripts/seed_demo.py --admin-email you@example.com --yes
+    # Also give the presenter 4 weeks of their own improving tasks, so My progress has levels,
+    # patterns, a trend, a goal and achievements to show (removed again by --reset):
+    ... --presenter-history
     # Also write the 4 weeks of synthetic C1 and C2 records, for the WS3 and WS4 test views:
     ... --export demo-history/
     # Remove the demo (organisation and synthetic members):
@@ -88,13 +91,41 @@ def plan(now: int) -> list[dict]:
 
 TASKS_PER_WEEK = 3
 LEARNING_WEEKS = 4
-# Candidates with their gap to the recommendation, the shape app.learning.sizing reads.
-DEMO_RESULT = json.dumps(
-    {
-        "recommendation": {"id": "recommended", "gap": 0},
-        "alternatives": [{"id": "bigger", "gap": 1}, {"id": "smaller", "gap": -1}],
-    }
+# A complete stored analysis, as the app stores one in demonstration mode (history form: no
+# task text, no evidence, no rationale), so My progress and the history can open every demo task.
+# Its candidates are the ones the demo choices refer to, with their gap to the recommendation
+# (the shape app.learning.sizing reads): recommended 0, bigger +1, smaller -1.
+DEMO_RESULT = json.loads((Path(__file__).parent / "demo_result.json").read_text("utf-8"))
+
+
+# The presenter's older tasks were described less completely: each step of progress makes more
+# of the profile determined, so the "Learning progress" panel (first analysis of each session)
+# shows a rising completeness. Scores and flags only.
+PROFILE_STEPS = (
+    (),
+    ("reasoning", "domain"),
+    ("reasoning", "domain", "ambiguity", "risk"),
+    ("reasoning", "domain", "ambiguity", "risk", "tools", "modality"),
 )
+
+
+class Refused(Exception):
+    """The seed cannot run as asked; main() prints it and exits 2."""
+
+
+def demo_result(analysis: str, session: str, progress: int | None = None) -> str:
+    result = {**DEMO_RESULT, "id": analysis, "session_id": session}
+    if progress is not None:
+        profile = dict(result["profile"])
+        for name in PROFILE_STEPS[progress]:
+            profile[name] = (
+                {**profile[name], "required": ["text"], "confidence": "medium"}
+                if name == "modality"
+                else {**profile[name], "score": 2, "confidence": "medium"}
+            )
+        result["profile"] = profile
+        result.pop("completeness", None)  # recomputed by the app from the profile
+    return json.dumps(result)
 
 
 def learning_history(index: int, now: int) -> list[dict]:
@@ -130,18 +161,76 @@ def learning_history(index: int, now: int) -> list[dict]:
     return tasks
 
 
-def store_learning(db, user_id: str, index: int, now: int) -> None:
-    session = str(uuid4())
-    db.execute(
-        "INSERT INTO sessions(id,user_id,title) VALUES (%s,%s,'Demo tasks')", (session, user_id)
-    )
+PRESENTER_TITLE = "Demo tasks (presenter)"
+
+
+def presenter_history(now: int) -> list[dict]:
+    """16 tasks of the presenter over the last 4 closed weeks that clearly improve.
+
+    Success criteria and audience/format start missing and become clear, so My progress shows a
+    rising level, an 'improving' pattern and a trend; constraints stay weak in the last tasks, so
+    there is also a 'to work on' pattern and a suggested goal. Most choices follow the
+    recommendation and most tasks get feedback. Deterministic.
+    """
+    rng = random.Random("demo-presenter")
+    today = datetime.fromtimestamp(now, UTC).date()
+    monday = today - timedelta(days=today.weekday())
+    improving = {"success_criteria", "audience_format"}
+    tasks = []
+    for week in range(LEARNING_WEEKS, 0, -1):
+        start = monday - timedelta(weeks=week)
+        progress = LEARNING_WEEKS - week  # 0 in the oldest week, 3 in the newest
+        for task in range(4):
+            day = start + timedelta(days=task + 1)
+            scores = {}
+            for name in DIMENSIONS:
+                if name in improving:
+                    scores[name] = (0, 0, 1, 2)[progress]
+                elif name == "constraints":
+                    scores[name] = 0 if progress >= 2 else rng.choice((1, 2))
+                elif name == "risks":
+                    scores[name] = None if task % 2 else rng.choice((1, 2))
+                else:
+                    scores[name] = rng.choice((1, 2, 2))
+            tasks.append(
+                {
+                    "created_at": f"{day.isoformat()}T{9 + task:02d}:30:00.000Z",
+                    "scores": scores,
+                    "candidate": "recommended" if task != 3 else "bigger",
+                    "outcome": "resolved" if task != 2 else "resolved_with_refinement",
+                    "progress": progress,
+                    # Two tasks per session: 8 dated sessions, enough for the progress trend.
+                    "session": (LEARNING_WEEKS - week) * 2 + task // 2,
+                }
+            )
+    return tasks
+
+
+def store_learning(
+    db, user_id: str, index: int, now: int, tasks: list[dict] | None = None, title="Demo tasks"
+) -> None:
+    sessions: dict[int, str] = {}
     columns = ",".join(DIMENSIONS)
-    for task in learning_history(index, now):
+    for task in tasks if tasks is not None else learning_history(index, now):
+        key = task.get("session", 0)
+        if key not in sessions:
+            sessions[key] = str(uuid4())
+            # Dated like its first task, so the history and the trend put it in its week.
+            db.execute(
+                "INSERT INTO sessions(id,user_id,title,created_at) VALUES (%s,%s,%s,%s)",
+                (sessions[key], user_id, title, task["created_at"]),
+            )
+        session = sessions[key]
         analysis = str(uuid4())
         db.execute(
             "INSERT INTO analyses(id,session_id,request_json,result_json,created_at) "
             "VALUES (%s,%s,'{}',%s,%s)",
-            (analysis, session, DEMO_RESULT, task["created_at"]),
+            (
+                analysis,
+                session,
+                demo_result(analysis, session, task.get("progress")),
+                task["created_at"],
+            ),
         )
         db.execute(
             f"INSERT INTO request_quality(analysis_id,user_id,{columns},prompt_version,created_at) "
@@ -162,21 +251,23 @@ def store_learning(db, user_id: str, index: int, now: int) -> None:
 
 def reset(store: Storage) -> int:
     with store.connect() as db:
+        # The presenter's demo tasks (cascade to their analyses, scores, choices and feedback).
+        db.execute("DELETE FROM sessions WHERE title=%s", (PRESENTER_TITLE,))
         organisations = db.execute("DELETE FROM organisations WHERE demo").rowcount
         users = db.execute("DELETE FROM users WHERE email LIKE %s", (f"%@{DEMO_DOMAIN}",)).rowcount
     print(f"removed {organisations} demo organisation(s) and {users} synthetic member(s)")
     return 0
 
 
-def seed(store: Storage, admin_email: str, now: int) -> dict:
+def seed(store: Storage, admin_email: str, now: int, presenter: bool = False) -> dict:
     with store.connect() as db:
         admin = db.execute(
             "SELECT id FROM users WHERE email=%s", (admin_email.strip().lower(),)
         ).fetchone()
         if admin is None:
-            raise SystemExit(f"error: no account with email {admin_email}: sign up first")
+            raise Refused(f"no account with email {admin_email}: sign up first")
         if db.execute("SELECT 1 FROM organisations WHERE demo").fetchone():
-            raise SystemExit("error: a demo organisation already exists: run --reset first")
+            raise Refused("a demo organisation already exists: run --reset first")
         organisation = str(uuid4())
         db.execute(
             "INSERT INTO organisations(id,name,demo,created_at) VALUES (%s,%s,TRUE,%s)",
@@ -213,6 +304,8 @@ def seed(store: Storage, admin_email: str, now: int) -> dict:
                 (groups[member["group"]], user_id, member["role"], member["joined_at"]),
             )
             store_learning(db, user_id, index, now)
+        if presenter:
+            store_learning(db, admin["id"], 0, now, presenter_history(now), title=PRESENTER_TITLE)
     return {"organisation": organisation, "groups": groups, "user_ids": user_ids}
 
 
@@ -230,6 +323,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--admin-email", help="existing account that becomes the demo admin")
     parser.add_argument("--export", help="directory for the synthetic C1/C2 history (JSONL)")
+    parser.add_argument(
+        "--presenter-history",
+        action="store_true",
+        help="also give the admin 4 weeks of their own demo tasks for My progress",
+    )
     parser.add_argument("--reset", action="store_true", help="remove the demo instead")
     parser.add_argument("--yes", action="store_true", help="confirm the change to the database")
     args = parser.parse_args()
@@ -249,7 +347,11 @@ def main() -> int:
         print("error: --admin-email is required", file=sys.stderr)
         return 2
     now = int(time.time())
-    created = seed(store, args.admin_email, now)
+    try:
+        created = seed(store, args.admin_email, now, presenter=args.presenter_history)
+    except Refused as reason:
+        print(f"error: {reason}", file=sys.stderr)
+        return 2
     print(
         f"created the demo organisation with {len(created['groups'])} groups and "
         f"{len(created['user_ids'])} synthetic members; {args.admin_email} is its admin"

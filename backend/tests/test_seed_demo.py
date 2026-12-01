@@ -4,6 +4,8 @@ import importlib.util
 import time
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -86,6 +88,89 @@ def test_seed_then_reset_creates_and_removes_only_the_demo(tmp_path):
             ).fetchone()[0]
             == 0
         )
+        assert (
+            db.execute("SELECT count(*) FROM users WHERE email='presenter@example.com'").fetchone()[
+                0
+            ]
+            == 1
+        )
+
+
+def test_presenter_history_fills_my_progress_and_is_removed_by_reset():
+    from app.main import create_app
+    from app.providers import Settings
+    from fastapi.testclient import TestClient
+
+    seed = seeder()
+    app = create_app(Settings(_env_file=None))
+    presenter = TestClient(app)
+    presenter.post(
+        "/api/auth/register",
+        json={"email": "presenter@example.com", "password": "correct horse battery"},
+    )
+    store = app.state.storage
+    seed.seed(store, "presenter@example.com", int(time.time()), presenter=True)
+
+    body = presenter.get("/api/progress/indicators").json()
+    assert body["tasks"] == 16 and body["assessed_tasks"] == 16
+    assert body["dimensions"]["success_criteria"]["level"] >= 3
+    codes = {p["code"] for p in body["patterns"]}
+    assert "improving_dimension" in codes and "missing_dimension" in codes
+    assert presenter.get("/api/progress/goal").json()["goal"]["code"] == "state_constraints"
+    unlocked = [
+        a
+        for a in presenter.get("/api/progress/achievements").json()["achievements"]
+        if a["unlocked"]
+    ]
+    assert unlocked
+    last10 = presenter.get("/api/progress/indicators?last=8").json()
+    assert last10["previous"] is not None
+
+    # The history opens every demo task: each stored result is a valid analysis.
+    session = next(
+        item
+        for item in presenter.get("/api/sessions").json()
+        if item["title"] == seed.PRESENTER_TITLE
+    )
+    detail = presenter.get(f"/api/sessions/{session['id']}?limit=100&offset=0")
+    assert detail.status_code == 200 and len(detail.json()["analyses"]) == 2
+    sessions = [
+        item
+        for item in presenter.get("/api/sessions").json()
+        if item["title"] == seed.PRESENTER_TITLE
+    ]
+    assert len(sessions) == 8
+    for item in sessions:
+        assert presenter.get(f"/api/sessions/{item['id']}?limit=100&offset=0").status_code == 200
+    # The Learning progress panel has a trend: older tasks were described less completely.
+    assert presenter.get("/api/progress/learning").json()["verdict"] == "improving"
+    # A second seed without --reset is refused, and nothing is added.
+    with pytest.raises(seed.Refused):
+        seed.seed(store, "presenter@example.com", int(time.time()), presenter=True)
+    # The history opens every demo task: each stored result is a valid analysis.
+    session = next(
+        item
+        for item in presenter.get("/api/sessions").json()
+        if item["title"] == seed.PRESENTER_TITLE
+    )
+    detail = presenter.get(f"/api/sessions/{session['id']}?limit=100&offset=0")
+    assert detail.status_code == 200 and len(detail.json()["analyses"]) == 2
+    sessions = [
+        item
+        for item in presenter.get("/api/sessions").json()
+        if item["title"] == seed.PRESENTER_TITLE
+    ]
+    assert len(sessions) == 8
+    for item in sessions:
+        assert presenter.get(f"/api/sessions/{item['id']}?limit=100&offset=0").status_code == 200
+    # The Learning progress panel has a trend: older tasks were described less completely.
+    assert presenter.get("/api/progress/learning").json()["verdict"] == "improving"
+    # A second seed without --reset is refused, and nothing is added.
+    with pytest.raises(seed.Refused):
+        seed.seed(store, "presenter@example.com", int(time.time()), presenter=True)
+    assert seed.reset(store) == 0
+    assert presenter.get("/api/progress/indicators").json()["tasks"] == 0
+    with store.connect() as db:
         assert (
             db.execute("SELECT count(*) FROM users WHERE email='presenter@example.com'").fetchone()[
                 0

@@ -139,3 +139,22 @@ Revisão do código da extensão pelo agente. Cada defeito abaixo foi reproduzid
 * **L08 e L11** passaram com a avaliação automática do backend desligada. A explicação provável das falhas anteriores é o modelo local estar ocupado com essa avaliação; não está provado.
 * **C01 a C05** passaram nas duas corridas. A falha intermitente continua **sem causa conhecida**.
 * **Por decidir:** a pré-visualização da análise fica com o foco. Numa experiência à parte, quando isso acontece o **Ctrl+Z** não chega ao editor. Não está provado que seja a causa de C01 a C05.
+
+### Achados da revisão do PR 105 (1 dez)
+
+Cada um foi reproduzido por um teste que falhou antes da correção e passa depois.
+
+| Achado | O que estava mal | Requisito |
+| --- | --- | --- |
+| M1 | No painel, um pedido ao Coach que falhava não mostrava nada (já vinha da `develop`) | FIX-02 |
+| M2 | O **Apply** podia escrever um texto que nenhum diff tinha mostrado, e aparecia em diffs de outras análises | FIX-03 |
+| m1 | O **Retry** podia juntar a sessão do chat à análise de outra sessão, que o backend recusa (introduzido neste ramo) | FIX-01 |
+
+| Verificação, depois destas correções | Resultado |
+| --- | --- |
+| Testes da extensão (`pnpm test`) | 393: 381 passam, 0 falham, 12 saltam sem backend |
+| Testes de página em Chromium | passam |
+| Integração contra um backend em modo de demonstração | 12/12 |
+| Autoteste longo no VS Code real, perfil novo, modelo local | **40/40** |
+
+Ficaram por ver numa janela real os botões **Apply** e **Dismiss** no título do diff e o fecho do diff anterior. Os achados m2 a m4 e n1 a n3 da revisão continuam abertos.

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-30T21:32:36.116Z",
-  "date": "2026-11-30",
+  "generatedAt": "2026-12-01T15:40:49.958Z",
+  "date": "2026-12-01",
   "repo": "FranciscoNunessss/Project-Software-Team2",
   "branch": "develop",
   "semester": {
@@ -192,7 +192,7 @@
         }
       ],
       "progress": null,
-      "expected": 33.3,
+      "expected": 35.7,
       "status": "no-data",
       "note": "0 sessions. One session with a non-developer before the MVP review (card AA-015).",
       "updated": "2026-11-18",
@@ -231,7 +231,7 @@
         }
       ],
       "progress": 66.7,
-      "expected": 33.3,
+      "expected": 35.7,
       "status": "on-track",
       "note": "2 of 3 in code (over- and under-provisioning), 0 of 7 control histories flagged (PR #60, in review, not on main); evaluation of the prompt sentence in PR #80. Inflated prompting has no rule.",
       "updated": "2026-11-18",
@@ -265,7 +265,7 @@
         }
       ],
       "progress": null,
-      "expected": 55.6,
+      "expected": 57.1,
       "status": "no-data",
       "note": "Not measured on simulated profiles. My progress computes agreement on saved sessions (PR #12, #25); run 2 profiles after #60 is released.",
       "updated": "2026-11-18",

@@ -32,8 +32,6 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
-from pydantic import SecretStr
-
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
@@ -44,6 +42,7 @@ from app.assessment import (  # noqa: E402
     required_capabilities,
 )
 from app.catalogue import active_catalogue  # noqa: E402
+from app.eval_settings import evaluation_settings  # noqa: E402
 from app.evaluations import Ratings  # noqa: E402
 from app.providers import LangChainProvider, ProviderFailure, Settings, chat_model  # noqa: E402
 from app.recommendation import (  # noqa: E402
@@ -270,14 +269,13 @@ def run(args) -> int:
     document = json.loads(task_file.read_text(encoding="utf-8"))
     tasks = [task for task in document["tasks"] if task["subset"] or not args.subset]
     expected = {task["id"]: task["expected"] for task in tasks}
-    settings = Settings().model_copy(update={f"{args.provider}_model": args.model})
     try:
-        key = qe.dev_key(args.provider, dict(os.environ))
+        settings = evaluation_settings(args.provider).model_copy(
+            update={f"{args.provider}_model": args.model}
+        )
     except qe.NoDevKey as missing:
         print(f"NOT RUN: {missing}.", file=sys.stderr)
         return 3
-    if key is not None:
-        settings = settings.model_copy(update={NEEDS_KEY[args.provider]: SecretStr(key)})
     previous = json.loads(Path(args.resume).read_text(encoding="utf-8")) if args.resume else None
     commit = git("rev-parse", "HEAD")
     base = {
@@ -297,7 +295,7 @@ def run(args) -> int:
         "rubric_sha256": rubric_hash(),
         "policy": POLICY_VERSION,
         "catalogue": catalogue_version(),
-        "key": "eval" if key else "local or personal",
+        "key": "eval" if args.provider == "groq" else "local or personal",
     }
     if previous:
         differs = qe.resume_mismatch(previous, base)

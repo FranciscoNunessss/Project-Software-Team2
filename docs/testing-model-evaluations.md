@@ -213,3 +213,10 @@ model needs credit). Nothing to do; that model waits a day and the next one is t
 | 7 | Analyse a demanding task (for example a legal or financial analysis with constraints) | If one of the catalogue's rated models covers what your models fall short on, "Also on OpenRouter" names it with the reason, the price band and where its levels come from |
 | 8 | "Use this model" on the suggestion, then Send | The OpenRouter list shows that model; the answer comes from it; it then appears among your models |
 | 9 | Analyse a simple task | No suggestion: your model already covers it |
+
+## I3: evaluation credential isolation
+
+See [I3 evaluation key setup](ws1/I3-evaluation-key.md) for the process-only `EVAL_GROQ_API_KEY`,
+CI configuration, supported CLI runners and pending owner validation. Groq CLI evaluations
+ignore `.env` and refuse missing/blank evaluation credentials; application UI tests retain
+the application configuration. Never use a production key to work around that refusal.

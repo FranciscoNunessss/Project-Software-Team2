@@ -36,7 +36,9 @@ from app.coaching import (  # noqa: E402
     educator_prompt,
     usage_patterns,
 )
-from app.providers import ProviderFailure, Settings, structured_call  # noqa: E402
+from app.eval_settings import evaluation_settings  # noqa: E402
+from app.providers import ProviderFailure, structured_call  # noqa: E402
+from app.quality_eval import NoDevKey  # noqa: E402
 from usage_histories import GAP, HISTORIES  # noqa: E402
 
 REPORTS = ROOT / "backend/eval/educator/reports"
@@ -133,7 +135,9 @@ def flags_of(report: dict, history, patterns: dict) -> list[dict]:
 
 
 async def run(args) -> int:
-    settings = Settings().model_copy(update={f"{args.provider}_model": args.model})
+    settings = evaluation_settings(args.provider).model_copy(
+        update={f"{args.provider}_model": args.model}
+    )
     system = educator_prompt({})
     rows, failed = [], 0
     for history in HISTORIES:
@@ -204,4 +208,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except NoDevKey as missing:
+        print(f"NOT RUN: {missing}", file=sys.stderr)
+        sys.exit(3)

@@ -124,3 +124,10 @@ The savings ratio (M4) and the review packet (M2) read this report from their ow
    for the production model.
 2. Does L1 return its 7 scores inside the analysis result (one call, as the plan says)? The harness
    reads them from there.
+
+## I3: evaluation credential isolation
+
+See [I3 evaluation key setup](../ws1/I3-evaluation-key.md) for the process-only `EVAL_GROQ_API_KEY`,
+CI configuration, supported CLI runners and pending owner validation. Groq CLI evaluations
+ignore `.env` and refuse missing/blank evaluation credentials; application UI tests retain
+the application configuration. Never use a production key to work around that refusal.

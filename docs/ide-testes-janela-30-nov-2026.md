@@ -179,3 +179,23 @@ Problemas encontrados depois da revisão, na extensão do IDE. Cada um tem um te
 | Autoteste longo no VS Code real, perfil novo, modelo local | 40 passos: 35 passaram na primeira corrida; os 5 de aceitar e desfazer (C01 a C05) falharam no desfazer e passaram ao repetir só esses (causa não confirmada; esta alteração não toca no código do diff) |
 
 Não verificado numa janela real: a gestão de tokens, a troca de conta e os apagamentos no histórico. Uma conversa apagada na aplicação web enquanto a janela está aberta continua a dar erro até **New chat**.
+
+### Relay e Accept (1 dez)
+
+Cada defeito tem um teste que falhou antes da correção e passa depois. Requisitos em [vscode-extension.md](vscode-extension.md).
+
+| Requisito | O que estava mal |
+| --- | --- |
+| FIX-11 | A resposta do relay do LM Studio passa a ficar com o backend e o início de sessão que a pediram |
+| FIX-12 | O **Accept** podia escrever a alteração proposta noutra cópia do código selecionado |
+| FIX-13 | Com propostas à espera em dois ficheiros, o **Accept** e o **Reject** podiam atuar na que não estava à frente |
+
+| Verificação | Resultado |
+| --- | --- |
+| Testes da extensão (`pnpm test`) | 424: 412 passam, 0 falham, 12 saltam sem backend |
+| Testes de página em Chromium | passam |
+| Integração contra um backend em modo de demonstração | 12/12 |
+| FIX-12 e FIX-13 no VS Code real (dois passos temporários do autoteste, não ficam no repositório) | falhavam antes e passam depois |
+| Autoteste longo no VS Code real, perfil novo, modelo local | **40/40** |
+
+O FIX-11 foi testado contra backends simulados, não numa janela real. Com o código selecionado repetido no ficheiro, uma alteração acima faz o **Accept** não escrever nada, mesmo que o sítio não tenha mudado.

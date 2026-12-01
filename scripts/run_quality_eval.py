@@ -25,6 +25,7 @@ backend/tests and are not evals. Reports hold ids, levels and costs, never the t
 import argparse
 import asyncio
 import json
+import math
 import os
 import subprocess
 import sys
@@ -164,6 +165,31 @@ async def answer_tokens(provider: str, settings: Settings, text: str) -> dict:
     usage = getattr(message, "usage_metadata", None) or {}
     tokens = {key: usage[key] for key in ("input_tokens", "output_tokens") if key in usage}
     return {"answer_tokens": tokens} if len(tokens) == 2 else {"answer_tokens_error": "no_usage"}
+
+
+async def analyse_with_quota_wait(
+    provider, text, ratings=None, *, retries=2, wait_seconds=65, sleep=asyncio.sleep
+):
+    """Retry quota refusal only, preserving evidence without resampling valid answers.
+
+    Retries are bounded: an exhausted quota, outage or quality regression still fails.
+    Attempt metadata holds only safe codes/timings, never task or provider error text.
+    """
+    attempts = []
+    for number in range(retries + 1):
+        row, seconds = await analyse(provider, text, ratings)
+        attempts.append({"seconds": round(seconds, 3), "error": row.get("error")})
+        if row.get("error") != "provider_rate_limit" or number == retries:
+            return {
+                **row,
+                "quota_attempts": attempts,
+                "quota_wait_seconds": wait_seconds * number,
+            }, sum(item["seconds"] for item in attempts) + wait_seconds * number
+        print(
+            f"Provider quota reached; retry {number + 1}/{retries} after {wait_seconds:g}s.",
+            flush=True,
+        )
+        await sleep(wait_seconds)
 
 
 def measurements(rows: list[dict], tasks: list[dict], repeats: int, eval_price) -> dict:
@@ -317,7 +343,13 @@ def run(args) -> int:
         async def everything():
             failures = 0
             for repeat, task_id in qe.pending(list(texts), args.repeats, rows):
-                row, seconds = await analyse(provider, texts[task_id], ratings)
+                row, seconds = await analyse_with_quota_wait(
+                    provider,
+                    texts[task_id],
+                    ratings,
+                    retries=getattr(args, "rate_limit_retries", 2),
+                    wait_seconds=getattr(args, "rate_limit_wait", 65),
+                )
                 if args.answer_tokens and repeat == 0 and "error" not in row:
                     row.update(await answer_tokens(args.provider, settings, texts[task_id]))
                 rows.append(
@@ -395,9 +427,20 @@ def main() -> int:
     )
     runner.add_argument("--resume", help="the report of a run that stopped early")
     runner.add_argument("--stop-after-failures", type=int, default=3)
+    runner.add_argument("--rate-limit-retries", type=int, choices=(0, 1, 2), default=2)
+    runner.add_argument(
+        "--rate-limit-wait",
+        type=float,
+        default=65,
+        help="seconds before a quota retry (positive, at most 300)",
+    )
     scorer = sub.add_parser("compare")
     scorer.add_argument("report")
     args = parser.parse_args()
+    if args.command == "run" and (
+        not math.isfinite(args.rate_limit_wait) or not 0 < args.rate_limit_wait <= 300
+    ):
+        parser.error("--rate-limit-wait must be positive, finite and at most 300 seconds")
     return run(args) if args.command == "run" else compare(args)
 
 

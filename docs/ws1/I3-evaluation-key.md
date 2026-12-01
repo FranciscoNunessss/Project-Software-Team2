@@ -79,3 +79,34 @@ rubric-2.2, or run final project measurements.
 - Positive G2 accepted from the supplied result and account confirmation. The first real
   evaluation workflow run remains an operational follow-up; a green quality-eval check
   alone is not proof of a real model run. Independent G3 approval/merge remain required.
+
+## Approved quota follow-up, 1 December 2026
+
+The quality-eval job at `7d0ae23` actually used the evaluation key: celsius and laptops
+completed, then sql-top10, django-leak and clinical received provider_rate_limit. Three
+of five attempted analyses failed and the unchanged gate returned NOT RUN / exit 3.
+This invalidates any earlier assumption that passing contract tests meant the real
+quality workflow was ready. It is not a key-isolation failure or a measured quality pass.
+
+Francisco Nunes approved this G1 extension in the chat; Architecture Owner informed on
+the card. The runner now retries quota errors only, at most twice, waiting 65 seconds
+before each retry. Reports preserve safe attempt timings/codes and total quota wait.
+Valid answers and other failure types are not resampled. Persistent quota failure still
+fails; baseline, prompts, model, rubric and acceptance thresholds are unchanged.
+
+The quality workflow uses a 65-second pause between analyses and the same concurrency
+group as the measurement workflow, both of which use the evaluation key. Running jobs
+are not cancelled by a newer run. Manual full evaluation gets up to 120 minutes; PR
+subset runs retain the 30-minute bound. Daily exhaustion, requests larger than the token
+limit and activity outside these workflows can still fail: bounded waits do not promise
+that quota always becomes available. Manual clients must coordinate use of the account.
+
+CLI overrides: `--rate-limit-retries` accepts 0, 1 or 2 (default 2);
+`--rate-limit-wait` is finite, positive and at most 300 seconds (default 65).
+The report fields `quota_attempts` and `quota_wait_seconds` distinguish provider work
+from quota waiting. No secret value, task text or raw provider error is added.
+
+Validation: the agent's initial selection passed 59 tests. Developer ran the then-current
+`backend/tests/test_eval_harness.py`: 32 passed in 1.06 seconds, exit 0. No provider calls
+or real waits occurred in that check. The additional shared-workflow-group contract test
+is validated separately. Real CI evaluation of the delivered commit remains pending.

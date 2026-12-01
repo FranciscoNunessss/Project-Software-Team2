@@ -30,7 +30,7 @@ too; its existing data-branch trigger is unchanged. No production service config
 or CI secret is changed by this PR. Historical `docs/analysis-accuracy/run.py` is not a
 supported runner; use `scripts/run_quality_eval.py` instead.
 
-## Manual validation (G2, pending)
+## Manual validation (G2)
 
 From this worktree run `uv run python -m pytest -q backend/tests/test_eval_settings.py`.
 These tests use synthetic credentials and make no provider calls. Record pass/fail.
@@ -63,9 +63,19 @@ rubric-2.2, or run final project measurements.
   Targeted diagnosis: `test_postgres.py` had 4 passes then a Windows `WinError 32`
   on cleanup of `source.sqlite3` in `sqlite_snapshot`. Those migration/test files are
   unchanged from develop. PR #96 already contains the corresponding connection-closing
-  fix; revalidate after that dependency is integrated. Core coverage gate remains pending.
+  fix; revalidate the Windows path after that dependency is integrated.
+  Linux CI at `86a0a71` passed the full backend suite and core coverage gate:
+  [backend job](https://github.com/FranciscoNunessss/Project-Software-Team2/actions/runs/46705339627/job/142849800976).
+  All 12 checks passed; 2 deploy checks were skipped.
 - Developer manual negative case at `fd27830`: `check_llm.py --provider groq` printed
   `NOT RUN: EVAL_GROQ_API_KEY is not set: evaluations never use the production key`;
   exit code 3. Reported in this chat; exact execution time not supplied.
-- Real evaluation-account smoke, account usage confirmation, Actions secret presence and
-  real workflow run: pending. The negative case is not complete G2 acceptance.
+- Developer positive G2 at `86a0a71`, Windows PowerShell, local `check_llm.py --provider groq`:
+  semantic mode, Groq, `openai/gpt-oss-20b`, latency 2432 ms, 2249 input tokens,
+  1095 output tokens, 3344 total tokens, exit 0. Exact execution time not supplied.
+- Developer explicitly confirmed the key belongs to a separate evaluation account/organization
+  and that this test's usage appeared there. Repository secret name `EVAL_GROQ_API_KEY`
+  was confirmed by the developer's screenshot; its value was never inspected by the agent.
+- Positive G2 accepted from the supplied result and account confirmation. The first real
+  evaluation workflow run remains an operational follow-up; a green quality-eval check
+  alone is not proof of a real model run. Independent G3 approval/merge remain required.

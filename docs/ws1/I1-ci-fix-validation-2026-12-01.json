@@ -1,0 +1,89 @@
+{
+  "date": "2026-12-01",
+  "branch": "agent/i1-delivery",
+  "starting_head": "2a221e1cb307544faa70405f1d6b3fdaeccd35e1",
+  "scope": "E2E test maintenance in e2e/latency.spec.ts and I1 plan/validation evidence; no product, AI-input, stored-data or production configuration change",
+  "ci_failure_evidence": {
+    "job": "https://github.com/FranciscoNunessss/Project-Software-Team2/actions/runs/46072540607/job/140752632326",
+    "original_scenario_timeout_ms": 180000,
+    "original_assertion_timeout_ms": 5000,
+    "initial_twenty_user_partial_samples": 120,
+    "initial_successful_samples": 113,
+    "initial_failed_samples": 7,
+    "retry_samples": 0,
+    "retry_failure": "Profile preferences were not visible within the default five-second assertion budget",
+    "infrastructure_root_cause": "Not established; traces show slow browser setup and successful observations exceeding five seconds"
+  },
+  "local_before": {
+    "original_twenty_user_case": {
+      "passed": 1,
+      "duration_seconds": 42.2
+    },
+    "deterministic_slow_profile_regression": {
+      "delay_ms": 6000,
+      "failed": 1,
+      "assertion_timeout_ms": 5000,
+      "failure": "Same Profile-preferences visibility assertion as CI; no retry"
+    }
+  },
+  "correction": {
+    "isolated_accounts_warmed_before_measured_batches": true,
+    "assertion_and_action_timeout_ms": 30000,
+    "whole_scenario_timeout_ms": 600000,
+    "concurrency": [
+      1,
+      5,
+      20
+    ],
+    "rounds": 5,
+    "journeys": [
+      "page_change",
+      "analysis",
+      "chat_first_text"
+    ],
+    "record_all_batch_outcomes_before_assertion": true,
+    "stop_before_dependent_journey_on_batch_failure": true,
+    "product_latency_targets_changed": false
+  },
+  "checks": {
+    "ruff_lint": "passed",
+    "ruff_format": "128 files already formatted",
+    "frontend": "frozen install and build passed; existing chunk-size warning",
+    "latency_and_privacy_unit_tests": {
+      "passed": 42,
+      "duration_seconds": 21.92
+    },
+    "focused_three_repetitions_without_retries": {
+      "passed": 12,
+      "failed": 0,
+      "duration_label": "4.0m",
+      "twenty_user_case_seconds": [
+        50.0,
+        47.3,
+        47.1
+      ]
+    },
+    "full_playwright_suite": {
+      "passed": 64,
+      "failed": 0,
+      "duration_label": "3.2m",
+      "revision": "2a221e1 with test-maintenance working tree; before develop refresh and manual-only selection"
+    },
+    "strict_capture_metadata_validation": {
+      "files": 9,
+      "samples": 1170,
+      "failed_samples": 0,
+      "validator": "scripts.measure_latency.validate_sample; exact count checked for each journey/concurrency"
+    },
+    "full_backend_and_core_coverage": "not repeated locally for this test-only change; new remote CI required",
+    "removal_drill_and_containers": "not repeated locally for this test-only change; new remote CI required"
+  },
+  "gates": {
+    "g2": "Historical developer-reported G2 from 25 November; no new human manual result claimed",
+    "po_scope_record": "Pending original record",
+    "g3": "Independent colleague approval and merge required",
+    "remote_ci": "New revision not yet published"
+  },
+  "separate_conflict": "New develop conflicts in vscode-extension/test/integration.test.js; including its resolution awaits Francisco's reply",
+  "production_model_actions": 0
+}

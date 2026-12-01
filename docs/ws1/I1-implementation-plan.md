@@ -365,3 +365,39 @@ original approval record; that record is pending. No missing live-load/IDE/idle
 measurement was fabricated. Prior developer G2 remains recorded; peer G3 and
 Ready for review remain outstanding. The original e482ac7 head showed 13/13
 checks passing before rebase; that result is not transferred to the new head.
+
+## E2E maintenance — 1 December 2026
+
+Francisco asked to fix PR #96's failing test in chat. The correction stays in
+`e2e/latency.spec.ts`, with this plan and a separate validation record updated.
+It changes no product behaviour, stored data, AI input or integration. The
+existing developer G2 remains historical; no new human acceptance is inferred.
+
+The failed push job on `2a221e1` exhausted the 180-second scenario budget. Its
+trace also shows seven failed five-second assertions among 120 partial 20-user
+samples. The retry failed the same five-second Profile-readiness assertion
+before capturing any samples. Browser navigation during setup took about 34
+seconds. These observations establish inadequate test budgets; the underlying
+infrastructure contention is not attributed to a specific component.
+
+Cases and correction:
+
+- Slow Profile setup: a local-only six-second delayed context response reproduces
+  the old five-second failure. The added regression exercises the same warm-up
+  helper used by the capture and requires returning to a usable Assistant.
+- Warm journeys: register and warm each isolated account/Profile before releasing
+  measured batches. Keep 1/5/20 users, five rounds and three visible journeys.
+- Slow CI observations: explicit 30-second assertion/action budgets and a bounded
+  ten-minute scenario budget replace implicit five-second assertions and the
+  three-minute aggregate limit. These budgets are not product latency targets;
+  durations remain recorded, even above the provisional targets.
+- Failure accounting: finish recording every user in a batch, assert no errors,
+  and stop before a dependent journey if the batch failed. Keep metadata-only
+  capture files, all visible-content assertions and final sample-count checks.
+
+Validation: reproduce the slow-setup regression before correction, run all four
+I1 cases three times without retries, then run the full Playwright suite and
+strictly validate the resulting timing metadata. Exact outcomes belong in
+`I1-ci-fix-validation-2026-12-01.json`; GitHub checks remain authoritative for
+the published revision. A separate extension-test conflict with newer develop
+was discovered and its inclusion was referred to Francisco before editing it.

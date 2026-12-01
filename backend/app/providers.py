@@ -207,7 +207,9 @@ def provider_error_code(exc: BaseException) -> str:
     from app.llm_runtime import LedgerUnavailable, QueueFull, QueueTimeout
 
     if isinstance(exc, QueueFull):
-        return "provider_rate_limit"
+        # Local backpressure is not a provider quota event: do not quarantine the
+        # model for an hour through limits.mark (ADR-014 A11).
+        return "provider_unavailable"
     if isinstance(exc, QueueTimeout):
         return "provider_timeout"
     if isinstance(exc, LedgerUnavailable):

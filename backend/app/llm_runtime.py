@@ -204,7 +204,7 @@ async def attempt(settings, provider, model, operation):
             status, code = "cancelled", None
         elif isinstance(exc, (QueueFull, QueueTimeout)):
             status = "rejected"
-            code = "provider_rate_limit" if isinstance(exc, QueueFull) else "provider_timeout"
+            code = "provider_unavailable" if isinstance(exc, QueueFull) else "provider_timeout"
         else:
             status, code = "failed", provider_error_code(exc)
         if admitted is not None and gate is not None and code == "provider_rate_limit":

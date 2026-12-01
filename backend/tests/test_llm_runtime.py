@@ -262,9 +262,18 @@ async def test_ledger_failure_prevents_provider_call_and_does_not_log_secrets(se
     with pytest.raises(LedgerUnavailable):
         await MeteredModel(Model(), settings, "groq", "test").ainvoke([])
     assert "PRIVATE" not in caplog.text and "accounting unavailable" in caplog.text
-    assert provider_error_code(QueueFull()) == "provider_rate_limit"
+    assert provider_error_code(QueueFull()) == "provider_unavailable"
     assert provider_error_code(QueueTimeout()) == "provider_timeout"
     assert provider_error_code(LedgerUnavailable()) == "provider_unavailable"
+
+
+def test_local_backpressure_does_not_quarantine_the_model():
+    from app import limits
+
+    code = provider_error_code(QueueFull())
+    limits.mark("groq", "local-backpressure-test", code)
+    assert code == "provider_unavailable"
+    assert limits.limited("groq", "local-backpressure-test") is None
 
 
 def test_ledger_is_durable_independent_rls_protected_and_contains_no_identity(settings):

@@ -36,8 +36,10 @@ The private SDK conversion override needs revalidation when upgrading the locked
 These are operational defaults, not measured provider quotas. FIFO waiters share one
 thread-safe gate across event loops within the process. Every attempt re-enters admission;
 streaming holds its slot until completion, error or close/Stop. A cancelled waiter leaves
-the queue. Full queue maps to the existing safe `provider_rate_limit` message; exhausted
-wait maps to `provider_timeout`. No task content or internal queue state is exposed.
+the queue. Full queue maps to the existing safe `provider_unavailable` message; exhausted
+wait maps to `provider_timeout`. Local backpressure must not trigger the one-hour model
+quarantine reserved for actual provider quota failures (ADR-014 A11); a regression test
+checks this interaction. No task content or internal queue state is exposed.
 
 Groups are scoped by database/schema, provider and a process-salted credential digest;
 models sharing that credential share admission. No digest is persisted or logged. Up to

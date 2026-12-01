@@ -91,32 +91,15 @@ def plan(now: int) -> list[dict]:
 
 TASKS_PER_WEEK = 3
 LEARNING_WEEKS = 4
-# Candidates with their gap to the recommendation, the shape app.learning.sizing reads.
-DEMO_RESULT = json.dumps(
-    {
-        # Enough of a stored analysis for every My progress card (coaching reads mode, profile
-        # and the model names); never any task text.
-        "mode": "demo",
-        "provider": "demo",
-        "profile": {
-            name: {"score": score, "required": score >= 2, "confidence": "medium"}
-            for name, score in (
-                ("reasoning", 2),
-                ("context", 2),
-                ("ambiguity", 1),
-                ("domain", 1),
-                ("risk", 1),
-                ("tools", 1),
-            )
-        }
-        | {"modality": "text", "explanation": "Synthetic demo analysis."},
-        "recommendation": {"id": "recommended", "gap": 0, "name": "Llama 3.3 70B"},
-        "alternatives": [
-            {"id": "bigger", "gap": 1, "name": "GPT-4.1"},
-            {"id": "smaller", "gap": -1, "name": "Llama 3.1 8B"},
-        ],
-    }
-)
+# A complete stored analysis, as the app stores one in demonstration mode (history form: no
+# task text, no evidence, no rationale), so My progress and the history can open every demo task.
+# Its candidates are the ones the demo choices refer to, with their gap to the recommendation
+# (the shape app.learning.sizing reads): recommended 0, bigger +1, smaller -1.
+DEMO_RESULT = json.loads((Path(__file__).parent / "demo_result.json").read_text("utf-8"))
+
+
+def demo_result(analysis: str, session: str) -> str:
+    return json.dumps({**DEMO_RESULT, "id": analysis, "session_id": session})
 
 
 def learning_history(index: int, now: int) -> list[dict]:
@@ -207,7 +190,7 @@ def store_learning(
         db.execute(
             "INSERT INTO analyses(id,session_id,request_json,result_json,created_at) "
             "VALUES (%s,%s,'{}',%s,%s)",
-            (analysis, session, DEMO_RESULT, task["created_at"]),
+            (analysis, session, demo_result(analysis, session), task["created_at"]),
         )
         db.execute(
             f"INSERT INTO request_quality(analysis_id,user_id,{columns},prompt_version,created_at) "

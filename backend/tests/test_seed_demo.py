@@ -124,6 +124,22 @@ def test_presenter_history_fills_my_progress_and_is_removed_by_reset():
     last10 = presenter.get("/api/progress/indicators?last=8").json()
     assert last10["previous"] is not None
 
+    # The history opens every demo task: each stored result is a valid analysis.
+    session = next(
+        item
+        for item in presenter.get("/api/sessions").json()
+        if item["title"] == seed.PRESENTER_TITLE
+    )
+    detail = presenter.get(f"/api/sessions/{session['id']}?limit=100&offset=0")
+    assert detail.status_code == 200 and len(detail.json()["analyses"]) == 16
+    # The history opens every demo task: each stored result is a valid analysis.
+    session = next(
+        item
+        for item in presenter.get("/api/sessions").json()
+        if item["title"] == seed.PRESENTER_TITLE
+    )
+    detail = presenter.get(f"/api/sessions/{session['id']}?limit=100&offset=0")
+    assert detail.status_code == 200 and len(detail.json()["analyses"]) == 16
     assert seed.reset(store) == 0
     assert presenter.get("/api/progress/indicators").json()["tasks"] == 0
     with store.connect() as db:

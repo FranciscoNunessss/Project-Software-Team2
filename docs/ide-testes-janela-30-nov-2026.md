@@ -199,3 +199,34 @@ Cada defeito tem um teste que falhou antes da correção e passa depois. Requisi
 | Autoteste longo no VS Code real, perfil novo, modelo local | **40/40** |
 
 O FIX-11 foi testado contra backends simulados, não numa janela real. Com o código selecionado repetido no ficheiro, uma alteração acima faz o **Accept** não escrever nada, mesmo que o sítio não tenha mudado.
+
+### Segunda revisão dos PRs #104 a #107 (1 dez)
+
+Nova leitura dos quatro PRs pelo agente que escreveu o código (não é uma revisão independente). Cada defeito foi reproduzido por um teste e é corrigido no ramo `fix/ide-review-findings`. Requisitos em [vscode-extension.md](vscode-extension.md).
+
+| Requisito | O que estava mal |
+| --- | --- |
+| FIX-01 | O **Retry** de uma análise feita por um comando ia para a sessão escolhida depois da falha |
+| FIX-03 | O **Apply** do aviso de uma proposta substituída não fazia nada nem o dizia |
+| FIX-04 | Depois de um pedido ao Coach falhado, o painel ainda mostrava a proposta anterior |
+| FIX-06 | Uma verificação do relay em curso passa a não decidir nada depois de mudar o início de sessão |
+| FIX-08 | Uma continuação parada voltava quando uma análise em curso terminava |
+| FIX-09 | Apagar um chat na lista de chats não limpava o **Retry**, a continuação nem as análises dele |
+| FIX-12, APP-03 | Com a linha selecionada editada, o **Accept** podia escrever no mesmo texto noutro sítio |
+| APP-02 | Depois de aceitar a proposta mais recente, o **Accept** pela paleta não chegava a outra ainda à espera |
+| FIX-14 (novo) | Um pedido feito antes de mudar de conta ou de backend passa a ser descartado |
+| FIX-15 (novo) | O Coach ficava preso numa análise já apagada |
+
+| Verificação | Resultado |
+| --- | --- |
+| Testes novos | 27: 25 falharam antes do código respetivo; os outros 2 guardam o que tinha de continuar a funcionar |
+| Testes da extensão (`pnpm test`) | 451: 439 passam, 0 falham, 12 saltam sem backend |
+| Testes de página em Chromium | passam |
+| Integração contra um backend em modo de demonstração | 12/12 |
+| Autoteste longo no VS Code real, perfil novo, modelo local, com 6 passos temporários (não ficam no repositório) | primeira corrida: 39/46; segunda: **46/46** |
+
+Os 6 passos temporários cobrem o **Accept** com eventos de edição reais, duas propostas à espera e uma análise respondida depois de mudar o endereço do backend.
+
+Na primeira corrida falharam os 5 passos de aceitar e desfazer (C01 a C05) e o passo temporário que usa o desfazer, porque o texto não voltou atrás com o **Ctrl+Z** do autoteste: é a falha intermitente já registada, **sem causa confirmada**. O sétimo falhou por uma condição errada no próprio passo temporário, corrigida antes da segunda corrida.
+
+Não verificado numa janela real: apagar chats e o histórico, o Coach depois disso, a troca de conta e o relay. Uma edição que atravesse o limite das linhas selecionadas (por exemplo, um formatador) faz o **Accept** não escrever nada.

@@ -59,6 +59,8 @@ export class Backend {
   idleMs = IDLE_TIMEOUT_MS
   /** Counts the changes of sign-in, so an answer asked for before one is not used after it. */
   private sessions = 0
+  /** Counts the sign-ins and sign-outs of the user; a cookie the backend renews is not one. */
+  private signIns = 0
 
   constructor(private readonly secrets: vscode.SecretStorage) {}
 
@@ -67,6 +69,11 @@ export class Backend {
     this.sessions++
     this.manage = undefined
     this.changed.fire()
+  }
+
+  /** Which backend and sign-in a request is for: an answer asked for under one goes to no other (FIX-11). */
+  get target(): string {
+    return `${this.signIns} ${this.url}`
   }
 
   get url(): string {
@@ -342,6 +349,7 @@ export class Backend {
     this.token = token
     this.credOrigin = this.origin
     await this.persist()
+    this.signIns++
     this.sessionChanged()
     return email
   }
@@ -376,9 +384,11 @@ export class Backend {
       this.credOrigin = this.origin
       this.cookies.clear()
       await this.persist()
+      this.signIns++
       this.sessionChanged()
       return { email: who, auth: 'token' }
     }
+    this.signIns++
     this.sessionChanged()
     return { email: who, auth: 'cookie' }
   }
@@ -461,6 +471,7 @@ export class Backend {
       this.cookies.clear()
       this.credOrigin = undefined
       await this.persist()
+      this.signIns++
       this.sessionChanged()
     }
   }

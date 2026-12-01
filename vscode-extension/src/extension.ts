@@ -83,6 +83,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         void dashboard.reload()
         void dashboard.preload()
         void statusBar.refresh()
+        void relay.refresh() // stops what was being answered for the other address (FIX-11)
         }
     }),
     vscode.commands.registerCommand('adaptai.open', () => dashboard.open()),
@@ -118,8 +119,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.window.onDidChangeTextEditorSelection(() => dashboard.postSelection()),
     vscode.window.onDidChangeActiveTextEditor(() => dashboard.postSelection()),
     vscode.commands.registerCommand('adaptai.suggestChange', () => assist.suggestFromEditor()),
-    vscode.commands.registerCommand('adaptai.acceptChange', () => changes.accept()),
-    vscode.commands.registerCommand('adaptai.rejectChange', () => changes.reject()),
+    vscode.commands.registerCommand('adaptai.acceptChange', (uri?: vscode.Uri) => changes.accept(uri)),
+    vscode.commands.registerCommand('adaptai.rejectChange', (uri?: vscode.Uri) => changes.reject(uri)),
     vscode.commands.registerCommand('adaptai.openAnalyse', () => dashboard.open('analysis')),
     vscode.commands.registerCommand('adaptai.openProgress', () => dashboard.open('progress')),
     vscode.commands.registerCommand('adaptai.chatOpenView', () => vscode.commands.executeCommand('workbench.action.chat.open', { query: '@adaptai ', isPartialQuery: true })),

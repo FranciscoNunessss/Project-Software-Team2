@@ -237,3 +237,105 @@ test('app_02 when the file cannot be written the proposal stays, so Accept can b
   assert.deepEqual(document.lines, ['one', 'TWO'])
   assert.deepEqual(closed, [rightOf(0).path])
 })
+
+// ---- FIX-12: another copy of the selected code --------------------------------------------------
+
+/** A diff with a proposal for line `at` of a document with these lines. */
+async function proposalFor(lines, at) {
+  const document = fakeDocument(lines)
+  const diff = new ChangeDiff()
+  await diff.show(at, at, 'NEW', { uri: document.uri, original: lines[at] })
+  return { document, diff }
+}
+
+test('fix_12 lines added above, with a copy where the selection was: nothing is written', async () => {
+  const { document, diff } = await proposalFor(['a', 'dup', 'b', 'dup', 'c'], 3)
+  document.lines.unshift('x', 'y') // the copy that was at line 1 is now at line 3
+  await diff.accept()
+  assert.equal(edits.length, 0, 'the change was written on another copy')
+  assert.match(log.warning.at(-1).message, /changed since the proposal/)
+})
+
+test('fix_12 the selected copy deleted, the other one moved into its place: nothing is written', async () => {
+  const { document, diff } = await proposalFor(['a', 'dup', 'b', 'dup'], 1)
+  document.lines.splice(1, 2) // the selected line and the one after it
+  await diff.accept()
+  assert.equal(edits.length, 0, 'the change was written on another copy')
+})
+
+test('fix_12 two copies and a line above changed: nothing is written', async () => {
+  const { document, diff } = await proposalFor(['a', 'dup', 'b', 'dup'], 3)
+  document.lines[0] = 'a EDITED'
+  await diff.accept()
+  assert.equal(edits.length, 0)
+})
+
+test('fix_12 two copies and nothing above changed: the selected one is replaced', async () => {
+  const { document, diff } = await proposalFor(['a', 'dup', 'b', 'dup', 'c'], 3)
+  document.lines[4] = 'c EDITED'
+  await diff.accept()
+  assert.deepEqual(document.lines, ['a', 'dup', 'b', 'NEW', 'c EDITED'])
+})
+
+// ---- FIX-13: the proposal of the diff in front --------------------------------------------------
+
+/** Proposals for two files; `front(n)` puts the diff of one of them in front, with the cursor on its left side. */
+async function twoProposals() {
+  const documents = ['a', 'b'].map(name => {
+    const document = fakeDocument([`let ${name} = 1`])
+    document.uri = { scheme: 'file', path: `/work/src/${name}.ts`, toString: () => `file:///work/src/${name}.ts` }
+    return document
+  })
+  vscode.workspace.textDocuments = documents
+  const written = []
+  vscode.workspace.applyEdit = async edit => (written.push(edit.change.text), true)
+  const diff = new ChangeDiff()
+  await diff.show(0, 0, 'let a = 2', { uri: documents[0].uri, original: 'let a = 1' })
+  await diff.show(0, 0, 'let b = 2', { uri: documents[1].uri, original: 'let b = 1' })
+  const front = n => {
+    vscode.window.activeTextEditor = { document: documents[n] }
+    vscode.window.tabGroups.activeTabGroup = { activeTab: { input: { original: documents[n].uri, modified: rightOf(n) } } }
+  }
+  return { diff, written, front }
+}
+
+test('fix_13 Accept applies the proposal of the diff in front, with the cursor on its left side', async () => {
+  const { diff, written, front } = await twoProposals()
+  front(0)
+  await diff.accept()
+  assert.deepEqual(written, ['let a = 2'])
+  assert.deepEqual(closed, [rightOf(0).path])
+})
+
+test('fix_13 Reject closes the proposal of the diff in front', async () => {
+  const { diff, written, front } = await twoProposals()
+  front(0)
+  await diff.reject()
+  assert.deepEqual(closed, [rightOf(0).path])
+  assert.deepEqual(written, [])
+})
+
+test('fix_13 the button of a diff acts on that diff', async () => {
+  const { diff, written } = await twoProposals()
+  vscode.window.activeTextEditor = undefined
+  await diff.accept(rightOf(0))
+  assert.deepEqual(written, ['let a = 2'])
+})
+
+test('fix_13 a diff in front whose proposal is over applies no other one', async () => {
+  const { diff, written } = await twoProposals()
+  vscode.window.activeTextEditor = { document: { uri: rightOf(0) } }
+  vscode.window.tabGroups.activeTabGroup = { activeTab: { input: { modified: rightOf(0) } } }
+  await diff.reject()
+  await diff.accept() // the tab of the rejected proposal is still the one in front
+  assert.deepEqual(written, [])
+  assert.match(log.info.at(-1), /no proposed change/i)
+})
+
+test('fix_13 with no proposal diff in front, Accept applies the latest one', async () => {
+  const { diff, written } = await twoProposals()
+  vscode.window.tabGroups.activeTabGroup = { activeTab: { input: {} } }
+  vscode.window.activeTextEditor = undefined
+  await diff.accept()
+  assert.deepEqual(written, ['let b = 2'])
+})

@@ -340,3 +340,135 @@ test('the first request returns at once, the next ones wait for work, and stoppi
     await holder.close()
   }
 })
+
+// ---- FIX-11: an answer goes only to who asked for it --------------------------------------------
+
+/** An LM Studio that keeps answering until the client closes the request. */
+async function endlessLmStudio() {
+  const state = { closed: false }
+  const lm = await lmStudioStub((request, response) => {
+    response.writeHead(200, { 'content-type': 'text/event-stream' })
+    const timer = setInterval(() => response.write('data: {"choices":[{"delta":{"content":"."}}]}\n\n'), 20)
+    response.on('close', () => ((state.closed = true), clearInterval(timer)))
+  })
+  return { ...lm, state }
+}
+const eventRequests = server => server.hits.filter(hit => hit.url.endsWith('/events'))
+
+test('fix_11 the address changes while the model answers: the new backend receives nothing', async () => {
+  const lm = await endlessLmStudio()
+  const first = await backendStub({ jobs: [job()] })
+  const other = await stub((_request, response) => json(response, { detail: 'authentication_required' }, 401))
+  config.backendUrl = first.server.url
+  const agent = agentFor(first.backend)
+  try {
+    await agent.refresh()
+    await until(() => first.state.posted.some(event => event.type === 'chunk'))
+    config.backendUrl = other.url
+    await until(() => lm.state.closed, 6000)
+    await sleep(150)
+    assert.deepEqual(eventRequests(other), [], 'the other backend received the answer')
+  } finally {
+    agent.dispose()
+    await first.server.close()
+    await other.close()
+    await lm.server.close()
+  }
+})
+
+test('fix_11 the address changes while the model is silent: the request to it is stopped at the next check', async () => {
+  const state = { asked: false, closed: false }
+  const lm = await lmStudioStub((_request, response) => {
+    state.asked = true
+    response.on('close', () => (state.closed = true))
+  })
+  const first = await backendStub({ jobs: [job()] })
+  const agent = agentFor(first.backend)
+  try {
+    await agent.refresh()
+    await until(() => state.asked)
+    config.backendUrl = 'http://127.0.0.1:1'
+    await agent.refresh()
+    await until(() => state.closed, 3000)
+  } finally {
+    agent.dispose()
+    await first.server.close()
+    await lm.server.close()
+  }
+})
+
+test('fix_11 signing out while the model answers stops the request and sends nothing more', async () => {
+  const lm = await endlessLmStudio()
+  const { server, backend, state } = await backendStub({ jobs: [job()] })
+  const agent = agentFor(backend)
+  try {
+    await agent.refresh()
+    await until(() => state.posted.some(event => event.type === 'chunk'))
+    await backend.signOut()
+    const sent = eventRequests(server).length
+    await until(() => lm.state.closed, 3000)
+    await sleep(150)
+    assert.equal(eventRequests(server).length, sent, 'more of the answer was sent after signing out')
+  } finally {
+    agent.dispose()
+    await server.close()
+    await lm.server.close()
+  }
+})
+
+test('fix_11 a request that arrives after the address changed is not run', async () => {
+  const lm = await lmStudioStub()
+  let handOut
+  const first = await backendStub({
+    next: (response, state) => {
+      if (state.polls === 1) return void (response.writeHead(204), response.end())
+      handOut ??= () => json(response, job())
+    },
+  })
+  const other = await stub((_request, response) => json(response, { detail: 'authentication_required' }, 401))
+  config.backendUrl = first.server.url
+  const agent = agentFor(first.backend)
+  try {
+    await agent.refresh()
+    await until(() => handOut)
+    config.backendUrl = other.url
+    handOut()
+    await sleep(300)
+    assert.equal(lm.seen.length, 0, 'LM Studio ran the request')
+    assert.deepEqual(eventRequests(other), [])
+  } finally {
+    agent.dispose()
+    await first.server.close()
+    await other.close()
+    await lm.server.close()
+  }
+})
+
+test('fix_11 a session cookie renewed by the backend does not stop the answer', async () => {
+  const lm = await lmStudioStub()
+  let renewed = 0
+  const posted = []
+  const server = await stub((request, response, body) => {
+    if (request.url === '/api/llm-configs') return json(response, [{ enabled: true, execution: 'client' }])
+    if (request.url.startsWith('/api/relay/next')) {
+      if (!posted.length && !renewed) return json(response, job())
+      return void setTimeout(() => (response.writeHead(204), response.end()), 40)
+    }
+    renewed += 1
+    posted.push(...JSON.parse(body).events)
+    json(response, { status: 'ok' }, 200, { 'set-cookie': `session=synthetic-${renewed}; HttpOnly` })
+  })
+  config.backendUrl = server.url
+  const backend = new Backend(secretStore({ 'adaptai.session': JSON.stringify({ origin: server.url, cookies: { session: 'synthetic-0' } }) }))
+  await backend.load()
+  const agent = agentFor(backend)
+  try {
+    await agent.refresh()
+    await until(() => posted.some(event => event.type === 'end'))
+    assert.ok(renewed > 1)
+  } finally {
+    agent.dispose()
+    await server.close()
+    await lm.server.close()
+  }
+})

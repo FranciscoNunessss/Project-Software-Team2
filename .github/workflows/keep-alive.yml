@@ -1,0 +1,42 @@
+name: Backend keep-alive
+
+# Only main's copy is scheduled. Promote through the normal reviewed release flow.
+on:
+  schedule:
+    - cron: "2-59/5 * * * *" # Every five minutes, away from the busiest hour boundary.
+  workflow_dispatch:
+
+# No checkout, repository writes, provider credentials or deployment privileges.
+permissions: {}
+
+concurrency:
+  group: backend-keep-alive
+  cancel-in-progress: false
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env:
+      HEALTH_URL: https://adaptai-team2-api.onrender.com/api/health
+    steps:
+      - name: Probe the public health endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          exit_code=0
+          timings=$(curl --disable --proto '=https' --fail --silent --show-error \
+            --connect-timeout 10 --max-time 90 \
+            --retry 1 --retry-delay 5 --retry-connrefused --retry-max-time 185 \
+            --output /dev/null \
+            --write-out 'http_status=%{http_code} total_seconds=%{time_total}' \
+            "$HEALTH_URL") || exit_code=$?
+          printf '%s\n' "$timings"
+          if [ "$exit_code" -ne 0 ]; then
+            printf 'Health probe failed (curl exit %s).\n' "$exit_code" >&2
+            exit "$exit_code"
+          fi
+          if [[ "$timings" != http_status=200\ * ]]; then
+            printf 'Health probe did not return HTTP 200.\n' >&2
+            exit 1
+          fi

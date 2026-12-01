@@ -43,12 +43,15 @@
     ],
     "record_all_batch_outcomes_before_assertion": true,
     "stop_before_dependent_journey_on_batch_failure": true,
-    "product_latency_targets_changed": false
+    "product_latency_targets_changed": false,
+    "ordinary_ci_runs_latency": false,
+    "manual_opt_in": "ADAPTAI_RUN_LATENCY=1",
+    "tag": "@latency"
   },
   "checks": {
     "ruff_lint": "passed",
-    "ruff_format": "128 files already formatted",
-    "frontend": "frozen install and build passed; existing chunk-size warning",
+    "ruff_format": "142 files already formatted after develop refresh",
+    "frontend": "Updated develop frozen install/build passed; existing chunk-size warning",
     "latency_and_privacy_unit_tests": {
       "passed": 42,
       "duration_seconds": 21.92
@@ -75,15 +78,65 @@
       "failed_samples": 0,
       "validator": "scripts.measure_latency.validate_sample; exact count checked for each journey/concurrency"
     },
-    "full_backend_and_core_coverage": "not repeated locally for this test-only change; new remote CI required",
-    "removal_drill_and_containers": "not repeated locally for this test-only change; new remote CI required"
+    "full_backend_and_core_coverage": "Current-revision full local check in progress at recording; final outcome to be reported on PR alongside authoritative GitHub checks",
+    "removal_drill_and_containers": "Current-revision GitHub jobs required; no previous-head green result transferred",
+    "final_opt_in_diagnostic": {
+      "passed": 4,
+      "failed": 0,
+      "duration_label": "1.4m",
+      "capture_files": 3,
+      "samples": 390,
+      "failed_samples": 0,
+      "case_seconds": [
+        7.4,
+        6.6,
+        13.9,
+        50.1
+      ],
+      "source_head": "ac9eaee4c631399f979f02d90c4e5d2e4772b9a3",
+      "dirty": true
+    },
+    "final_ci_selection": {
+      "passed": 66,
+      "skipped": 4,
+      "failed": 0,
+      "duration_label": "2.4m",
+      "CI": true,
+      "ADAPTAI_RUN_LATENCY": "absent",
+      "skipped_cases": "All four @latency cases; no concurrent latency capture in routine CI"
+    },
+    "extension_units": {
+      "passed": 456,
+      "failed": 0,
+      "skipped_integration": 12,
+      "duration_seconds": 18.99
+    },
+    "extension_integrations": {
+      "initial_passed": 1,
+      "initial_failed": 11,
+      "cause": "Synthetic accounts had not accepted current develop Privacy Policy, so tokens/data were correctly refused",
+      "correction": "Accept through existing public browser-session policy routes; assert accepted version and then token auth. No production code or security bypass.",
+      "after_correction_passed": 12,
+      "failed": 0,
+      "skipped": 0,
+      "duration_seconds": 3.207,
+      "backend": "Disposable localhost:8120, demo models, all external provider keys explicitly unset"
+    }
   },
   "gates": {
-    "g2": "Historical developer-reported G2 from 25 November; no new human manual result claimed",
+    "g2": "Pending detailed developer evidence; earlier generic statement is historical and insufficient",
     "po_scope_record": "Pending original record",
     "g3": "Independent colleague approval and merge required",
-    "remote_ci": "New revision not yet published"
+    "remote_ci": "New revision to be published; current GitHub check panel is authoritative"
   },
-  "separate_conflict": "New develop conflicts in vscode-extension/test/integration.test.js; including its resolution awaits Francisco's reply",
-  "production_model_actions": 0
+  "separate_conflict": "Resolved against develop 848b4c5; preserved Team integration and repeat/edit feedback assertions",
+  "production_model_actions": 0,
+  "rebased_onto_develop": "848b4c5",
+  "latency_spec_sha256": "e5fa874bcb693ddd57620d0722cea8a06a8ea3e9a5fd65978fe7ce7062f7fb2c",
+  "scope_allocation": "I4: verified idle/cold before/after; I8: real 5/20-user inference and initial visible IDE load plus before/after; final measurements after I2/I3 integration and freeze",
+  "archive": {
+    "url": "https://drive.google.com/file/d/1Zt3mGgCQWNfHpJH__1UwXgKPbcb7VEmx/view?usp=drivesdk",
+    "sha256": "5232eb17ab1771f136c89ecde18de618b1f1dcfa4290139b3dc9bb3b2e7b0247",
+    "verified_bytes": 219457
+  }
 }

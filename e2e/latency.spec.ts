@@ -3,6 +3,9 @@ import { writeFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 import { closePanel, goTo, signUp } from './helpers'
 
+// Load diagnostics are opt-in: ordinary PR/push checks never create 5/20 users.
+test.skip(process.env.ADAPTAI_RUN_LATENCY !== '1', 'Run manually with ADAPTAI_RUN_LATENCY=1')
+
 // A loaded CI browser can take longer than Playwright's default five-second
 // assertion budget. This is a capture deadline, not a product latency target.
 const captureExpect = expect.configure({ timeout: 30_000 })
@@ -13,7 +16,7 @@ async function warmProfile(page: Page) {
   await goTo(page, 'Assistant')
 }
 
-test('I1 warm-up waits for a slow Profile response before starting the capture', async ({ page }) => {
+test('I1 warm-up waits for a slow Profile response before starting the capture', { tag: '@latency' }, async ({ page }) => {
   await signUp(page)
   await page.route('**/api/context', async route => {
     const response = await route.fetch()
@@ -28,7 +31,7 @@ test('I1 warm-up waits for a slow Profile response before starting the capture',
 // Timing metadata only; the existing isolated server uses fake providers.
 // Playwright orchestration/observation overhead is included, never presented as GPU paint time.
 for (const concurrency of [1, 5, 20]) {
-  test(`I1 captures visible journeys with ${concurrency} isolated users`, async ({ browser }, testInfo) => {
+  test(`I1 captures visible journeys with ${concurrency} isolated users`, { tag: '@latency' }, async ({ browser }, testInfo) => {
     // Includes account/view setup and five rounds of three concurrent batches.
     test.setTimeout(600_000)
     const contexts = await Promise.all(Array.from({ length: concurrency }, () =>

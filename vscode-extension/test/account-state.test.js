@@ -50,6 +50,10 @@ async function backendStub(mode = {}) {
         if (mode.coachFails) return refuse(502, 'provider_unavailable')
         return send({ status: 'ok', fallback: false, dropped: 0, open_questions: [], rewrite: 'A better text.', suggestions: [] })
       }
+      if (mode.holdCoach === 'answered') {
+        const known = new Map(analyses) // what the backend held when it answered
+        return void (mode.release = () => (analyses.set(sent.analysis_id, known.get(sent.analysis_id)), answer()))
+      }
       if (mode.holdCoach) return void (mode.release = answer)
       return answer()
     }
@@ -83,7 +87,11 @@ async function backendStub(mode = {}) {
       if (sent.analysis_id && analyses.get(sent.analysis_id) !== message[1]) return refuse(404, 'analysis_not_found')
       messages.push({ chat: message[1], ...sent })
       response.writeHead(200, { 'content-type': 'text/event-stream' })
-      return response.end('event: done\ndata: {"chat":"ok"}\n\n')
+      if (mode.holdStream) {
+        response.write('event: delta\ndata: {"text":"first part"}\n\n')
+        return void (mode.release = () => response.end('event: delta\ndata: {"text":"second part"}\n\nevent: done\ndata: {"chat":"ok"}\n\n'))
+      }
+      return response.end('event: message\ndata: {"answer_id":"m-1"}\n\nevent: done\ndata: {"chat":"ok"}\n\n')
     }
     if (path === '/api/analyze') {
       const answer = () => {
@@ -584,6 +592,199 @@ test('fix_14 a Coach answer that arrives after another sign-in writes nothing', 
 })
 
 // ---- FIX-15: the latest analysis, and one that is gone -------------------------------------------
+
+const posted = (server, pattern) => server.hits.filter(hit => hit.method === 'POST' && pattern.test(hit.url)).length
+
+test('fix_14 a chat message confirmed after the sign-in changed is not sent', async () => {
+  const { server, backend, chat } = await setup()
+  try {
+    config.chatModel = 'server:groq'
+    ui.warning = async (_message, _options, buttons) => (await other(backend), buttons[0])
+    const to = sink()
+    await chat.send('private words of the first account', to, live())
+    assert.equal(posted(server, /^\/api\/chats/), 0, 'a chat or a message was made for the other account')
+    assert.equal(chat.outcome, 'moved')
+    assert.match(to.out.text, /nothing was sent/i)
+  } finally {
+    await server.close()
+  }
+})
+
+test('fix_14 a retried answer confirmed after the sign-in changed is not asked', async () => {
+  const { server, backend, chat } = await setup()
+  try {
+    config.chatModel = 'server:groq'
+    await chat.send('private words of the first account', sink(), live())
+    ui.warning = async (_message, _options, buttons) => (await other(backend), buttons[0])
+    const to = sink()
+    await chat.retry(to, live())
+    assert.equal(posted(server, /\/retry$/), 0)
+    assert.match(to.out.text, /nothing was sent/i)
+  } finally {
+    await server.close()
+  }
+})
+
+for (const [what, change] of [['sign-in', parts => other(parts.backend)], ['backend address', () => void (config.backendUrl = 'http://127.0.0.1:1')]]) {
+  test(`fix_14 an answer still arriving at another ${what} is stopped`, async () => {
+    const mode = { holdStream: true }
+    const parts = await setup(mode)
+    try {
+      const to = sink()
+      const running = parts.chat.send('private words of the first account', to, live())
+      await until(() => /first part/.test(to.out.text))
+      await change(parts)
+      mode.release()
+      await running
+      assert.doesNotMatch(to.out.text, /second part/)
+      assert.equal(parts.chat.outcome, 'moved')
+      assert.match(to.out.text, /sign-in or the backend changed/i)
+    } finally {
+      await parts.server.close()
+    }
+  })
+}
+
+test('fix_14 a sign-in change stops an answer that sends nothing more', async () => {
+  const mode = { holdStream: true }
+  const { server, backend, chat } = await setup(mode)
+  try {
+    const to = sink()
+    let ended = false
+    const running = chat.send('private words of the first account', to, live()).then(() => (ended = true))
+    await until(() => /first part/.test(to.out.text))
+    await other(backend)
+    await until(() => ended) // the backend has not sent the rest
+    await running
+    assert.equal(chat.outcome, 'moved')
+  } finally {
+    mode.release?.()
+    await server.close()
+  }
+})
+
+/** An analysis with a rewrite of the Coach, and what Apply would open. */
+async function proposed(t, parts) {
+  const result = await parts.analyser.fromText('private words of the first account')
+  await parts.analyser.coach(result, 'rewrite', true)
+  assert.ok(result.improved)
+  const opened = []
+  const { openTextDocument } = vscode.workspace
+  vscode.workspace.openTextDocument = async what => (opened.push(what), {})
+  t.after(() => void (vscode.workspace.openTextDocument = openTextDocument))
+  return { result, opened, reported: () => parts.server.hits.filter(hit => hit.url.endsWith('/accepted')).length }
+}
+const later = () => new Promise(resolve => setTimeout(resolve, 150))
+const notUsed = () => log.info.filter(message => /was not used/.test(message)).length
+
+for (const [what, change] of [['sign-in', parts => other(parts.backend)], ['backend address', () => void (config.backendUrl = 'http://127.0.0.1:1')]]) {
+  for (const press of ['applyImprovement', 'dismissImprovement']) {
+    test(`fix_14 ${press === 'applyImprovement' ? 'Apply' : 'Dismiss'} on the diff of a Coach proposal made before another ${what} uses nothing of it`, async t => {
+      const parts = await setup()
+      try {
+        const { result, opened, reported } = await proposed(t, parts)
+        await parts.analyser.waitFor(result)
+        await change(parts)
+        await parts.analyser[press]()
+        await later() // the answer to the Coach is sent without being awaited
+        assert.equal(opened.length, 0, 'the proposal was applied')
+        assert.equal(reported(), 0, 'the answer was sent to the other sign-in')
+        assert.equal(log.warning.filter(item => /could not be recorded/.test(item.message)).length, 0, 'the answer was sent to the other address')
+        assert.equal(notUsed(), press === 'applyImprovement' ? 1 : 0)
+      } finally {
+        await parts.server.close()
+      }
+    })
+  }
+}
+
+for (const button of ['Copy', 'Open as new file', 'Show diff']) {
+  test(`fix_14 ${button} on the notice of a Coach proposal made before another sign-in uses nothing of it`, async t => {
+    const parts = await setup()
+    try {
+      const { result, opened, reported } = await proposed(t, parts)
+      let press
+      ui.quickPick = items => items.find(item => item.mode === 'rewrite')
+      ui.info = message => (/improved text ready/.test(message) ? new Promise(resolve => (press = resolve)) : undefined)
+      const running = parts.analyser.coachResult(result.analysis.id)
+      await until(() => press)
+      await other(parts.backend)
+      vscode.env.clipboard.text = 'untouched'
+      log.executed.length = 0
+      press(button)
+      await running
+      assert.equal(vscode.env.clipboard.text, 'untouched')
+      assert.equal(opened.length, 0)
+      assert.equal(log.executed.filter(call => call[0] === 'vscode.diff').length, 0)
+      assert.equal(reported(), 0)
+      assert.equal(notUsed(), 1)
+    } finally {
+      await parts.server.close()
+    }
+  })
+}
+
+for (const [what, message] of [
+  ['the history', () => ({ type: 'delete', what: 'history' })],
+  ['its session', result => ({ type: 'chatDelete', id: result.analysis.session_id })],
+]) {
+  test(`fix_09 a Coach proposal is not applied after deleting ${what}, and the continuation ends`, async t => {
+    const parts = await setup()
+    try {
+      const dash = await panel(parts)
+      dash.confirm = async () => true
+      const { result, opened, reported } = await proposed(t, parts)
+      await parts.analyser.waitFor(result)
+      parts.analyser.continueFrom = past(result)
+      await dash.handle(message(result))
+      assert.equal(parts.analyser.continueFrom, undefined)
+      await parts.analyser.applyImprovement()
+      assert.equal(opened.length, 0, 'the proposal was applied')
+      assert.equal(reported(), 0)
+      assert.equal(notUsed(), 1)
+    } finally {
+      await parts.server.close()
+    }
+  })
+}
+
+test('fix_09 a Coach answer that arrives after its analysis was deleted writes nothing', async () => {
+  const mode = {}
+  const parts = await setup(mode)
+  try {
+    const dash = await panel(parts)
+    dash.confirm = async () => true
+    await vscode.env.clipboard.writeText('make the report better')
+    // The backend answers before the deletion, and the answer arrives after it.
+    mode.holdCoach = 'answered'
+    const running = parts.analyser.coachClipboard()
+    await until(() => mode.release)
+    await dash.handle({ type: 'delete', what: 'history' })
+    mode.release()
+    const result = await running
+    assert.equal(await vscode.env.clipboard.readText(), 'make the report better')
+    assert.equal(result.improved, undefined)
+    assert.equal(notUsed(), 1)
+  } finally {
+    await parts.server.close()
+  }
+})
+
+test('fix_09 a Coach proposal is still applied after another chat is deleted', async t => {
+  const parts = await setup()
+  try {
+    const dash = await panel(parts)
+    dash.confirm = async () => true
+    const { result, opened } = await proposed(t, parts)
+    await parts.analyser.waitFor(result)
+    await dash.handle({ type: 'chatDelete', id: 'chat-of-something-else' })
+    await parts.analyser.applyImprovement()
+    assert.equal(opened.length, 1)
+    assert.equal(notUsed(), 0)
+  } finally {
+    await parts.server.close()
+  }
+})
 
 test('fix_15 the Coach uses the latest analysis of a text', async () => {
   const { server, analyser, coached } = await setup()

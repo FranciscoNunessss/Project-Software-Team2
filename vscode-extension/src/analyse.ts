@@ -70,6 +70,8 @@ export type Result = {
   coach?: Coach
   coachMode?: CoachMode
   improved?: string
+  /** What the Coach request was made under: the sign-in, the backend and the deletions of the whole history before it. */
+  under?: { target: string; erasures: number }
   error?: string
   /** The last Coach request was cancelled by you, so its error is not a failure (FIX-02). */
   cancelled?: boolean
@@ -109,6 +111,10 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
   continueFrom: { sessionId: string; previousId: string; title: string } | undefined
   /** Why the last analysis failed, for the page's analysis panel (the reason of the failure, never an answer). */
   lastError: string | undefined
+
+  /** The sessions deleted from this window, and how often the whole history was: no Coach proposal on them is used (FIX-09). */
+  private readonly deletedSessions = new Set<string>()
+  private erasures = 0
 
   constructor(private readonly backend: Backend) {}
 
@@ -336,6 +342,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
       return
     }
     await this.settleImprovement()
+    if (this.unusable(result)) return
     if (await this.apply(result)) void this.reportCoach(result, true)
   }
 
@@ -343,7 +350,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
   async dismissImprovement(): Promise<void> {
     const result = this.improving
     await this.settleImprovement()
-    if (result) void this.reportCoach(result, false)
+    if (result && !this.outdated(result)) void this.reportCoach(result, false)
   }
 
   /** Tells the Learning views whether the Coach's proposal was used (ACC-01 to ACC-03). No text; never blocks Apply or Dismiss. */
@@ -588,10 +595,30 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
     if (!sessionId || this.lastRequest?.session?.sessionId === sessionId) this.lastRequest = undefined
   }
 
-  /** The analyses of a session deleted on the backend leave this window (FIX-09); without a session, all of them. */
-  forgetAnalyses(sessionId?: string): void {
+  /**
+   * What this window holds of a session deleted on the backend goes with it (FIX-09): Retry, its analyses, their
+   * Coach proposals and the continuation. Without a session, every session was deleted.
+   */
+  forgetSession(sessionId?: string): void {
+    if (sessionId) this.deletedSessions.add(sessionId)
+    else this.erasures++
+    this.forgetRequest(sessionId)
     for (const [id, result] of this.results) if (!sessionId || result.analysis.session_id === sessionId) this.results.delete(id)
+    if (!sessionId || this.continueFrom?.sessionId === sessionId) this.continueFrom = undefined
     this.lensChanged.fire()
+  }
+
+  /** True when the analysis of a Coach proposal was deleted, or the sign-in or the backend is another (FIX-09, FIX-14). */
+  private outdated({ analysis, under }: Result): boolean {
+    if (this.deletedSessions.has(analysis.session_id)) return true
+    return under !== undefined && (under.target !== this.backend.target || under.erasures !== this.erasures)
+  }
+
+  /** `outdated`, and said, for a proposal about to be used. */
+  private unusable(result: Result): boolean {
+    if (!this.outdated(result)) return false
+    void vscode.window.showInformationMessage('AdaptAI: the analysis of that Coach proposal was deleted, or the sign-in or the backend changed, so it was not used.')
+    return true
   }
 
   /** True, and said, when the sign-in or the backend is no longer the one the request was made under (FIX-14). */
@@ -730,6 +757,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
     const offered: Result = { ...result }
     if (offered.improved) {
       const choice = await vscode.window.showInformationMessage('AdaptAI: improved text ready.', 'Show diff', offered.target ? 'Apply' : 'Open as new file', 'Copy')
+      if (!choice || this.unusable(offered)) return
       // While a proposal waits, the diff that opens takes its place; otherwise it is only shown.
       if (choice === 'Show diff') await (this.improving ? this.waitFor(offered) : this.diff(offered))
       else if ((choice === 'Apply' || choice === 'Open as new file') && (await this.apply(offered))) {
@@ -764,6 +792,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
       result.improved = undefined
     }
     const target = this.backend.target
+    const erasures = this.erasures
     result.cancelled = false
     result.error = undefined
     try {
@@ -788,6 +817,9 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
         this.backend.api<Coach>('/api/prompt-coach', 'POST', { analysis_id: result.analysis.id, task: result.task, mode, allow_external: external }, signal, result.analysis.provider),
       )
       if (this.dropped(target)) return none(), changed()
+      result.under = { target, erasures }
+      // Deleted while the Coach was answering: nothing of the answer is kept (FIX-09).
+      if (this.unusable(result)) return none(), changed()
       result.coach = coach
       result.coachMode = mode
       result.improved = improvedText(result.task, coach, mode)

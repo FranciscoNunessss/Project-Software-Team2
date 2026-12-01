@@ -7,6 +7,7 @@ const { installVscode } = require('./helpers')
 const config = { backendUrl: 'http://127.0.0.1:1', chatModel: '' }
 const { vscode } = installVscode(config)
 const { Dashboard } = require('../dist/dashboard.js')
+const { Analyser } = require('../dist/analyse.js')
 
 const answers = []
 const posted = []
@@ -29,7 +30,9 @@ const backend = {
 const shown = []
 const analyser = {
   onDidAnalyse: () => ({}),
-  results: new Map(), forgetRequest() {}, forgetAnalyses() {},
+  results: new Map(), forgetRequest() {},
+  // What a deletion clears is the Analyser's own code, over the state held here.
+  forgetSession: Analyser.prototype.forgetSession, deletedSessions: new Set(), erasures: 0, lensChanged: { fire() {} },
   continueFrom: undefined,
   lastError: undefined,
   show: async result => void shown.push(result),
@@ -177,7 +180,7 @@ test('fix_09 a deletion in the history tells Retry which request is gone', async
     assert.deepEqual(told, [['s1']])
     answers.push({})
     await dash.handle({ type: 'delete', what: 'history' })
-    assert.deepEqual(told, [['s1'], []])
+    assert.deepEqual(told, [['s1'], [undefined]])
   } finally {
     analyser.forgetRequest = forgetRequest
   }

@@ -31,8 +31,8 @@ export class ChatService {
   private restored: boolean
   private readonly changed = new vscode.EventEmitter<void>()
   readonly onDidChange = this.changed.event
-  /** How the last `send` ended: an answer, stopped by the user, failed, or not sent at all. */
-  outcome: 'ok' | 'stopped' | 'failed' | 'refused' = 'ok'
+  /** How the last `send` ended: an answer, stopped by the user, failed, not sent at all, or left because the sign-in or the backend changed. */
+  outcome: 'ok' | 'stopped' | 'failed' | 'refused' | 'moved' = 'ok'
 
   constructor(
     private readonly backend: Backend,
@@ -118,11 +118,30 @@ export class ChatService {
     return chat.id
   }
 
+  /** True, and written, when the sign-in or the backend is no longer the one the message was made under: it is not sent (FIX-14). */
+  private unsent(target: string, sink: Sink): boolean {
+    if (target === this.backend.target) return false
+    this.outcome = 'moved'
+    sink.markdown('_The sign-in or the backend changed. Nothing was sent._')
+    return true
+  }
+
   private async stream(sink: Sink, path: string, body: Record<string, unknown>, signal: AbortSignal, provider?: string): Promise<void> {
     let failure: string | undefined
     this.outcome = 'ok'
+    // An answer asked for under one sign-in or backend is stopped under another, and no more of it is shown (FIX-14).
+    const target = this.backend.target
+    const moved = () => target !== this.backend.target
+    const left = new AbortController()
+    const watch = this.backend.onDidChangeSession(() => void (moved() && left.abort()))
+    const stopped = () => {
+      this.outcome = 'moved'
+      sink.markdown('\n\n_The sign-in or the backend changed, so the answer was stopped._')
+      this.changed.fire()
+    }
     try {
-      for await (const { event, data } of this.backend.events(path, 'POST', body, signal, provider)) {
+      for await (const { event, data } of this.backend.events(path, 'POST', body, AbortSignal.any([signal, left.signal]), provider)) {
+        if (moved()) break
         const payload = (data ?? {}) as Record<string, unknown>
         if (event === 'message') this.lastAnswerId = typeof payload.answer_id === 'string' ? payload.answer_id : this.lastAnswerId
         else if (event === 'delta') sink.markdown(String(payload.text ?? ''))
@@ -130,6 +149,7 @@ export class ChatService {
         else if (event === 'done') this.changed.fire()
       }
     } catch (error) {
+      if (moved()) return stopped()
       if (signal.aborted && !(error instanceof Error && error.name === 'TimeoutError')) {
         this.outcome = 'stopped'
         sink.markdown('\n\n_Stopped. The part already written is kept in the chat._')
@@ -144,7 +164,10 @@ export class ChatService {
       sink.button({ command: 'adaptai.chatRetry', title: 'Retry' })
       this.changed.fire()
       return
+    } finally {
+      watch.dispose()
     }
+    if (moved()) return stopped()
     if (failure) {
       this.outcome = 'failed'
       sink.markdown(`\n\n**${describeFailure(502, failure, provider)}**`)
@@ -159,6 +182,7 @@ export class ChatService {
    */
   async send(prompt: string, sink: Sink, signal: AbortSignal, override?: { optionId: string; model?: string }, sendOptions: { code?: boolean } = {}): Promise<void> {
     this.outcome = 'refused'
+    const target = this.backend.target
     if (this.backend.auth === 'none' || this.backend.urlProblem) return sink.markdown(this.backend.urlProblem ? `**${this.backend.urlProblem}**` : '**Sign in first** (the AdaptAI view, or the command *AdaptAI: Sign in*).')
     if (prompt.length > MAX_MESSAGE) return sink.markdown(`**That message is ${prompt.length} characters; the chat takes up to ${MAX_MESSAGE}.**`)
     const options = await this.backend.api<LlmOptions>('/api/llm-options').catch(error => {
@@ -175,9 +199,11 @@ export class ChatService {
       if (!go) return sink.markdown('_Cancelled. Nothing was sent._')
     }
     if (!(await this.confirm(option, prompt.length))) return sink.markdown('_Cancelled. Nothing was sent._')
+    if (this.unsent(target, sink)) return
     sink.progress(`Asking ${destination(option)}…`)
     const id = await this.ensureChat()
-    if (id === null) return sink.markdown('_The sign-in or the backend changed. Nothing was sent._')
+    // Without a chat, the change came while it was asked for or made.
+    if (this.unsent(target, sink) || id === null) return
     const own = this.analysed.get(id)
     const analysisId = own?.text === prompt ? own.id : undefined
     await this.stream(sink, `/api/chats/${encodeURIComponent(id)}/messages`, { content: prompt, ...this.target(option, options), analysis_id: analysisId }, signal, option.provider)
@@ -185,13 +211,16 @@ export class ChatService {
 
   /** Answers the last question again (a stopped or failed answer). */
   async retry(sink: Sink, signal: AbortSignal): Promise<void> {
-    if (!this.chatId || !this.lastAnswerId) return sink.markdown('**There is no answer to retry in this chat yet.**')
+    const target = this.backend.target
+    const { chatId, lastAnswerId } = this
+    if (!chatId || !lastAnswerId) return sink.markdown('**There is no answer to retry in this chat yet.**')
     const options = await this.backend.api<LlmOptions>('/api/llm-options').catch(() => undefined)
     const option = options ? this.model(options) : undefined
     if (!options || !option) return sink.markdown('**No model is available for the chat.**')
     if (!(await this.confirm(option, 0))) return sink.markdown('_Cancelled. Nothing was sent._')
+    if (this.unsent(target, sink)) return
     const { configuration_id, model, allow_external, provider } = this.target(option, options)
-    await this.stream(sink, `/api/chats/${encodeURIComponent(this.chatId)}/messages/${encodeURIComponent(this.lastAnswerId)}/retry`, { provider, configuration_id, model, allow_external }, signal, option.provider)
+    await this.stream(sink, `/api/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(lastAnswerId)}/retry`, { provider, configuration_id, model, allow_external }, signal, option.provider)
   }
 
   private previous(sessionId: string | undefined): string | undefined {

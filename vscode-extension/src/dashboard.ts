@@ -897,13 +897,10 @@ export class Dashboard implements vscode.WebviewViewProvider {
 
   /**
    * What the window holds of a session deleted on the backend goes with it, said before the page is read again
-   * (FIX-09): Retry, its analyses, its continuation and the chat in use. Without an id, every session was deleted.
+   * (FIX-09): what the Analyser has of it, and the chat in use. Without an id, every session was deleted.
    */
   private async sessionGone(id?: string): Promise<void> {
-    if (id) this.analyser.forgetRequest(id)
-    else this.analyser.forgetRequest()
-    this.analyser.forgetAnalyses(id)
-    if (!id || this.analyser.continueFrom?.sessionId === id) this.analyser.continueFrom = undefined
+    this.analyser.forgetSession(id)
     if (!id || this.chat.current === id) await this.chat.setCurrent(undefined)
   }
 

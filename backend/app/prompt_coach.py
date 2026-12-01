@@ -31,12 +31,12 @@ from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any, Literal, TypedDict
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from langgraph.graph import END, START, StateGraph
 from langsmith import tracing_context
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.accounts import AuthenticatedUser
+from app.accounts import AuthenticatedUser, surface_of
 from app.llm_config import ModelConfigurations
 from app.prompt_builder import SCORED_DIMENSIONS, Rubric, active_rubric
 from app.providers import Settings, structured_call
@@ -587,6 +587,49 @@ SETTINGS_TABLE = (
 )
 
 
+# WS4 E0b: what the user did with each Coach answer. Codes and counts only, never text. Created
+# by the module like the settings table, so deleting the module leaves the core migrations as
+# they are; the learning views read it only if it exists. accepted stays NULL until the user
+# applies (true) or dismisses (false) the proposal; asking again for the task starts it over.
+USES_TABLE = (
+    "CREATE TABLE IF NOT EXISTS coach_uses ("
+    "analysis_id TEXT PRIMARY KEY REFERENCES analyses(id) ON DELETE CASCADE, "
+    "user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, "
+    "mode TEXT NOT NULL CHECK (mode IN ('tips','edits','rewrite')), "
+    "gaps SMALLINT NOT NULL CHECK (gaps BETWEEN 1 AND 20), "
+    "accepted BOOLEAN, "
+    "surface TEXT NOT NULL CHECK (surface IN ('web','ide')), "
+    "created_at TEXT NOT NULL, answered_at TEXT)"
+)
+USES_INDEX = "CREATE INDEX IF NOT EXISTS coach_uses_user ON coach_uses(user_id)"
+NOW = "to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')"
+
+
+class CoachAnswer(BaseModel):
+    """What the user did with the Coach's proposal (WS4 E0b): applied it or dismissed it."""
+
+    model_config = ConfigDict(extra="forbid")
+    accepted: bool
+
+
+def record_coach_use(
+    store: Storage, user_id: str, request: PromptCoachRequest, gaps: int, surface: str
+) -> None:
+    """Keep that the Coach answered this task: the mode and how many gaps, never the text.
+
+    Asking again for the same task starts the answer over, because the proposal is new.
+    """
+    with store.connect(user_id=user_id) as db:
+        db.execute(
+            "INSERT INTO coach_uses(analysis_id,user_id,mode,gaps,surface,created_at) "
+            f"VALUES (%s,%s,%s,%s,%s,{NOW}) "
+            "ON CONFLICT(analysis_id) DO UPDATE SET mode=excluded.mode,gaps=excluded.gaps,"
+            "surface=excluded.surface,accepted=NULL,answered_at=NULL,"
+            "created_at=excluded.created_at",
+            (request.analysis_id, user_id, request.mode, gaps, surface),
+        )
+
+
 class CoachSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
     enabled: bool
@@ -628,7 +671,7 @@ def install_prompt_coach(
         "model_factory": factory,
     }
     workflow = build_coach_graph(store, configurations, enabled, external_providers, factory)
-    store.install_module((SETTINGS_TABLE,))
+    store.install_module((SETTINGS_TABLE, USES_TABLE, USES_INDEX))
 
     @app.get("/api/prompt-coach/settings", response_model=CoachSettings)
     def get_coach_settings(user: AuthenticatedUser):
@@ -648,9 +691,26 @@ def install_prompt_coach(
         return body
 
     @app.post("/api/prompt-coach", response_model=CoachResponse)
-    async def prompt_coach(body: PromptCoachRequest, user: AuthenticatedUser):
+    async def prompt_coach(body: PromptCoachRequest, user: AuthenticatedUser, request: Request):
         if not coach_enabled_for(store, user["id"]):
             raise HTTPException(403, "prompt_coach_disabled")
         with tracing_context(enabled=False):
             state = await workflow.ainvoke({"user_id": user["id"], "request": body})
-        return state["response"]
+        response = state["response"]
+        if response.status == "ok" and state.get("targets"):
+            record_coach_use(store, user["id"], body, len(state["targets"]), surface_of(request))
+        return response
+
+    @app.put("/api/prompt-coach/{analysis_id}/accepted", response_model=CoachAnswer)
+    def put_coach_answer(analysis_id: str, body: CoachAnswer, user: AuthenticatedUser):
+        """Apply (true) or Dismiss (false) on the Coach's proposal. The latest answer counts."""
+        with store.connect(user_id=user["id"]) as db:
+            row = db.execute(
+                f"UPDATE coach_uses SET accepted=%s,answered_at={NOW} "
+                "WHERE analysis_id=%s AND user_id=%s RETURNING analysis_id",
+                (body.accepted, analysis_id[:64], user["id"]),
+            ).fetchone()
+        if not row:
+            # No Coach answer for this task, or not this user's task: the same 404 for both.
+            raise HTTPException(404, "coach_use_not_found")
+        return body

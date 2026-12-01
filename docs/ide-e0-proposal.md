@@ -1,6 +1,6 @@
 # Proposal for E0: usage and learning events from the IDE (for WS4, WS3 and the Architecture Owner)
 
-Status: **proposal, nothing implemented.** Author: WS2 (IDE). Date: 24 Nov 2026.
+Status: **implemented (WS4 E0b, 1 Dec 2026)**, with one change to point 2: `coach_uses` is created by the Prompt Coach module at startup, not by migration 014, because the Coach is optional and never adds a core migration (AGENTS.md). Migration 014 adds only `analyses.surface`. A Coach use counts for the learning views once the user applied or dismissed the proposal. Author: WS2 (IDE). Date: 24 Nov 2026.
 
 ## What the plan asks
 

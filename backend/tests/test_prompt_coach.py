@@ -363,7 +363,7 @@ def test_requires_authentication():
     assert response.status_code == 401
 
 
-def test_nothing_is_written_to_the_database():
+def test_only_the_coach_use_is_written_to_the_database_and_never_text():
     app, client, analysis_id = build()
 
     def snapshot():
@@ -375,12 +375,20 @@ def test_nothing_is_written_to_the_database():
                     "WHERE schemaname=current_schema() ORDER BY tablename"
                 )
             ]
-            return {table: db.execute(f"SELECT * FROM {table}").fetchall() for table in tables}
+            return {
+                table: [tuple(row) for row in db.execute(f"SELECT * FROM {table}").fetchall()]
+                for table in tables
+            }
 
-    before = [[tuple(row) for row in rows] for rows in snapshot().values()]
-    assert coach(client, analysis_id).status_code == 200
-    after = [[tuple(row) for row in rows] for rows in snapshot().values()]
-    assert before == after
+    before = snapshot()
+    response = coach(client, analysis_id)
+    assert response.status_code == 200
+    after = snapshot()
+    # WS4 E0b: one coach_uses row (mode, number of gaps, surface); every other table unchanged.
+    assert {table for table in after if after[table] != before[table]} == {"coach_uses"}
+    written = str(after["coach_uses"])
+    assert TASK not in written
+    assert all(item["rationale"] not in written for item in response.json()["suggestions"])
 
 
 def test_rewrite_that_adds_facts_is_refused():

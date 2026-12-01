@@ -77,7 +77,8 @@ def test_the_dashboard_of_a_real_group_reads_the_stored_data(team):
     assert body["source"] == "stored" and body["usage_source"] == "mock"
     assert body["totals"]["tasks"] == 25 and body["totals"]["resolved_rate"] == 100.0
     assert body["totals"]["clear_rate"] == 0.0
-    assert body["totals"]["web_tasks"] is None  # no surface column until E0b
+    # E0b: every task here was analysed in the web app (the default), none in the IDE.
+    assert (body["totals"]["web_tasks"], body["totals"]["ide_tasks"]) == (25, 0)
     assert MARKER not in json.dumps(body)
 
 
@@ -91,11 +92,10 @@ def test_a_figure_with_fewer_than_five_people_behind_it_is_hidden(team):
     assert totals["resolved_rate"] is None and totals["feedback"] is None
 
 
-def test_web_and_ide_are_split_once_the_surface_exists_and_each_side_has_five(team):
+def test_web_and_ide_are_split_once_each_side_has_five(team):
     owners = add_members(team, 10)
     storage = team["app"].state.storage
     with storage.connect() as db:
-        db.execute("ALTER TABLE analyses ADD COLUMN surface TEXT NOT NULL DEFAULT 'web'")
         db.execute(
             "UPDATE analyses a SET surface='ide' FROM sessions s "
             "WHERE s.id=a.session_id AND s.user_id = ANY(%s)",
@@ -125,7 +125,8 @@ def test_radar_distribution_patterns_and_response_rate(team):
     assert objective["previous"] is None
     assert {"code": "missing_dimension", "dimension": "context", "share": 60.0} in body["patterns"]
     assert body["feedback"] == {"enough": True, "response_rate": 60.0}
-    assert body["coach"] == {"available": False}
+    # No Coach use yet; without the Prompt Coach module (removal drill) there is no table at all.
+    assert body["coach"] in ({"available": True, "enough": False}, {"available": False})
     assert MARKER not in json.dumps(body)
 
 
@@ -144,11 +145,15 @@ def test_the_open_week_is_left_out(team):
     assert learning(team).json()["dimensions"]["objective"] == {"enough": False}
 
 
-def test_coach_adoption_once_coach_uses_exists(team):
+@pytest.mark.prompt_coach
+def test_coach_adoption_from_coach_uses(team):
     add_members(team, 6)
     with team["app"].state.storage.connect() as db:
-        db.execute("CREATE TABLE coach_uses(analysis_id TEXT PRIMARY KEY, accepted BOOLEAN)")
-        db.execute("INSERT INTO coach_uses SELECT id, TRUE FROM analyses")
+        db.execute(
+            "INSERT INTO coach_uses(analysis_id,user_id,mode,gaps,accepted,surface,created_at) "
+            "SELECT a.id,s.user_id,'tips',2,TRUE,'web',a.created_at "
+            "FROM analyses a JOIN sessions s ON s.id=a.session_id"
+        )
 
     coach = learning(team).json()["coach"]
 

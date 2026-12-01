@@ -158,3 +158,24 @@ Cada um foi reproduzido por um teste que falhou antes da correção e passa depo
 | Autoteste longo no VS Code real, perfil novo, modelo local | **40/40** |
 
 Ficaram por ver numa janela real os botões **Apply** e **Dismiss** no título do diff e o fecho do diff anterior. Os achados m2 a m4 e n1 a n3 da revisão continuam abertos.
+
+### Conta, sessão e conversa (1 dez)
+
+Problemas encontrados depois da revisão, na extensão do IDE. Cada um tem um teste que falhou antes da correção e passa depois.
+
+| Requisito | O que estava mal |
+| --- | --- |
+| FIX-07 | A sessão usada para gerir os tokens passa a valer só para o backend e o início de sessão em que a password foi confirmada |
+| FIX-08 | Depois de parar de continuar uma sessão, as análises seguintes eram recusadas pelo backend; uma mensagem podia levar uma análise de outra sessão e falhar |
+| FIX-09 | Depois de trocar de conta ou de backend, ou de apagar no histórico a conversa em uso, o chat continuava numa conversa que já não existia para o utilizador |
+| FIX-10 | O Coach sobre uma análise anterior a outra não aparecia no painel |
+
+| Verificação | Resultado |
+| --- | --- |
+| Testes da extensão (`pnpm test`) | 410: 398 passam, 0 falham, 12 saltam sem backend |
+| Testes de página em Chromium | passam |
+| Integração contra um backend em modo de demonstração | 12/12 |
+| FIX-08 a FIX-10 contra um backend em modo de demonstração | falhavam antes e passam depois (scripts temporários, não ficam no repositório) |
+| Autoteste longo no VS Code real, perfil novo, modelo local | 40 passos: 35 passaram na primeira corrida; os 5 de aceitar e desfazer (C01 a C05) falharam no desfazer e passaram ao repetir só esses (causa não confirmada; esta alteração não toca no código do diff) |
+
+Não verificado numa janela real: a gestão de tokens, a troca de conta e os apagamentos no histórico. Uma conversa apagada na aplicação web enquanto a janela está aberta continua a dar erro até **New chat**.

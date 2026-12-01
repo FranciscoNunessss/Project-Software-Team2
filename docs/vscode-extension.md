@@ -483,8 +483,8 @@ Requirements F-IDE-04 and F-IDE-05 ([requirement](vscode-extension-requirement.m
 | Id | Requirement |
 |---|---|
 | APP-01 | The proposal opens in a VS Code diff: the file as it is on the left, the same file with the proposed lines in place of the selected ones on the right. The file is not touched. The diff's title bar has **Accept** and **Reject**, and the commands are in the Command Palette while a proposal waits. |
-| APP-02 | Accept replaces the selected lines with the proposed ones in one single edit: one Ctrl+Z puts the file back as it was. It closes the diff and the file is not saved by it. Reject closes the diff and changes nothing. In both the buttons go away. |
-| APP-03 | Only the selected lines are replaced. Lines outside them may change while the diff is open without harm: when lines are added or removed above, Accept finds the same code where it is now (the one place with exactly that text; if the text appears twice, it does nothing and says so). If the selected lines themselves changed after the proposal was made, Accept does nothing and says so (APP-07). |
+| APP-02 | Accept replaces the selected lines with the proposed ones in one single edit: one Ctrl+Z puts the file back as it was. It closes the diff and the file is not saved by it. Reject closes the diff and changes nothing. In both the buttons go away. Both act on the proposal of the diff in front, also with the cursor on its left side; with no proposal diff in front, on the latest proposal. |
+| APP-03 | Only the selected lines are replaced. Lines outside them may change while the diff is open without harm. Accept writes where the selection was when nothing above it changed, the same code is still there and no copy of it is gone. Otherwise it finds the code where it is now, only if there was one place with exactly that text when the proposal was made and there is one now; in any other case it does nothing and says so. If the selected lines themselves changed after the proposal was made, Accept does nothing and says so (APP-07). |
 | APP-04 | A second proposal in the same file replaces the first one. A proposal whose file is closed is forgotten. Accept or Reject with nothing waiting say so and change nothing. |
 
 **The chat page (UI).**
@@ -554,6 +554,9 @@ Requirements F-IDE-04 and F-IDE-05 ([requirement](vscode-extension-requirement.m
 | FIX-08 | An analysis in the chat or the panel names an earlier analysis only from the session the request goes to, and a chat message carries an analysis only of its own chat. After **Continue this session** is stopped, the next analysis and message go through. |
 | FIX-09 | The chat does not go on in a conversation that is not there for you. After a sign-in or sign-out, a change of backend address, deleting the current conversation in the history, or **Delete all usage history**, the next request starts a new one (earlier chats stay in the list); so does a conversation kept from an earlier window that the backend no longer has. **Retry** forgets a request made before a sign-in, sign-out or change of backend, or in a session deleted since. |
 | FIX-10 | The panel's **Latest analysis** is the one last asked about: when **Improve the prompt**, **Coach the clipboard** or the Coach on an analysis uses an earlier analysis, the panel shows that one, with the Coach's answer or the reason it failed. |
+| FIX-11 | An answer of the LM Studio relay goes only to the backend and the sign-in that asked for it. When the backend address or the sign-in changes while a request runs, the extension stops the request to LM Studio and sends nothing more of it. |
+| FIX-12 | Accept never writes a proposed change on another copy of the selected code (APP-03). |
+| FIX-13 | **Accept** and **Reject** act on the proposal of the diff in front (APP-02). |
 
 **Chat participant (PAR).**
 
@@ -568,7 +571,7 @@ Requirements F-IDE-04 and F-IDE-05 ([requirement](vscode-extension-requirement.m
 **Decisions.** The backend takes only text in `content`, so the code travels inside the message, written by the extension; the page and the loaded history hide it behind the caption. The change request is a message in the current chat, so it also appears in the chat list. The default backend address is unchanged. Left out on purpose: the VS Code chat, `/` commands, a side by side comparison, a key binding and a refusal of files by name.
 
 
-**Code that changed (APP-07, release plan task E1).** A proposal is never applied to code that changed after it was asked for: if the selected lines changed while the model was answering, nothing is written; if they changed after the proposal was shown, Accept does nothing. Both say so with an **Ask again** button that opens the question again with the same instruction filled in. Lines outside the selection may change freely: only the selected lines are ever replaced.
+**Code that changed (APP-07, release plan task E1).** A proposal is never applied to code that changed after it was asked for: if the selected lines changed while the model was answering, nothing is written; if they changed after the proposal was shown, Accept does nothing. Both say so with an **Ask again** button that opens the question again with the same instruction filled in. Lines outside the selection may change: only the selected lines are ever replaced. When that code is in the file more than once, a change above it makes Accept do nothing (APP-03).
 
 **Measuring a model (release plan task E1).** `test/edit-samples.cjs` holds 10 sample edits (rename, type hints, async/await, JSDoc, early return and others), each with a check that the code does the change. `test/measure-edits.cjs` sends them through the extension's own chat code to a real backend and model and prints, per model, how many answers were usable (exactly one closed, non-empty code block: the rule of CHG-03) and how many also do the change. Use a throw-away account, because every sample starts a chat:
 

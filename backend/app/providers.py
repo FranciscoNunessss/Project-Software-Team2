@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from json import JSONDecodeError
 from typing import Literal, Protocol
 
-from pydantic import BaseModel, Field, SecretStr
+from pydantic import BaseModel, Field, PrivateAttr, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.assessment import ASSESSMENT_PROMPT
@@ -15,6 +15,13 @@ from app.request_quality import demonstration_quality
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="ADAPTAI_", env_file=".env", extra="ignore")
+    # I2 admission is process-local; these are operational caps, not provider quotas.
+    llm_concurrency: int = Field(default=2, ge=1, le=64)
+    llm_queue_capacity: int = Field(default=20, ge=0, le=10000)
+    llm_queue_timeout_seconds: float = Field(default=30, gt=0, le=300)
+    llm_min_interval_seconds: float = Field(default=0, ge=0, le=300)
+    llm_rate_limit_cooldown_seconds: float = Field(default=30, ge=0, le=300)
+    _usage_store: object = PrivateAttr(default=None)
     openai_model: str = ""
     openai_api_key: SecretStr = SecretStr("")
     openai_use_responses_api: bool = False
@@ -197,6 +204,14 @@ def provider_error_code(exc: BaseException) -> str:
 
     if isinstance(exc, ProviderFailure):
         return exc.code
+    from app.llm_runtime import LedgerUnavailable, QueueFull, QueueTimeout
+
+    if isinstance(exc, QueueFull):
+        return "provider_rate_limit"
+    if isinstance(exc, QueueTimeout):
+        return "provider_timeout"
+    if isinstance(exc, LedgerUnavailable):
+        return "provider_unavailable"
     # The relay (ADR-015) raises its own codes, and the OpenAI client wraps them.
     from app.relay import RelayError
 
@@ -245,12 +260,17 @@ def _build_model(
     if provider in {"openai", "groq", "openrouter"}:
         from langchain_openai import ChatOpenAI
 
+        from app.llm_runtime import groq_stream_model
+
         key, base_url = {
             "openai": (settings.openai_api_key, None),
             "groq": (settings.groq_api_key, "https://api.groq.com/openai/v1"),
             "openrouter": (settings.openrouter_api_key, OPENROUTER_BASE_URL),
         }[provider]
-        return ChatOpenAI(
+        model_class = (
+            groq_stream_model(ChatOpenAI) if provider == "groq" and not structured else ChatOpenAI
+        )
+        return model_class(
             model=_model_id(provider, settings),
             api_key=key.get_secret_value(),
             base_url=base_url,
@@ -317,7 +337,14 @@ def _build_model(
 
 def chat_model(provider: str, settings: Settings, max_tokens: int):
     """A plain chat model for free-text answers (optional chat module, ADR-011)."""
-    return _build_model(provider, settings, max_tokens, None)
+    from app.llm_runtime import MeteredModel
+
+    return MeteredModel(
+        _build_model(provider, settings, max_tokens, None),
+        settings,
+        provider,
+        _model_id(provider, settings),
+    )
 
 
 async def _invoke(
@@ -337,26 +364,30 @@ async def _invoke(
         structured_options.update(method="json_schema", strict=True)
     elif provider in {"claude", "lmstudio"}:
         structured_options.update(method="json_schema")
-    with tracing_context(enabled=False):
-        result = await asyncio.wait_for(
-            model.with_structured_output(schema, **structured_options).ainvoke(prompt),
-            timeout=settings.timeout_seconds,
+    from app.llm_runtime import attempt
+
+    async with attempt(settings, provider, _model_id(provider, settings), "structured") as record:
+        with tracing_context(enabled=False):
+            result = await asyncio.wait_for(
+                model.with_structured_output(schema, **structured_options).ainvoke(prompt),
+                timeout=settings.timeout_seconds,
+            )
+        record.observe(result)
+        parsed = result.get("parsed")
+        if result.get("parsing_error") or parsed is None:
+            raise ProviderFailure("invalid_provider_output")
+        raw_usage = getattr(result.get("raw"), "usage_metadata", None)
+        usage = (
+            None
+            if raw_usage is None
+            else {
+                key: raw_usage[key]
+                for key in ("input_tokens", "output_tokens", "total_tokens")
+                if isinstance(raw_usage.get(key), int)
+            }
         )
-    parsed = result.get("parsed")
-    if result.get("parsing_error") or parsed is None:
-        raise ProviderFailure("invalid_provider_output")
-    raw_usage = getattr(result.get("raw"), "usage_metadata", None)
-    usage = (
-        None
-        if raw_usage is None
-        else {
-            key: raw_usage[key]
-            for key in ("input_tokens", "output_tokens", "total_tokens")
-            if isinstance(raw_usage.get(key), int)
-        }
-    )
-    # Validate inside the mapped region so schema violations become invalid_provider_output.
-    return schema.model_validate(parsed).model_dump(), usage
+        # Validate inside the mapped region so schema violations become invalid_provider_output.
+        return schema.model_validate(parsed).model_dump(), usage
 
 
 async def structured_call(

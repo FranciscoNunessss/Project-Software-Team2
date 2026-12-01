@@ -139,6 +139,7 @@ def create_app(
             raise ValueError("Supabase Auth requires an HTTPS URL and publishable key")
     app = FastAPI(title="AdaptAI", version="0.1.0", dependencies=[Depends(check_origin)])
     store = Storage(settings.database_url.get_secret_value(), settings.database_schema)
+    settings._usage_store = store
     app.state.storage = store
     app.state.settings = settings
     app.state.supabase_http = None

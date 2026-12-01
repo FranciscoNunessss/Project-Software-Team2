@@ -92,3 +92,44 @@ def test_seed_then_reset_creates_and_removes_only_the_demo(tmp_path):
             ]
             == 1
         )
+
+
+def test_presenter_history_fills_my_progress_and_is_removed_by_reset():
+    from app.main import create_app
+    from app.providers import Settings
+    from fastapi.testclient import TestClient
+
+    seed = seeder()
+    app = create_app(Settings(_env_file=None))
+    presenter = TestClient(app)
+    presenter.post(
+        "/api/auth/register",
+        json={"email": "presenter@example.com", "password": "correct horse battery"},
+    )
+    store = app.state.storage
+    seed.seed(store, "presenter@example.com", int(time.time()), presenter=True)
+
+    body = presenter.get("/api/progress/indicators").json()
+    assert body["tasks"] == 16 and body["assessed_tasks"] == 16
+    assert body["dimensions"]["success_criteria"]["level"] >= 3
+    codes = {p["code"] for p in body["patterns"]}
+    assert "improving_dimension" in codes and "missing_dimension" in codes
+    assert presenter.get("/api/progress/goal").json()["goal"]["code"] == "state_constraints"
+    unlocked = [
+        a
+        for a in presenter.get("/api/progress/achievements").json()["achievements"]
+        if a["unlocked"]
+    ]
+    assert unlocked
+    last10 = presenter.get("/api/progress/indicators?last=8").json()
+    assert last10["previous"] is not None
+
+    assert seed.reset(store) == 0
+    assert presenter.get("/api/progress/indicators").json()["tasks"] == 0
+    with store.connect() as db:
+        assert (
+            db.execute("SELECT count(*) FROM users WHERE email='presenter@example.com'").fetchone()[
+                0
+            ]
+            == 1
+        )

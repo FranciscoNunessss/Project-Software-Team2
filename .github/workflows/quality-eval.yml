@@ -31,7 +31,19 @@ jobs:
   quality-eval:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_DB: adaptai
+          POSTGRES_USER: adaptai
+          POSTGRES_PASSWORD: adaptai
+        ports: ["55432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U adaptai -d adaptai"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     env:
+      ADAPTAI_DATABASE_URL: postgresql://adaptai:adaptai@127.0.0.1:55432/adaptai
       EVAL_PROVIDER: groq
       EVAL_MODEL: openai/gpt-oss-20b  # the model production assesses with
       # The runner reads only this name for Groq, so it can never pick up a production key.
@@ -60,6 +72,9 @@ jobs:
             echo "::error title=Quality eval NOT RUN::The key is set but the run could not measure (provider outage or more than 10% failed)."
           fi
           exit "$code"
+      - name: Export anonymous model-call accounting
+        if: always()
+        run: uv run python scripts/export_llm_usage.py --output backend/eval/quality/reports/llm-call-usage.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

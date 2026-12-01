@@ -2,7 +2,7 @@
 
 Card: [I2 · Fila e contagem de tokens](https://app.clickup.com/t/1an3cktdfay).
 G1 approved by Francisco Nunes in the development chat, 1 December 2026;
-Architecture Owner notified on the card. G2 and independent G3 remain required.
+Architecture Owner notified on the card. G2 is recorded below; independent G3 is required.
 
 ## Scope and integration
 
@@ -11,6 +11,14 @@ retry. `providers.chat_model` returns an adapter that admits and records plain c
 and streams. This covers analysis, Educator, Prompt Coach, chat, model checks and the
 evaluation/measurement runners using those factories. Injected fake model factories do
 not simulate provider consumption and are not recorded as real calls.
+
+The quality-eval and measure-models workflows now provide disposable PostgreSQL for this
+accounting dependency. Both export numeric records even when inference fails, and retain
+the JSON export as a GitHub artifact for 30 days rather than losing all accounting when
+the service container stops. Export uses only an allowlist of ledger columns, never model
+credentials or dotenv files. An empty export means no recorded attempts, not a measured
+evaluation. Workflow triggers, model settings and secret names/values are unchanged;
+I3's evaluation-key changes remain in the separate PR #113.
 
 No prompts, rubric, catalogue, model selection or generation parameters change. No new
 automatic retries are added. SDK retries remain disabled. The optional Prompt Coach and
@@ -64,6 +72,8 @@ attempt; retries are separate rows because they may consume tokens independently
 provider, model, operation, status, timestamps, admission wait/duration, reported input,
 output/total tokens, usage completeness and a safe error code. No user/session identifier,
 prompt, answer, credential, credential digest or provider response body is stored.
+Error codes are restricted to an allowlist; arbitrary relay/client error strings become
+`provider_unavailable` rather than being persisted or exported as if they were metadata.
 
 Counts come only from provider/SDK usage metadata, including streaming usage chunks.
 Missing values are SQL NULL, never an estimated count or invented zero. A reported zero

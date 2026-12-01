@@ -440,12 +440,12 @@ def test_gate_is_shared_across_event_loops_and_threads():
     assert peak == 2 and gate.active == 0 and not gate.waiters
 
 
-def manual_client():
+def manual_client(script="check_llm_usage"):
     import importlib.util
     from pathlib import Path
 
-    path = Path(__file__).resolve().parents[2] / "scripts/check_llm_usage.py"
-    spec = importlib.util.spec_from_file_location("i2_manual_check", path)
+    path = Path(__file__).resolve().parents[2] / "scripts" / f"{script}.py"
+    spec = importlib.util.spec_from_file_location("i2_" + script, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -585,3 +585,76 @@ async def test_manual_live_failure_reports_safe_attempt_metadata(settings, monke
     assert report["live"]["error"] == "invalid_provider_output"
     assert report["live"]["attempts"][0]["total_tokens"] == 11
     assert not report["passed"] and not report["live"]["ledger_matches"]
+
+
+def test_export_preserves_unknown_counts_and_rejects_untrusted_error_text(settings, tmp_path):
+    module = manual_client("export_llm_usage")
+    store = settings._usage_store
+    store.record_llm_call(
+        "export",
+        "groq",
+        "test",
+        "stream",
+        "failed",
+        0,
+        1,
+        {"input_tokens": 0},
+        "PRIVATE-RELAY-ERROR",
+    )
+    output = tmp_path / "reports" / "accounting.json"
+    assert module.export(store, output) == 1
+    text = output.read_text()
+    report = json.loads(text)
+    saved = report["calls"][0]
+    assert report["format"] == "llm-calls-1"
+    assert saved["input_tokens"] == 0 and saved["total_tokens"] is None
+    assert saved["usage_status"] == "partial"
+    assert saved["error_code"] == "provider_unavailable" and "PRIVATE" not in text
+    assert isinstance(saved["created_at"], str) and isinstance(saved["finished_at"], str)
+    assert not {"prompt", "response", "user_id", "key", "session_id"}.intersection(saved)
+
+
+def test_empty_export_is_explicit_not_a_real_measurement(settings, tmp_path):
+    module = manual_client("export_llm_usage")
+    output = tmp_path / "empty.json"
+    assert module.export(settings._usage_store, output) == 0
+    assert json.loads(output.read_text()) == {"format": "llm-calls-1", "calls": []}
+
+
+def test_export_failure_never_prints_database_credentials(monkeypatch, capsys, tmp_path):
+    module = manual_client("export_llm_usage")
+    monkeypatch.setattr(
+        module.sys, "argv", ["export_llm_usage.py", "--output", str(tmp_path / "x")]
+    )
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("PRIVATE-DATABASE-CREDENTIAL")
+
+    monkeypatch.setattr(module, "Storage", broken)
+    assert module.main() == 1
+    output = capsys.readouterr()
+    assert "export failed" in output.err and "PRIVATE" not in output.out + output.err
+
+
+@pytest.mark.parametrize(
+    "workflow,job_name", [("quality-eval", "quality-eval"), ("measure-models", "measure")]
+)
+def test_evaluation_workflows_provide_and_preserve_accounting(workflow, job_name):
+    from pathlib import Path
+
+    import yaml
+
+    path = Path(__file__).resolve().parents[2] / ".github/workflows" / (workflow + ".yml")
+    job = yaml.safe_load(path.read_text())["jobs"][job_name]
+    assert job["services"]["postgres"]["image"] == "postgres:17-bookworm"
+    assert "127.0.0.1:55432" in job["env"]["ADAPTAI_DATABASE_URL"]
+    exports = [
+        step for step in job["steps"] if "scripts/export_llm_usage.py" in step.get("run", "")
+    ]
+    assert len(exports) == 1 and exports[0]["if"] == "always()"
+    artifacts = [
+        step for step in job["steps"] if step.get("uses", "").startswith("actions/upload-artifact@")
+    ]
+    assert any(
+        step["if"] == "always()" and step["with"]["retention-days"] == 30 for step in artifacts
+    )

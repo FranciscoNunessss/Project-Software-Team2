@@ -15,6 +15,32 @@ from psycopg_pool import ConnectionPool
 
 log = logging.getLogger(__name__)
 
+# Only fixed application codes may enter the operational ledger. In particular a
+# client relay can supply an arbitrary error string; it is not accounting metadata.
+LLM_ERROR_CODES = frozenset(
+    {
+        "provider_authentication",
+        "provider_insufficient_credits",
+        "provider_rate_limit",
+        "provider_unsupported_request",
+        "provider_model_unavailable",
+        "provider_unavailable",
+        "provider_timeout",
+        "provider_output_truncated",
+        "invalid_provider_output",
+        "unsupported_provider",
+        "model_not_compatible",
+        "relay_unavailable",
+        "relay_busy",
+        "relay_timeout",
+        "relay_bad_response",
+        "relay_path_not_allowed",
+        "relay_request_too_large",
+        "relay_response_too_large",
+        "relay_client_error",
+    }
+)
+
 
 class Record(tuple):
     """Rows support both named fields and positional access used by existing contracts."""
@@ -208,6 +234,8 @@ class Storage:
         hardening enables RLS with no policies for non-owner/Data API roles.
         """
         usage_status = "reported" if len(usage) == 3 else "partial" if usage else "missing"
+        if error is not None and (not isinstance(error, str) or error not in LLM_ERROR_CODES):
+            error = "provider_unavailable"
         # Do not reuse the caller's transaction; failed parsing may still have consumed tokens.
         with psycopg.connect(self._database_url, **self._connection_options) as db:
             db.execute("SELECT set_config('search_path', %s, true)", (self.schema,))

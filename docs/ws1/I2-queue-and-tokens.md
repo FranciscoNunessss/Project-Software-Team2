@@ -110,7 +110,7 @@ chat and configuration tests verify compatibility. Full repository checks are re
 with the delivered commit; local Windows SQLite cleanup remains a known develop issue
 whose connection-closing fix is in PR #96.
 
-## Manual G2 (pending)
+## Manual G2
 
 With the disposable local PostgreSQL test service available, from the I2 worktree:
 
@@ -130,7 +130,7 @@ task assessment on Groq and compares the reported usage to the durable row. Expe
 `live.ledger_matches: true`, status succeeded, `passed: true`, exit 0. Without that key it
 stops with NOT RUN / exit 3 before creating a schema or provider client. Never use a
 production key or paste any credential into chat/logs. Record the sanitized output,
-environment, commit and account-usage confirmation. No human G2 result is claimed yet.
+environment, commit and account-usage confirmation. Supplied G2 results are recorded below.
 
 ## Validation record, 1 December 2026
 
@@ -138,7 +138,12 @@ environment, commit and account-usage confirmation. No human G2 result is claime
   Additional manual-client checks passed: six tests including mismatch/failure reporting,
   and one full chat-event/SDK stream-close propagation test.
 - Ruff lint/format and frontend frozen build passed. Playwright: 66 passed (2.4 minutes).
-  Full local backend validation is still in progress at the time of this record.
+  Full local backend: 1076 passed, 6 failed, two existing FastAPI deprecation warnings;
+  96% total coverage and core gate passed at 99%. Four failures are unchanged Windows
+  SQLite snapshot cleanup (fix in #96). The other failures were one database connection
+  timeout and one missing `ADAPTAI_TEST_DATABASE_URL` in the RLS test. With the disposable
+  test URL set explicitly, both cases passed alongside all 25 final I2 tests (27 passed).
+  The local full run is not described as green; Linux CI must confirm the delivered head.
 - Developer G2 synthetic at `136c189`, Windows PowerShell: six calls, 48 synthetic tokens,
   four queued calls, six successes, peak concurrency two, passed true, exit 0.
 - Developer's first real attempt had no evaluation variable and returned NOT RUN; exit
@@ -147,4 +152,12 @@ environment, commit and account-usage confirmation. No human G2 result is claime
   No key, task text or provider response body was supplied to the agent.
 - The manual client now reports safe attempt status/counts on real-model failure before
   cleaning its test schema. This diagnostic change does not change model inputs/retries.
-  Real success/account-usage confirmation and independent G3 remain pending.
+- Developer repeated the real test successfully in the same I2 worktree at `fc872d3`
+  with a formatting-only local script change: Groq `openai/gpt-oss-20b`, input 2249 /
+  output 1052 / total 3301 tokens, `ledger_matches: true`, one successful attempt,
+  usage status reported, wait 0 ms, duration 1500 ms, error null, passed true, exit 0.
+  The synthetic part again reported 6 calls, 48 tokens, 4 queued, 6 successes, peak 2.
+  Exact execution time not supplied. The evaluation key was entered privately and removed
+  from the process environment after the check. Separate-account ownership/use had been
+  confirmed by the developer during I3; no fresh account-dashboard observation was supplied
+  for this I2 run. Positive G2 is recorded; full checks and independent G3 remain pending.

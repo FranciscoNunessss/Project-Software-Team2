@@ -63,8 +63,8 @@ async def check(settings, live):
                 dict(row)
                 for row in db.execute(
                     "SELECT status,error_code,input_tokens,output_tokens,total_tokens,usage_status,"
-                "wait_ms,duration_ms FROM llm_calls WHERE operation='structured' "
-                "ORDER BY created_at"
+                    "wait_ms,duration_ms FROM llm_calls WHERE operation='structured' "
+                    "ORDER BY created_at"
                 )
             ]
         saved = attempts[-1] if attempts else None

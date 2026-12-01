@@ -1409,7 +1409,8 @@ export function richResult(result: Result): unknown {
           questions: result.coach.open_questions,
         }
       : undefined,
-    coachError: result.error,
+    coachError: result.error && !result.cancelled ? 'The Prompt Coach failed: ' + result.error : result.error,
+    coachCancelled: Boolean(result.cancelled),
     at: result.at,
   }
 }
@@ -1689,6 +1690,7 @@ function page(nonce: string, csp: string, tab: Tab): string {
       out.push(cc)
       if (r.coachCard) out.push(coachPanel(r.coachCard, null))
     }
+    if (r.coachError) out.push(coachProblem(r))
 
     const profile = el('section', { class: 'card' }, el('div', { class: 'ch' }, el('div', null, el('p', { class: 'eyebrow', text: 'Task analysis' }), el('h2', { text: 'Complexity profile' })), el('span', { class: 'pill', text: r.tag })))
     const list = el('div', { class: 'plist' })
@@ -1871,7 +1873,9 @@ function page(nonce: string, csp: string, tab: Tab): string {
     const mode = el('select', { 'aria-label': 'How the Prompt Coach helps' }, el('option', { value: 'rewrite', text: 'Rewrite' }), el('option', { value: 'edits', text: 'Edits' }), el('option', { value: 'tips', text: 'Tips' }))
     box.append(el('p', { class: 'muted', style: 'margin:10px 6px 6px', text: 'Selecting Improve sends this task to ' + destinationText(d) + '. It changes your text only when you press Use this text.' }),
       el('div', { class: 'btns', style: 'padding:0 6px 6px' }, mode, el('button', { class: 'btn small primary', text: d.coachBusy ? 'Improving…' : 'Improve with Prompt Coach', disabled: !!(d.coachBusy || d.analysing || !area.value.trim()), onclick: () => send('coach', { text: area.value, mode: mode.value }) })))
-    if (d.last && d.last.coachCard && d.last.task && d.last.task.trim() === area.value.trim()) box.append(coachPanel(d.last.coachCard, area))
+    const same = d.last && d.last.task && d.last.task.trim() === area.value.trim()
+    if (same && d.last.coachError) box.append(coachProblem(d.last))
+    if (same && d.last.coachCard) box.append(coachPanel(d.last.coachCard, area))
     return box
   }
 
@@ -2002,6 +2006,11 @@ function page(nonce: string, csp: string, tab: Tab): string {
     follow = !stay
     setTimeout(() => { if (stay) { const box = document.getElementById('msgs'); if (box) box.scrollTop = stay.top } else toEnd() }, 0)
     return [wrap]
+  }
+
+  // Why the Coach did not answer: an alert when it failed, a quiet line when you cancelled it.
+  function coachProblem(r) {
+    return el('div', { class: r.coachCancelled ? 'muted' : 'err', role: r.coachCancelled ? 'status' : 'alert', text: r.coachError })
   }
 
   function coachPanel(c, area) {

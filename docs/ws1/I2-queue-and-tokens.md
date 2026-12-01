@@ -131,3 +131,20 @@ task assessment on Groq and compares the reported usage to the durable row. Expe
 stops with NOT RUN / exit 3 before creating a schema or provider client. Never use a
 production key or paste any credential into chat/logs. Record the sanitized output,
 environment, commit and account-usage confirmation. No human G2 result is claimed yet.
+
+## Validation record, 1 December 2026
+
+- Agent: 124 compatibility tests passed (runtime, providers, chat, model configuration).
+  Additional manual-client checks passed: six tests including mismatch/failure reporting,
+  and one full chat-event/SDK stream-close propagation test.
+- Ruff lint/format and frontend frozen build passed. Playwright: 66 passed (2.4 minutes).
+  Full local backend validation is still in progress at the time of this record.
+- Developer G2 synthetic at `136c189`, Windows PowerShell: six calls, 48 synthetic tokens,
+  four queued calls, six successes, peak concurrency two, passed true, exit 0.
+- Developer's first real attempt had no evaluation variable and returned NOT RUN; exit
+  code was not supplied. After privately defining it, `--live` returned
+  `invalid_provider_output`, passed false, exit 1. This is not a successful live G2.
+  No key, task text or provider response body was supplied to the agent.
+- The manual client now reports safe attempt status/counts on real-model failure before
+  cleaning its test schema. This diagnostic change does not change model inputs/retries.
+  Real success/account-usage confirmation and independent G3 remain pending.

@@ -429,3 +429,150 @@ def test_gate_is_shared_across_event_loops_and_threads():
     with ThreadPoolExecutor(max_workers=6) as pool:
         list(pool.map(lambda _: asyncio.run(work()), range(6)))
     assert peak == 2 and gate.active == 0 and not gate.waiters
+
+
+def manual_client():
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[2] / "scripts/check_llm_usage.py"
+    spec = importlib.util.spec_from_file_location("i2_manual_check", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_manual_live_requires_eval_key_before_database(monkeypatch, capsys):
+    module = manual_client()
+    monkeypatch.delenv("EVAL_GROQ_API_KEY", raising=False)
+    monkeypatch.setattr(module.sys, "argv", ["check_llm_usage.py", "--live"])
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Missing evaluation key must prevent database/provider setup")
+
+    monkeypatch.setattr(module, "Storage", forbidden)
+    assert module.main() == 3
+    assert "NOT RUN: EVAL_GROQ_API_KEY" in capsys.readouterr().err
+
+
+def test_manual_database_failure_is_safe(monkeypatch, capsys):
+    module = manual_client()
+    monkeypatch.setattr(module.sys, "argv", ["check_llm_usage.py"])
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("PRIVATE-DATABASE-CREDENTIAL")
+
+    monkeypatch.setattr(module, "Storage", broken)
+    assert module.main() == 1
+    output = capsys.readouterr().out
+    assert "local_test_database_unavailable" in output and "PRIVATE" not in output
+
+
+def test_manual_client_records_synthetic_counts_and_cleans_only_its_schema(
+    settings, monkeypatch, capsys
+):
+    module = manual_client()
+    monkeypatch.setattr(module.sys, "argv", ["check_llm_usage.py"])
+    monkeypatch.setenv("ADAPTAI_TEST_DATABASE_URL", settings.database_url.get_secret_value())
+    with settings._usage_store.connect() as db:
+        before = {
+            row[0]
+            for row in db.execute("SELECT nspname FROM pg_namespace WHERE nspname LIKE 'test_i2_%'")
+        }
+    assert module.main() == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["passed"] and report["synthetic"]["calls"] == 6
+    assert report["synthetic"]["total_tokens"] == 48
+    assert report["synthetic"]["peak_concurrency"] == 2
+    with settings._usage_store.connect() as db:
+        after = {
+            row[0]
+            for row in db.execute("SELECT nspname FROM pg_namespace WHERE nspname LIKE 'test_i2_%'")
+        }
+    assert after == before
+
+
+@pytest.mark.parametrize("mismatch", [False, True])
+async def test_manual_live_check_detects_ledger_mismatch(settings, monkeypatch, capsys, mismatch):
+    module = manual_client()
+    settings.llm_concurrency = 2  # The manual command's documented configuration.
+
+    class FakeProvider:
+        def __init__(self, _provider, _settings):
+            pass
+
+        async def assess(self, _task):
+            usage = {"input_tokens": 9, "output_tokens": 2, "total_tokens": 11}
+            settings._usage_store.record_llm_call(
+                "live", "groq", "test", "structured", "succeeded", 0, 1, usage, None
+            )
+            return SimpleNamespace(usage={**usage, "total_tokens": 12} if mismatch else usage)
+
+    monkeypatch.setattr(module, "LangChainProvider", FakeProvider)
+    assert await module.check(settings, True) == (1 if mismatch else 0)
+    report = json.loads(capsys.readouterr().out)
+    assert report["live"]["ledger_matches"] is not mismatch
+    assert report["passed"] is not mismatch
+
+
+@pytest.mark.chat
+async def test_chat_event_close_propagates_through_all_stream_layers(settings, monkeypatch):
+    from app.chat import TABLES, ChatModel, answer_events
+
+    closed = False
+    settings._usage_store.install_module(TABLES)
+
+    class Model:
+        async def astream(self, _messages):
+            nonlocal closed
+            try:
+                yield SimpleNamespace(
+                    content="private", response_metadata={}, usage_metadata={"input_tokens": 6}
+                )
+                await asyncio.sleep(5)
+            finally:
+                closed = True
+
+    metered = MeteredModel(Model(), settings, "groq", "test")
+    monkeypatch.setattr("app.chat.chat_model", lambda *a, **k: metered)
+    answer = ChatModel("groq", settings, "test")
+    events = answer_events(settings._usage_store, answer, "unused", "groq", "test", [])
+    assert (await anext(events))["event"] == "delta"
+    await events.aclose()
+    saved = rows(settings)[0]
+    assert closed and saved["status"] == "cancelled" and saved["input_tokens"] == 6
+    assert saved["usage_status"] == "partial"
+
+
+async def test_manual_live_failure_reports_safe_attempt_metadata(settings, monkeypatch, capsys):
+    from app.providers import ProviderFailure
+
+    module = manual_client()
+    settings.llm_concurrency = 2
+
+    class FailedProvider:
+        def __init__(self, _provider, _settings):
+            pass
+
+        async def assess(self, _task):
+            settings._usage_store.record_llm_call(
+                "failed",
+                "groq",
+                "test",
+                "structured",
+                "failed",
+                0,
+                1,
+                {"input_tokens": 9, "output_tokens": 2, "total_tokens": 11},
+                "invalid_provider_output",
+            )
+            raise ProviderFailure("invalid_provider_output")
+
+    monkeypatch.setattr(module, "LangChainProvider", FailedProvider)
+    assert await module.check(settings, True) == 1
+    output = capsys.readouterr().out
+    report = json.loads(output)
+    assert report["synthetic"]["succeeded"] == 6
+    assert report["live"]["error"] == "invalid_provider_output"
+    assert report["live"]["attempts"][0]["total_tokens"] == 11
+    assert not report["passed"] and not report["live"]["ledger_matches"]

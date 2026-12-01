@@ -51,28 +51,42 @@ async def check(settings, live):
     }
     ok = row[0] == 6 and row[1] == 48 and row[2] >= 1 and row[3] == 6 and peak == 2
     if live:
-        result = await LangChainProvider("groq", settings).assess(
-            "Compare two API designs for a small library catalogue. Explain trade-offs."
-        )
-        with settings._usage_store.connect() as db:
-            saved = dict(
-                db.execute(
-                    "SELECT * FROM llm_calls WHERE operation='structured' "
-                    "ORDER BY created_at DESC LIMIT 1"
-                ).fetchone()
+        result, error = None, None
+        try:
+            result = await LangChainProvider("groq", settings).assess(
+                "Compare two API designs for a small library catalogue. Explain trade-offs."
             )
-        matched = result.usage is not None and all(
-            result.usage.get(field) == saved[field]
-            for field in ("input_tokens", "output_tokens", "total_tokens")
+        except Exception as failure:
+            error = provider_error_code(failure)
+        with settings._usage_store.connect() as db:
+            attempts = [
+                dict(row)
+                for row in db.execute(
+                    "SELECT status,error_code,input_tokens,output_tokens,total_tokens,usage_status,"
+                "wait_ms,duration_ms FROM llm_calls WHERE operation='structured' "
+                "ORDER BY created_at"
+                )
+            ]
+        saved = attempts[-1] if attempts else None
+        usage = result.usage if result is not None else None
+        matched = bool(
+            saved
+            and usage is not None
+            and all(
+                usage.get(field) == saved[field]
+                for field in ("input_tokens", "output_tokens", "total_tokens")
+            )
         )
         report["live"] = {
             "provider": "groq",
             "model": settings.groq_model,
-            "usage": result.usage,
+            "usage": usage,
             "ledger_matches": matched,
-            "status": saved["status"],
+            "status": saved["status"] if saved else "not_recorded",
+            "error": error,
+            "attempts": attempts,
         }
-        ok = ok and matched and saved["status"] == "succeeded"
+        ok = ok and error is None and matched and saved["status"] == "succeeded"
     report["passed"] = ok
     print(json.dumps(report, indent=2))
     return 0 if ok else 1

@@ -145,6 +145,23 @@ jobs:
           npm run build
           cp -r ../okr-data/data dist/data
 
+      # Optional: also publish the same build to our own server (okr-pulse/deploy/README.md).
+      # Skipped unless the OKR_DEPLOY_HOST secret is set; GitHub Pages keeps working either way.
+      - name: Deploy to our server (optional)
+        env:
+          HOST: ${{ secrets.OKR_DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.OKR_DEPLOY_USER }}
+          SSH_KEY: ${{ secrets.OKR_DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.OKR_DEPLOY_KNOWN_HOSTS }}
+          TARGET: ${{ vars.OKR_DEPLOY_PATH || '/srv/okr-pulse' }}
+        if: env.HOST != ''
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/okr_deploy && chmod 600 ~/.ssh/okr_deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          rsync -az --delete -e "ssh -i ~/.ssh/okr_deploy" okr-pulse/dist/ "$DEPLOY_USER@$HOST:$TARGET/"
+          rm -f ~/.ssh/okr_deploy
+
       - uses: actions/upload-pages-artifact@v5
         with:
           path: okr-pulse/dist

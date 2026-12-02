@@ -127,6 +127,9 @@ verified cold start without the quiet-window evidence described below.
 
 ## Cold-start measurement
 
+The shorter start-up (precompiled bytecode) and the measurement tool
+`scripts/measure_cold_start.py` are described in `I4-cold-start.md`.
+
 The earlier I1 idle attempt was inconclusive because other traffic occurred.
 Before a new I4 baseline, pause this workflow and close other polling clients,
 wait the agreed idle interval, and verify absence of intervening traffic in

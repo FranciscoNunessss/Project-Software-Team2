@@ -12,7 +12,7 @@ import { describeSelection, readSelection } from './selection'
 import type { RelayAgent } from './relay'
 import { assessedBy, modelName, price, qualityView, summaryLine } from './format'
 import type { Result } from './analyse'
-import { beginTiming } from './diagnostics'
+import { beginTiming, markFirstData, markStartup } from './diagnostics'
 import { DIMENSION_LABELS, DISPUTE_REFUSALS, learningView, type Inbox, type Indicators, type Surface, type Unread, type WeeklyGoal } from './learning'
 import type { QualityDimension } from './api'
 import { loadTeam, teamGoals, TEAM_WEEKS, type TeamRoute } from './team'
@@ -133,6 +133,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
   }
 
   resolveWebviewView(view: vscode.WebviewView): void {
+    markStartup('viewResolved')
     this.view = view
     this.ready = new Promise(resolve => (this.markReady = resolve))
     view.webview.options = { enableScripts: true, localResourceRoots: [] }
@@ -287,6 +288,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
   private publishTab(tab: Tab, data: Record<string, unknown>, refreshing = false, refreshError?: string): void {
     const snapshot = this.tabData.get(tab)
     if (tab === 'models' && snapshot?.key === this.tabKey(tab) && snapshot.models) this.cache = snapshot.models
+    if (this.view) markFirstData(tab, refreshError ? 'error' : 'ok')
     this.post({ type: 'data', tab, ...data, ...(tab === 'analyse' || tab === 'analysis' ? this.assistantState() : {}), ...(tab === 'models' && this.relay ? { relay: this.relay.state } : {}), email: this.lastStatus?.email ?? null, online: this.lastStatus?.online, refreshing, refreshError })
   }
 
@@ -303,6 +305,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
     this.pendingReload?.abort.abort()
     this.pendingReload = undefined
     if (auth === 'none' || this.authRejected) {
+      if (this.view) markFirstData(tab, 'signedOut')
       this.post({ type: 'data', tab, signedOut: true, urlProblem: this.backend.urlProblem })
       return Promise.resolve()
     }
@@ -358,7 +361,10 @@ export class Dashboard implements vscode.WebviewViewProvider {
       if (current()) {
         const saved = this.tabData.get(tab)
         if (saved?.key === this.tabKey(tab)) this.publishTab(tab, saved.data, false, explain(error))
-        else this.post({ type: 'data', tab, failed: explain(error) })
+        else {
+          if (this.view) markFirstData(tab, 'error')
+          this.post({ type: 'data', tab, failed: explain(error) })
+        }
       }
       end(signal.aborted && signal.reason?.name !== 'TimeoutError' ? 'cancelled' : 'error')
       return
@@ -1114,6 +1120,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
     const entry = () => this.cache.evaluations.find(item => `${item.provider}/${item.model}` === str('id'))
     switch (message.type) {
       case 'ready':
+        markStartup('pageReady')
         this.markReady()
         return this.reload(message.force === true)
       case 'selectionAsk':

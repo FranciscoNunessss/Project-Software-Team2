@@ -1,5 +1,5 @@
 import type { GH, RepoRef, RunCache } from '../github';
-import type { Evidence, KRDef, OkrConfig } from '../../shared/types';
+import type { Evidence, KRDef, OkrConfig, Provisional } from '../../shared/types';
 
 export interface CollectContext {
   /** Null when running with --offline; GitHub-backed collectors then report an error. */
@@ -19,6 +19,8 @@ export interface Measurement {
   note?: string;
   confidence?: number;
   updated?: string;
+  source?: 'auto' | 'reported' | 'manual';
+  provisional?: Provisional;
 }
 
 export type Collector<K extends KRDef = KRDef> = (kr: K, ctx: CollectContext) => Promise<Measurement>;

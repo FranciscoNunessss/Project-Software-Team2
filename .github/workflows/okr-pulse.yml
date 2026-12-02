@@ -16,6 +16,10 @@ on:
     branches: [develop]
   pull_request:
     paths: ["okrs.yml", "okr-pulse/**", ".github/workflows/okr-pulse.yml"]
+  # A KR owner filed or corrected an "OKR measurement" issue: refresh the dashboard now.
+  # (Issue events, like the schedule, only fire for the copy of this file on main.)
+  issues:
+    types: [opened, edited, labeled]
   workflow_dispatch:
 
 permissions:
@@ -51,8 +55,25 @@ jobs:
       - run: npm run mock && npm run build
 
   collect:
-    if: github.event_name != 'pull_request'
+    if: >-
+      github.event_name != 'pull_request' &&
+      (github.event_name != 'issues' || contains(github.event.issue.labels.*.name, 'okr-measurement'))
     runs-on: ubuntu-latest
+    env:
+      # Job-level, so the deploy step's `if` can read it (a step cannot test its own env or a secret).
+      OKR_DEPLOY_ENABLED: ${{ secrets.OKR_DEPLOY_HOST != '' }}
+    services:
+      # The Educator tests behind KR2.1 run against a throwaway database, as in ci.yml.
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_DB: adaptai
+          POSTGRES_USER: adaptai
+          POSTGRES_PASSWORD: adaptai
+        ports: ["55432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U adaptai -d adaptai"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     permissions:
       contents: write # push snapshots to the data branch
       issues: read
@@ -78,6 +99,19 @@ jobs:
         working-directory: okr-pulse
         run: npm run validate
 
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Run the Educator tests (KR2.1, KR2.2)
+        env:
+          ADAPTAI_TEST_DATABASE_URL: postgresql://adaptai:adaptai@127.0.0.1:55432/adaptai
+        run: |
+          uv sync --locked
+          mkdir -p okr-pulse/out
+          # A failing test must not stop the collection: the KR then shows fewer patterns.
+          uv run python -m pytest -q backend/tests/test_usage_histories.py backend/tests/test_simulated_profiles.py --junitxml=okr-pulse/out/junit-educator.xml || true
+
       - name: Check out the data branch
         run: |
           git config user.name "github-actions[bot]"
@@ -95,6 +129,8 @@ jobs:
         working-directory: okr-pulse
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Optional: KR3.2 and KR2.3 read ClickUp (a personal API token, added by the repo owner).
+          CLICKUP_TOKEN: ${{ secrets.CLICKUP_TOKEN }}
         run: npm run collect -- --out ../okr-data/data
 
       - name: Commit snapshot
@@ -113,6 +149,23 @@ jobs:
         run: |
           npm run build
           cp -r ../okr-data/data dist/data
+
+      # Optional: also publish the same build to our own server (okr-pulse/deploy/README.md).
+      # Skipped unless the OKR_DEPLOY_HOST secret is set; GitHub Pages keeps working either way.
+      - name: Deploy to our server (optional)
+        env:
+          HOST: ${{ secrets.OKR_DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.OKR_DEPLOY_USER }}
+          SSH_KEY: ${{ secrets.OKR_DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.OKR_DEPLOY_KNOWN_HOSTS }}
+          TARGET: ${{ vars.OKR_DEPLOY_PATH || '/srv/okr-pulse' }}
+        if: env.OKR_DEPLOY_ENABLED == 'true'
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/okr_deploy && chmod 600 ~/.ssh/okr_deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          rsync -az --delete -e "ssh -i ~/.ssh/okr_deploy" okr-pulse/dist/ "$DEPLOY_USER@$HOST:$TARGET/"
+          rm -f ~/.ssh/okr_deploy
 
       - uses: actions/upload-pages-artifact@v5
         with:

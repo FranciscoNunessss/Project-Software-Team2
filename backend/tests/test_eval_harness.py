@@ -231,3 +231,131 @@ def test_request_quality_keeps_the_scores_and_never_the_reasons():
 
     assert result["request_quality"] == {name: 2 for name in names}
     assert "free text" not in json.dumps(result)
+
+
+@pytest.mark.parametrize("quota_failures", [0, 1, 2, 3])
+def test_quota_retry_is_bounded_and_preserves_attempts(quota_failures):
+    from app.providers import ProviderFailure
+
+    module, waits = runner(), []
+
+    class Assessor(FakeAssessor):
+        calls = 0
+
+        async def assess(self, text):
+            self.calls += 1
+            if self.calls <= quota_failures:
+                raise ProviderFailure("provider_rate_limit")
+            return await super().assess(text)
+
+    async def sleep(seconds):
+        waits.append(seconds)
+
+    assessor = Assessor(easy_profile())
+    result, duration = asyncio.run(
+        module.analyse_with_quota_wait(assessor, "PRIVATE-TASK", sleep=sleep)
+    )
+    assert assessor.calls == min(quota_failures + 1, 3)
+    assert waits == [65] * min(quota_failures, 2)
+    assert len(result["quota_attempts"]) == assessor.calls
+    assert result["quota_wait_seconds"] == sum(waits) and duration >= sum(waits)
+    assert "PRIVATE-TASK" not in json.dumps(result)
+    if quota_failures == 3:
+        assert result["error"] == "provider_rate_limit"
+        metrics = qe.score([{**result, "task": "a", "repeat": 0}], {"a": {"reasoning": 1}})
+        assert qe.run_status(metrics) != qe.PASS
+    else:
+        assert "error" not in result and result["tokens"]["input_tokens"] == 10
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "provider_timeout",
+        "provider_authentication",
+        "invalid_provider_output",
+        "provider_unavailable",
+    ],
+)
+def test_other_failures_are_not_retried_by_quota_policy(code):
+    from app.providers import ProviderFailure
+
+    module, waits = runner(), []
+
+    class Assessor:
+        calls = 0
+
+        async def assess(self, text):
+            self.calls += 1
+            raise ProviderFailure(code)
+
+    async def sleep(seconds):
+        waits.append(seconds)
+
+    assessor = Assessor()
+    row, _ = asyncio.run(module.analyse_with_quota_wait(assessor, "PRIVATE", sleep=sleep))
+    assert row["error"] == code and assessor.calls == 1 and waits == []
+
+
+def test_a_valid_but_wrong_answer_is_never_resampled():
+    module = runner()
+
+    class Assessor(FakeAssessor):
+        calls = 0
+
+        async def assess(self, text):
+            self.calls += 1
+            return await super().assess(text)
+
+    async def forbidden_sleep(_seconds):
+        pytest.fail("A valid answer must go directly to the unchanged quality gate")
+
+    assessor = Assessor(easy_profile())
+    row, _ = asyncio.run(module.analyse_with_quota_wait(assessor, "task", sleep=forbidden_sleep))
+    assert row["levels"]["reasoning"] == 1 and assessor.calls == 1
+
+
+@pytest.mark.parametrize(
+    "flag,value",
+    [
+        ("--rate-limit-retries", "3"),
+        ("--rate-limit-retries", "-1"),
+        ("--rate-limit-wait", "0"),
+        ("--rate-limit-wait", "nan"),
+        ("--rate-limit-wait", "301"),
+    ],
+)
+def test_invalid_quota_arguments_stop_before_any_run(monkeypatch, flag, value):
+    module = runner()
+    monkeypatch.setattr(
+        module.sys,
+        "argv",
+        ["run_quality_eval.py", "run", "--provider", "groq", "--model", "test", flag, value],
+    )
+    monkeypatch.setattr(module, "run", lambda _args: pytest.fail("Invalid policy must not run"))
+    with pytest.raises(SystemExit) as error:
+        module.main()
+    assert error.value.code == 2
+
+
+def test_quality_workflow_serializes_and_paces_evaluation_key():
+    import yaml
+
+    workflow = yaml.safe_load((ROOT / ".github/workflows/quality-eval.yml").read_text())
+    assert workflow["concurrency"]["group"] == "quality-eval-shared-evaluation-key"
+    assert workflow["concurrency"]["cancel-in-progress"] is False
+    job = workflow["jobs"]["quality-eval"]
+    assert job["timeout-minutes"] == "${{ inputs.full && 120 || 30 }}"
+    step = next(item for item in job["steps"] if item.get("name") == "Run the evaluation")
+    assert "--pause 65 --rate-limit-retries 2 --rate-limit-wait 65" in step["run"]
+    assert 'exit "$code"' in step["run"]  # quota exhaustion/regression remains a failed job
+
+
+def test_measurement_workflow_uses_the_same_evaluation_concurrency_group():
+    import yaml
+
+    workflows = [
+        yaml.safe_load((ROOT / ".github/workflows" / name).read_text())
+        for name in ("quality-eval.yml", "measure-models.yml")
+    ]
+    assert workflows[0]["concurrency"] == workflows[1]["concurrency"]

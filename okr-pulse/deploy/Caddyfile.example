@@ -1,0 +1,15 @@
+# OKR Pulse: static files copied here by the GitHub workflow.
+okr.example.com {
+	root * /srv/okr-pulse
+	file_server
+	encode gzip
+
+	# Data changes daily: never cache it for long.
+	@data path /data/*
+	header @data Cache-Control "no-cache"
+
+	# Optional: keep the dashboard private. Create the hash with: caddy hash-password
+	# basic_auth {
+	# 	team <hash>
+	# }
+}

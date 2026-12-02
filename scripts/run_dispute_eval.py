@@ -24,13 +24,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
 
 from app import quality_eval as qe  # noqa: E402
+from app.eval_settings import evaluation_settings  # noqa: E402
 from app.learning_experience import JUDGE_VERSION, JudgeVerdict, judge_prompt  # noqa: E402
 from app.prompt_builder import load_rubric  # noqa: E402
 from app.providers import Settings, structured_call  # noqa: E402
-from pydantic import SecretStr  # noqa: E402
 
 SET = Path(__file__).resolve().parent.parent / "backend" / "eval" / "dispute" / "dispute-set-1.json"
-NEEDS_KEY = {"groq": "groq_api_key", "openai": "openai_api_key", "claude": "anthropic_api_key"}
 MAX_FALSE = 0.10
 MIN_TRUE = 0.80
 
@@ -52,11 +51,9 @@ def score(results: list[dict]) -> dict:
 
 def settings_for(provider: str, model: str, environ: dict[str, str]) -> Settings:
     """The model under test, on the evaluation key when the provider has one (never production)."""
-    settings = Settings().model_copy(update={f"{provider}_model": model})
-    key = qe.dev_key(provider, environ)  # raises NoDevKey rather than use the production key
-    if key is not None:
-        settings = settings.model_copy(update={NEEDS_KEY[provider]: SecretStr(key)})
-    return settings
+    return evaluation_settings(provider, environ=environ).model_copy(
+        update={f"{provider}_model": model}
+    )
 
 
 async def run(provider: str, model: str, runs: int, settings: Settings) -> dict:

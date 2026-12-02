@@ -9,7 +9,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
 from app.coaching import GroqCoach  # noqa: E402
-from app.providers import ProviderFailure, Settings  # noqa: E402
+from app.eval_settings import evaluation_settings  # noqa: E402
+from app.providers import ProviderFailure  # noqa: E402
+from app.quality_eval import NoDevKey  # noqa: E402
 
 
 async def main():
@@ -21,7 +23,7 @@ async def main():
         help="Include synthetic opted-in text to check provisional prompt analysis",
     )
     args = parser.parse_args()
-    settings = Settings()
+    settings = evaluation_settings("groq")
     if not settings.groq_model or not settings.groq_api_key.get_secret_value():
         print(json.dumps({"status": "failed", "error": "project_default_not_configured"}))
         return 1
@@ -79,4 +81,8 @@ async def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(asyncio.run(main()))
+    try:
+        raise SystemExit(asyncio.run(main()))
+    except NoDevKey as missing:
+        print(f"NOT RUN: {missing}", file=sys.stderr)
+        raise SystemExit(3) from None

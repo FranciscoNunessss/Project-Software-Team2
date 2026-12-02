@@ -70,7 +70,8 @@ requires its own approved design before scaling. No production settings are chan
 Migration `018_llm_calls.sql` adds the core `llm_calls` table. Each UUID identifies one
 attempt; retries are separate rows because they may consume tokens independently. Fields:
 provider, model, operation, status, timestamps, admission wait/duration, reported input,
-output/total tokens, usage completeness and a safe error code. No user/session identifier,
+output/total tokens, usage completeness and a safe error code. I7 adds `first_output_ms`
+(migration 019, see `I7-streaming-first-text.md`). No user/session identifier,
 prompt, answer, credential, credential digest or provider response body is stored.
 Error codes are restricted to an allowlist; arbitrary relay/client error strings become
 `provider_unavailable` rather than being persisted or exported as if they were metadata.

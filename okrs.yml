@@ -69,6 +69,7 @@ key_results:
     glob: backend/eval/review/**/score.json
     json_path: result.correct
     require: { path: result.status, equals: measured }
+    provisional: { kind: quality_eval_agreement }
     unit: "/20"
     start_week: 7
     checkpoints:
@@ -91,6 +92,7 @@ key_results:
     type: json_file
     glob: backend/eval/quality/reports/*-savings.json
     json_path: ratio_percent
+    provisional: { kind: quality_eval_savings }
     unit: "% of top-tier cost"
     direction: lower
     baseline: 100
@@ -183,6 +185,7 @@ key_results:
     measure: share_with_tag
     with_tag: specific
     judged: [specific, generic]
+    provisional: { kind: educator_specificity }
     unit: "% of patterns built"
     start_week: 7
     checkpoints:
@@ -211,10 +214,12 @@ key_results:
     objective_id: T3
     title: Each process change is tried and closed (adopted or dropped) within two weeks
     owner: Francisco Velhinho
-    # Automatic once ClickUp is connected: every process change (PD-xx) is a ClickUp task tagged
-    # "process-change"; it counts when it is closed (adopted or dropped) within 14 days of its start.
+    # Automatic: every process change is a ClickUp task tagged "process" and named "(PD-xx)" or
+    # "PROC-xx"; it counts when it is closed (adopted or dropped) within 14 days of its start.
+    # Read live with the CLICKUP_TOKEN secret, else from okr-pulse/clickup-export.json.
     type: clickup
-    tag: process-change
+    tag: process
+    name_pattern: '\(PD-\d+\)|^PROC-\d+'
     measure: closed_within_days
     days: 14
     unit: "% of changes"

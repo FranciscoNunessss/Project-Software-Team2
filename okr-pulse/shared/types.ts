@@ -35,6 +35,20 @@ export interface EvidenceDef {
   url?: string;
 }
 
+/** A real measurement that points at the KR without being its official measure. */
+export interface ProvisionalDef {
+  kind: 'quality_eval_savings' | 'quality_eval_agreement' | 'educator_specificity';
+}
+
+export interface Provisional {
+  value: number;
+  unit: string;
+  label: string;
+  note: string;
+  url?: string;
+  updated: string;
+}
+
 interface KRBase {
   id: string;
   objective_id: string;
@@ -51,6 +65,7 @@ interface KRBase {
   due?: string;
   checkpoints?: CheckpointDef[];
   evidence?: EvidenceDef[];
+  provisional?: ProvisionalDef;
 }
 
 export interface IssuesKR extends KRBase {
@@ -154,6 +169,8 @@ export interface ReportedKR extends KRBase, Fallback {
 export interface ClickUpKR extends KRBase, Fallback {
   type: 'clickup';
   tag: string;
+  /** Only tasks whose name matches this regular expression (e.g. process changes named PD-xx or PROC-xx). */
+  name_pattern?: string;
   measure: 'closed_within_days' | 'share_with_tag';
   days?: number;
   with_tag?: string;
@@ -251,6 +268,8 @@ export interface KRResult {
   error?: string;
   /** How the value was obtained: 'auto' (GitHub, tests, files), 'reported' (issue form), 'manual' (okrs.yml). */
   source?: 'auto' | 'reported' | 'manual';
+  /** Shown next to the KR, never used for its progress or status. */
+  provisional?: Provisional;
   evidence: Evidence[];
 }
 

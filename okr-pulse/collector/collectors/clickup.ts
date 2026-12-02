@@ -6,6 +6,8 @@
 //                                per built pattern, tagged "specific" or "generic" by the client).
 // Without a token, or with no tagged task, an "OKR measurement" issue or the okrs.yml value is shown.
 
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { daysBetween, toISODate } from '../../shared/calendar';
 import type { ClickUpKR } from '../../shared/types';
 import { reportOrFallback } from './reported';
@@ -22,7 +24,7 @@ export interface ClickUpTask {
   closedOn: string | null;
 }
 
-interface RawTask {
+export interface RawTask {
   name: string;
   url: string;
   tags?: { name: string }[];
@@ -76,12 +78,34 @@ async function fetchTagged(workspace: string, tag: string, token: string): Promi
   return out;
 }
 
-export async function collectClickUp(kr: ClickUpKR, ctx: CollectContext): Promise<Measurement> {
+/** Committed copy of the tagged ClickUp tasks, used while the CLICKUP_TOKEN secret is not set. */
+export const EXPORT_FILE = 'okr-pulse/clickup-export.json';
+
+interface ClickUpExport {
+  exported_at: string;
+  tasks: RawTask[];
+}
+
+async function loadTasks(kr: ClickUpKR, ctx: CollectContext): Promise<{ tasks: ClickUpTask[]; from: string } | null> {
   const token = process.env.CLICKUP_TOKEN;
   const workspace = ctx.config.clickup_workspace;
-  if (!token || !workspace) return reportOrFallback(kr, ctx, 'ClickUp not connected (CLICKUP_TOKEN secret not set)');
-  const tasks = await ctx.cache.get(`clickup:${kr.tag}`, () => fetchTagged(workspace, kr.tag, token));
-  if (tasks.length === 0) return reportOrFallback(kr, ctx, `No ClickUp task tagged "${kr.tag}" yet`);
+  if (token && workspace) {
+    return { tasks: await ctx.cache.get(`clickup:${kr.tag}`, () => fetchTagged(workspace, kr.tag, token)), from: 'ClickUp' };
+  }
+  const path = join(ctx.repoRoot, EXPORT_FILE);
+  if (!existsSync(path)) return null;
+  const data = JSON.parse(readFileSync(path, 'utf8')) as ClickUpExport;
+  const tasks = data.tasks.map(toTask).filter((t) => t.tags.includes(kr.tag.toLowerCase()));
+  return { tasks, from: `the ClickUp export of ${data.exported_at.slice(0, 10)}` };
+}
+
+export async function collectClickUp(kr: ClickUpKR, ctx: CollectContext): Promise<Measurement> {
+  const loaded = await loadTasks(kr, ctx);
+  if (!loaded) return reportOrFallback(kr, ctx, 'ClickUp not connected (CLICKUP_TOKEN secret not set) and no export committed');
+  const re = kr.name_pattern ? new RegExp(kr.name_pattern) : null;
+  const tasks = re ? loaded.tasks.filter((t) => re.test(t.name)) : loaded.tasks;
+  if (tasks.length === 0) return reportOrFallback(kr, ctx, `No ClickUp task tagged "${kr.tag}"${re ? ' with a matching name' : ''} yet`);
+  const from = ` Source: ${loaded.from}.`;
 
   if (kr.measure === 'closed_within_days') {
     const days = kr.days ?? 14;
@@ -98,7 +122,8 @@ export async function collectClickUp(kr: ClickUpKR, ctx: CollectContext): Promis
       })),
       note:
         `${r.inTime.length} of ${r.due.length} process changes closed within ${days} days` +
-        (r.waiting ? `; ${r.waiting} still within their ${days} days.` : '.'),
+        (r.waiting ? `; ${r.waiting} still within their ${days} days.` : '.') +
+        from,
     };
   }
 
@@ -109,6 +134,6 @@ export async function collectClickUp(kr: ClickUpKR, ctx: CollectContext): Promis
     source: 'auto',
     updated: ctx.today,
     evidence: tasks.map((t) => ({ kind: 'link' as const, title: t.name, url: t.url, meta: judged.find((j) => t.tags.includes(j)) ?? 'not judged yet' })),
-    note: `${r.yes.length} of ${r.decided.length} judged tasks tagged "${kr.with_tag}"; ${tasks.length - r.decided.length} not judged yet.`,
+    note: `${r.yes.length} of ${r.decided.length} judged tasks tagged "${kr.with_tag}"; ${tasks.length - r.decided.length} not judged yet.${from}`,
   };
 }

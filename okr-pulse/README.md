@@ -169,8 +169,21 @@ and `evidence` (a list of `{title, url}` links shown in the KR details).
 | KR2.1 | `test_usage_histories.py` run by the workflow | nothing |
 | KR2.2 | `test_simulated_profiles.py` run by the workflow | nothing |
 | KR2.3 | ClickUp tasks tagged `client-review` | tag each pattern's task `specific` or `generic` from the client's answer |
+
+**ClickUp without the token.** Until the repository owner adds `CLICKUP_TOKEN`, the
+collector reads `okr-pulse/clickup-export.json`, a dated copy of the tagged tasks. Refresh it
+by exporting again (for example from a Claude session with the ClickUp connector); never edit
+the values by hand.
+
+**Provisional indicators.** KR1.1, KR1.2 and KR2.3 also show a dashed "Provisório" line: a real
+measurement that points at the KR but is not its official measure, so it never changes the
+KR's progress or status. KR1.1: task levels matching the team labels in the latest Quality
+evaluation run (production model). KR1.2: the recommended models priced against the top model
+on that run's token counts (catalogue prices, same tokens on both sides). KR2.3: the share of
+the Educator's explanations of a detected pattern that quote the user's own numbers (latest
+report in `backend/eval/educator/reports/`). Each line links to its source.
 | KR3.1, KR3.3 | GitHub pull requests | nothing |
-| KR3.2 | ClickUp tasks tagged `process-change` | one task per PD-xx change, closed when adopted or dropped |
+| KR3.2 | ClickUp tasks tagged `process` and named `(PD-xx)` or `PROC-xx` | close the task when the change is adopted or dropped |
 
 While a source has nothing yet, the newest **New issue → OKR measurement** report for the KR
 is shown (newest report by someone with write access; close as *not planned* to withdraw),

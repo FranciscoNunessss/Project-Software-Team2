@@ -182,3 +182,52 @@ describe('json_file count (KR1.3 sessions)', () => {
     expect(meets({ participant: { developer: false } }, require)).toBe(false);
   });
 });
+
+import { cataloguePrices, savingsRatio, specificity } from '../collector/collectors/provisional';
+
+describe('provisional indicators', () => {
+  it('KR1.2: prices the recommended model against the top model on the same tokens', () => {
+    const prices = cataloguePrices({
+      cards: [
+        { id: 'cheap', facts: { price_in_per_mtok: 0.1, price_out_per_mtok: 0.2 } },
+        { id: 'top', facts: { price_in_per_mtok: 2, price_out_per_mtok: 10 } },
+        { id: 'local', facts: { local: true } },
+        { id: 'demo', illustrative: true, facts: { price_in_per_mtok: 1, price_out_per_mtok: 1 } },
+      ],
+    });
+    const top = { in: 2, out: 10 };
+    const tokens = { input_tokens: 1_000_000, output_tokens: 1_000_000 };
+    const r = savingsRatio(
+      [
+        { task: 'a', recommended: 'top', tokens },
+        { task: 'b', recommended: 'local', tokens },
+        { task: 'c', recommended: 'demo', tokens },
+        { task: 'a', repeat: 1, recommended: 'cheap', tokens },
+      ],
+      prices,
+      top,
+    );
+    expect(r.ratio).toBe(50); // 12 / 24
+    expect(r.priced).toBe(2);
+    expect(r.unpriced).toEqual(['c']);
+  });
+
+  it('KR2.3: an explanation is specific when it quotes the user\'s numbers', () => {
+    const row = (explanation: string) => ({ history: 'h', verdict: { over_provisioning: 'detected', under_provisioning: 'not_detected' }, report: { patterns: { over_provisioning: { explanation } } } });
+    const s = specificity([row('In 78% of your choices (7 out of 9) you chose a larger model.'), row('You often pick bigger models.')]);
+    expect(s).toEqual({ value: 50, detected: 2, specific: 1 });
+  });
+});
+
+describe('KR3.2 from the committed ClickUp export', () => {
+  it('matches process changes by name and counts PD-43 as closed in time', async () => {
+    const { readFileSync } = await import('node:fs');
+    const data = JSON.parse(readFileSync(resolve(__dirname, '../clickup-export.json'), 'utf8'));
+    const re = /\(PD-\d+\)|^PROC-\d+/;
+    const tasks = data.tasks.map(toTask).filter((t: ClickUpTask) => re.test(t.name));
+    const r = closedWithin(tasks, 14, '2026-12-02');
+    expect(r.value).toBe(100); // PD-43: 11 → 16 Nov
+    expect(r.waiting).toBe(2); // PROC-10 and PROC-11, opened 18 Nov
+    expect(closedWithin(tasks, 14, '2026-12-03').value).toBe(33.3);
+  });
+});

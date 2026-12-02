@@ -147,6 +147,13 @@
           ]
         },
         "tag": { "type": "string", "minLength": 1 },
+        "name_pattern": { "type": "string", "minLength": 1 },
+        "provisional": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "enum": ["quality_eval_savings", "quality_eval_agreement", "educator_specificity"] } }
+        },
         "measure": { "enum": ["closed_within_days", "share_with_tag"] },
         "days": { "type": "integer", "minimum": 1 },
         "with_tag": { "type": "string", "minLength": 1 },

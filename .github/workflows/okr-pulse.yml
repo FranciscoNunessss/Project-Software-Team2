@@ -59,6 +59,9 @@ jobs:
       github.event_name != 'pull_request' &&
       (github.event_name != 'issues' || contains(github.event.issue.labels.*.name, 'okr-measurement'))
     runs-on: ubuntu-latest
+    env:
+      # Job-level, so the deploy step's `if` can read it (a step cannot test its own env or a secret).
+      OKR_DEPLOY_ENABLED: ${{ secrets.OKR_DEPLOY_HOST != '' }}
     services:
       # The Educator tests behind KR2.1 run against a throwaway database, as in ci.yml.
       postgres:
@@ -156,7 +159,7 @@ jobs:
           SSH_KEY: ${{ secrets.OKR_DEPLOY_SSH_KEY }}
           KNOWN_HOSTS: ${{ secrets.OKR_DEPLOY_KNOWN_HOSTS }}
           TARGET: ${{ vars.OKR_DEPLOY_PATH || '/srv/okr-pulse' }}
-        if: env.HOST != ''
+        if: env.OKR_DEPLOY_ENABLED == 'true'
         run: |
           install -m 700 -d ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/okr_deploy && chmod 600 ~/.ssh/okr_deploy

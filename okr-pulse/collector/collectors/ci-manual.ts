@@ -35,6 +35,7 @@ export const collectCi: Collector<CiKR> = async (kr, ctx) => {
 
 export const collectManual: Collector<ManualKR> = async (kr) => ({
   current: kr.value,
+  source: 'manual',
   evidence: [],
   note: kr.note,
   confidence: kr.confidence,

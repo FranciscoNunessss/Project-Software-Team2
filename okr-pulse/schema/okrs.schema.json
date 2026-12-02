@@ -9,6 +9,7 @@
     "version": { "const": 1 },
     "repo": { "type": "string", "pattern": "^[\\w.-]+/[\\w.-]+$", "description": "owner/name" },
     "branch": { "type": "string", "minLength": 1, "description": "Integration branch the collector reads (default: develop)" },
+    "clickup_workspace": { "type": "string", "pattern": "^[0-9]+$", "description": "ClickUp workspace id for type: clickup KRs" },
     "semester": {
       "type": "object",
       "additionalProperties": false,
@@ -64,6 +65,12 @@
   },
   "definitions": {
     "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$" },
+    "condition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "equals"],
+      "properties": { "path": { "type": "string" }, "equals": { "type": ["string", "number", "boolean"] } }
+    },
     "weekRange": {
       "type": "array",
       "items": { "type": "integer", "minimum": 1 },
@@ -77,7 +84,7 @@
         "id": { "$ref": "#/definitions/id" },
         "objective_id": { "$ref": "#/definitions/id" },
         "title": { "type": "string", "minLength": 1 },
-        "type": { "enum": ["issues", "milestone", "prs", "pr_reviews", "docs", "ci", "manual"] },
+        "type": { "enum": ["issues", "milestone", "prs", "pr_reviews", "docs", "ci", "manual", "ai_disclosure", "review_findings", "junit", "json_file", "reported", "clickup"] },
         "owner": { "type": "string" },
         "proposed": { "type": "boolean" },
         "unit": { "type": "string" },
@@ -132,6 +139,37 @@
         "artifact": { "type": "string" },
         "file": { "type": "string" },
         "json_path": { "type": "string" },
+        "glob": { "type": "string", "minLength": 1, "description": "json_file: repository path glob of the result files (newest name wins)" },
+        "require": {
+          "oneOf": [
+            { "$ref": "#/definitions/condition" },
+            { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/condition" } }
+          ]
+        },
+        "tag": { "type": "string", "minLength": 1 },
+        "name_pattern": { "type": "string", "minLength": 1 },
+        "provisional": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "enum": ["quality_eval_savings", "quality_eval_agreement", "educator_specificity"] } }
+        },
+        "measure": { "enum": ["closed_within_days", "share_with_tag"] },
+        "days": { "type": "integer", "minimum": 1 },
+        "with_tag": { "type": "string", "minLength": 1 },
+        "judged": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "count": { "type": "boolean", "description": "json_file: count the matching files that meet `require` instead of reading a number" },
+        "groups": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "pattern"],
+            "properties": { "name": { "type": "string" }, "pattern": { "type": "string" } }
+          }
+        },
+        "controls": { "type": "string", "description": "junit: regular expression of the control tests that must exist and pass" },
         "branch": { "type": "string" },
         "value": { "type": ["number", "null"] },
         "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
@@ -149,7 +187,11 @@
         { "if": { "properties": { "type": { "const": "pr_reviews" } } }, "then": { "required": ["baseline_weeks"] } },
         { "if": { "properties": { "type": { "const": "docs" } } }, "then": { "required": ["files"] } },
         { "if": { "properties": { "type": { "const": "ci" } } }, "then": { "required": ["workflow", "artifact", "file", "json_path"] } },
-        { "if": { "properties": { "type": { "const": "manual" } } }, "then": { "required": ["value"] } }
+        { "if": { "properties": { "type": { "const": "manual" } } }, "then": { "required": ["value"] } },
+        { "if": { "properties": { "type": { "const": "junit" } } }, "then": { "required": ["file", "groups"] } },
+        { "if": { "properties": { "type": { "const": "json_file" } } }, "then": { "required": ["glob"], "anyOf": [{ "required": ["json_path"] }, { "required": ["count"] }] } },
+        { "if": { "properties": { "type": { "const": "clickup" } } }, "then": { "required": ["tag", "measure"] } },
+        { "if": { "required": ["measure"], "properties": { "measure": { "const": "share_with_tag" } } }, "then": { "required": ["with_tag"] } }
       ]
     }
   }

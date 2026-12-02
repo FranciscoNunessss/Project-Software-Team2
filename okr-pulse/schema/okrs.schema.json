@@ -77,7 +77,7 @@
         "id": { "$ref": "#/definitions/id" },
         "objective_id": { "$ref": "#/definitions/id" },
         "title": { "type": "string", "minLength": 1 },
-        "type": { "enum": ["issues", "milestone", "prs", "pr_reviews", "docs", "ci", "manual"] },
+        "type": { "enum": ["issues", "milestone", "prs", "pr_reviews", "docs", "ci", "manual", "ai_disclosure", "review_findings", "junit", "json_file", "reported"] },
         "owner": { "type": "string" },
         "proposed": { "type": "boolean" },
         "unit": { "type": "string" },
@@ -132,6 +132,24 @@
         "artifact": { "type": "string" },
         "file": { "type": "string" },
         "json_path": { "type": "string" },
+        "glob": { "type": "string", "minLength": 1, "description": "json_file: repository path glob of the result files (newest name wins)" },
+        "require": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["path", "equals"],
+          "properties": { "path": { "type": "string" }, "equals": { "type": ["string", "number", "boolean"] } }
+        },
+        "groups": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "pattern"],
+            "properties": { "name": { "type": "string" }, "pattern": { "type": "string" } }
+          }
+        },
+        "controls": { "type": "string", "description": "junit: regular expression of the control tests that must exist and pass" },
         "branch": { "type": "string" },
         "value": { "type": ["number", "null"] },
         "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
@@ -149,7 +167,9 @@
         { "if": { "properties": { "type": { "const": "pr_reviews" } } }, "then": { "required": ["baseline_weeks"] } },
         { "if": { "properties": { "type": { "const": "docs" } } }, "then": { "required": ["files"] } },
         { "if": { "properties": { "type": { "const": "ci" } } }, "then": { "required": ["workflow", "artifact", "file", "json_path"] } },
-        { "if": { "properties": { "type": { "const": "manual" } } }, "then": { "required": ["value"] } }
+        { "if": { "properties": { "type": { "const": "manual" } } }, "then": { "required": ["value"] } },
+        { "if": { "properties": { "type": { "const": "junit" } } }, "then": { "required": ["file", "groups"] } },
+        { "if": { "properties": { "type": { "const": "json_file" } } }, "then": { "required": ["glob", "json_path"] } }
       ]
     }
   }

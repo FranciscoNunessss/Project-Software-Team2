@@ -6,9 +6,9 @@ spec below goes to G1 before any code is written.
 
 ## Calendar
 
-From `okrs.yml` (week 1 starts Monday 14 Sep 2026), so week 12 is **Mon 30 Nov to Sun 6 Dec**, week 13
-is 7 to 13 Dec, week 14 is 14 to 20 Dec, week 15 is 21 to 27 Dec. If the course calendar has a break,
-these dates move; the order does not.
+From `okrs.yml` (week 1 starts Monday 7 Sep 2026, corrected on 2 Dec 2026 from 14 Sep), so week 12 was
+Mon 23 to Sun 29 Nov, week 13 is **Mon 30 Nov to Sun 6 Dec**, week 14 is 7 to 13 Dec and week 15 is
+14 to 20 Dec. If the course calendar has a break, these dates move; the order does not.
 
 ## Step 1: inputs per task (W12 tasks)
 

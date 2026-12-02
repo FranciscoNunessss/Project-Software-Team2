@@ -16,6 +16,10 @@ on:
     branches: [develop]
   pull_request:
     paths: ["okrs.yml", "okr-pulse/**", ".github/workflows/okr-pulse.yml"]
+  # A KR owner filed or corrected an "OKR measurement" issue: refresh the dashboard now.
+  # (Issue events, like the schedule, only fire for the copy of this file on main.)
+  issues:
+    types: [opened, edited, labeled]
   workflow_dispatch:
 
 permissions:
@@ -51,8 +55,22 @@ jobs:
       - run: npm run mock && npm run build
 
   collect:
-    if: github.event_name != 'pull_request'
+    if: >-
+      github.event_name != 'pull_request' &&
+      (github.event_name != 'issues' || contains(github.event.issue.labels.*.name, 'okr-measurement'))
     runs-on: ubuntu-latest
+    services:
+      # The Educator tests behind KR2.1 run against a throwaway database, as in ci.yml.
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_DB: adaptai
+          POSTGRES_USER: adaptai
+          POSTGRES_PASSWORD: adaptai
+        ports: ["55432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U adaptai -d adaptai"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     permissions:
       contents: write # push snapshots to the data branch
       issues: read
@@ -77,6 +95,19 @@ jobs:
       - name: Validate okrs.yml
         working-directory: okr-pulse
         run: npm run validate
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Run the Educator pattern tests (KR2.1)
+        env:
+          ADAPTAI_TEST_DATABASE_URL: postgresql://adaptai:adaptai@127.0.0.1:55432/adaptai
+        run: |
+          uv sync --locked
+          mkdir -p okr-pulse/out
+          # A failing test must not stop the collection: the KR then shows fewer patterns.
+          uv run python -m pytest -q backend/tests/test_usage_histories.py --junitxml=okr-pulse/out/junit-educator.xml || true
 
       - name: Check out the data branch
         run: |

@@ -17,6 +17,8 @@ import { collectCi, collectManual } from './collectors/ci-manual';
 import { collectDocs, docHealth } from './collectors/docs';
 import { collectIssues, collectMilestone, collectPrs } from './collectors/github-items';
 import { collectPrReviews } from './collectors/pr-reviews';
+import { collectAiDisclosure, collectJunit, collectReviewFindings } from './collectors/automatic';
+import { collectJsonFile, collectReported } from './collectors/reported';
 import type { CollectContext, Collector, Measurement } from './collectors/types';
 import { createClient, RunCache } from './github';
 import { writeSnapshot } from './io';
@@ -32,6 +34,11 @@ const COLLECTORS: { [T in KRDef['type']]: Collector<Extract<KRDef, { type: T }>>
   docs: collectDocs,
   ci: collectCi,
   manual: collectManual,
+  ai_disclosure: collectAiDisclosure,
+  review_findings: collectReviewFindings,
+  junit: collectJunit,
+  json_file: collectJsonFile,
+  reported: collectReported,
 };
 
 async function main() {
@@ -83,7 +90,7 @@ async function main() {
       const collect = COLLECTORS[kr.type] as Collector;
       const m: Measurement = await collect(kr, ctx);
       measurements[kr.id] = m;
-      console.log(`  ${kr.id.padEnd(8)} ${kr.type.padEnd(10)} ${m.current ?? '—'}${m.note ? `  (${m.note})` : ''}`);
+      console.log(`  ${kr.id.padEnd(8)} ${kr.type.padEnd(16)} ${m.current ?? '—'}${m.note ? `  (${m.note})` : ''}`);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       measurements[kr.id] = { error: msg };

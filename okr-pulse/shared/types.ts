@@ -3,7 +3,19 @@
 
 // ---------- okrs.yml (after validation) ----------
 
-export type KRType = 'issues' | 'milestone' | 'prs' | 'pr_reviews' | 'docs' | 'ci' | 'manual';
+export type KRType =
+  | 'issues'
+  | 'milestone'
+  | 'prs'
+  | 'pr_reviews'
+  | 'docs'
+  | 'ci'
+  | 'manual'
+  | 'ai_disclosure'
+  | 'review_findings'
+  | 'junit'
+  | 'json_file'
+  | 'reported';
 export type Direction = 'higher' | 'lower';
 export type Pace = 'linear' | 'constant';
 
@@ -86,7 +98,62 @@ export interface ManualKR extends KRBase {
   updated?: string;
 }
 
-export type KRDef = IssuesKR | MilestoneKR | PrsKR | PrReviewsKR | DocsKR | CiKR | ManualKR;
+/** Fallback typed into okrs.yml, used until the automatic source has a value. */
+interface Fallback {
+  value?: number | null;
+  confidence?: number;
+  note?: string;
+  updated?: string;
+}
+
+/** % of merged pull requests (since start_week) that disclose AI assistance (KR3.1). */
+export interface AiDisclosureKR extends KRBase {
+  type: 'ai_disclosure';
+  base?: string;
+}
+/** % of merged AI-assisted pull requests (since start_week) with ≥1 written human review finding (KR3.3). */
+export interface ReviewFindingsKR extends KRBase {
+  type: 'review_findings';
+  base?: string;
+}
+export interface JunitGroup {
+  name: string;
+  /** Regular expression matched against "classname.name" of each test case. */
+  pattern: string;
+}
+/** Number of test groups that all pass in a JUnit XML report; gated by control tests (KR2.1). */
+export interface JunitKR extends KRBase {
+  type: 'junit';
+  file: string;
+  groups: JunitGroup[];
+  controls?: string;
+}
+/** A number read from the newest committed JSON file matching a glob (KR1.1, KR1.2). */
+export interface JsonFileKR extends KRBase, Fallback {
+  type: 'json_file';
+  glob: string;
+  json_path: string;
+  /** Optional: only files where this path equals the given value count (e.g. result.status = measured). */
+  require?: { path: string; equals: string | number | boolean };
+}
+/** Value reported by the KR owner through the "OKR measurement" issue form (label okr-measurement). */
+export interface ReportedKR extends KRBase, Fallback {
+  type: 'reported';
+}
+
+export type KRDef =
+  | IssuesKR
+  | MilestoneKR
+  | PrsKR
+  | PrReviewsKR
+  | DocsKR
+  | CiKR
+  | ManualKR
+  | AiDisclosureKR
+  | ReviewFindingsKR
+  | JunitKR
+  | JsonFileKR
+  | ReportedKR;
 
 export interface ObjectiveDef {
   id: string;
@@ -159,6 +226,8 @@ export interface KRResult {
   note?: string;
   updated?: string;
   error?: string;
+  /** How the value was obtained: 'auto' (GitHub, tests, files), 'reported' (issue form), 'manual' (okrs.yml). */
+  source?: 'auto' | 'reported' | 'manual';
   evidence: Evidence[];
 }
 

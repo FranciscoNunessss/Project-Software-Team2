@@ -34,6 +34,7 @@ export interface PullSummary {
   mergedAt: string | null;
   labels: string[];
   author: string;
+  body: string;
 }
 
 export interface RepoRef {
@@ -62,6 +63,7 @@ export function listPulls(gh: GH, ref: RepoRef, cache: RunCache): Promise<PullSu
       mergedAt: p.merged_at,
       labels: p.labels.map((l) => l.name ?? '').filter(Boolean),
       author: p.user?.login ?? '',
+      body: p.body ?? '',
     }));
   });
 }
@@ -69,9 +71,65 @@ export function listPulls(gh: GH, ref: RepoRef, cache: RunCache): Promise<PullSu
 export function listReviews(gh: GH, ref: RepoRef, cache: RunCache, pull: number) {
   return cache.get(`reviews:${pull}`, () =>
     gh.paginate(gh.rest.pulls.listReviews, { ...ref, pull_number: pull, per_page: 100 }).then((rs) =>
-      rs.map((r) => ({ state: r.state, login: r.user?.login ?? '' })),
+      rs.map((r) => ({ state: r.state, login: r.user?.login ?? '', bot: r.user?.type === 'Bot', body: r.body ?? '', url: r.html_url })),
     ),
   );
+}
+
+export interface WrittenComment {
+  login: string;
+  bot: boolean;
+  body: string;
+  url: string;
+}
+
+/** Inline review comments and conversation comments on a pull request. */
+export function listPullComments(gh: GH, ref: RepoRef, cache: RunCache, pull: number): Promise<WrittenComment[]> {
+  return cache.get(`comments:${pull}`, async () => {
+    const [inline, conversation] = await Promise.all([
+      gh.paginate(gh.rest.pulls.listReviewComments, { ...ref, pull_number: pull, per_page: 100 }),
+      gh.paginate(gh.rest.issues.listComments, { ...ref, issue_number: pull, per_page: 100 }),
+    ]);
+    return [...inline, ...conversation].map((c) => ({
+      login: c.user?.login ?? '',
+      bot: c.user?.type === 'Bot',
+      body: c.body ?? '',
+      url: c.html_url,
+    }));
+  });
+}
+
+export interface IssueSummary {
+  number: number;
+  title: string;
+  url: string;
+  body: string;
+  author: string;
+  createdAt: string;
+  state: string;
+  /** 'not_planned' when closed as not planned (a withdrawn report). */
+  stateReason: string | null;
+  /** OWNER, MEMBER, COLLABORATOR, CONTRIBUTOR, NONE… */
+  association: string;
+}
+
+export function listIssuesWithLabel(gh: GH, ref: RepoRef, cache: RunCache, label: string): Promise<IssueSummary[]> {
+  return cache.get(`issues:${label}`, async () => {
+    const items = await gh.paginate(gh.rest.issues.listForRepo, { ...ref, state: 'all', labels: label, per_page: 100 });
+    return items
+      .filter((i) => !i.pull_request)
+      .map((i) => ({
+        number: i.number,
+        title: i.title,
+        url: i.html_url,
+        body: i.body ?? '',
+        author: i.user?.login ?? '',
+        createdAt: i.created_at,
+        state: i.state,
+        stateReason: i.state_reason ?? null,
+        association: i.author_association ?? 'NONE',
+      }));
+  });
 }
 
 export function listPullFiles(gh: GH, ref: RepoRef, cache: RunCache, pull: number): Promise<string[]> {

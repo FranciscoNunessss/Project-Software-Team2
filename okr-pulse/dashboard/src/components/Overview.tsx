@@ -137,6 +137,12 @@ function KRDetail({ kr, id }: { kr: KRResult; id: string }) {
             <dd className="tabular">{Math.round(kr.confidence * 100)}%</dd>
           </div>
         )}
+        {kr.source && (
+          <div>
+            <dt className="text-ink-3">{t.source}</dt>
+            <dd>{t.sources[kr.source]}</dd>
+          </div>
+        )}
         {kr.updated && (
           <div>
             <dt className="text-ink-3">{t.lastValue}</dt>

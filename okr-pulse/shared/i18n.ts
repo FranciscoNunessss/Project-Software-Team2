@@ -75,6 +75,13 @@ const ptPT = {
   weeklyAll: 'Todos os resultados-chave',
   weeklyDashboard: 'Painel',
   delta: 'Δ',
+  // past weeks and value sources
+  viewingWeek: (w: number, d: string) => `A ver a semana ${w} (dados de ${d})`,
+  backToCurrent: 'Voltar à semana atual',
+  pickWeekHint: 'Clique numa semana passada para ver os valores dessa semana',
+  noDataForWeek: 'Sem dados guardados para esta semana',
+  source: 'Origem',
+  sources: { auto: 'Automático', reported: 'Reportado (issue)', manual: 'Manual (okrs.yml)' } as Record<'auto' | 'reported' | 'manual', string>,
 };
 
 export type Strings = typeof ptPT;
@@ -141,6 +148,12 @@ const en: Strings = {
   weeklyNoData: 'No measured value',
   weeklyAll: 'All key results',
   weeklyDashboard: 'Dashboard',
+  viewingWeek: (w, d) => `Viewing week ${w} (data from ${d})`,
+  backToCurrent: 'Back to the current week',
+  pickWeekHint: 'Click a past week to see the values of that week',
+  noDataForWeek: 'No data saved for this week',
+  source: 'Source',
+  sources: { auto: 'Automatic', reported: 'Reported (issue)', manual: 'Manual (okrs.yml)' },
 };
 
 export const STRINGS: Record<Lang, Strings> = { 'pt-PT': ptPT, en };

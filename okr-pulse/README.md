@@ -145,18 +145,31 @@ with a written reason. Record that in the charter as well.
 | `pr_reviews` | % fewer "changes requested" reviews per PR vs a baseline window | `baseline_weeks: [a, b]` | `base`, `match: {label, ai_trailer}`, `window_weeks` (default 2) |
 | `docs` | each file exists + % of Markdown checkboxes ticked | `files` | |
 | `ci` | a number in a JSON file inside a workflow artifact | `workflow`, `artifact`, `file`, `json_path` | `branch` |
+| `ai_disclosure` | % of merged PRs since `start_week` with an AI co-author trailer, or a description that names the AI tool or says none was used | | `base` |
+| `review_findings` | % of merged AI-assisted PRs since `start_week` with ≥1 written finding (review body or comment, not a bot, not the author, not "LGTM") | | `base` |
+| `junit` | number of test `groups` whose tests all pass in a JUnit XML report; 0 unless the `controls` pass too | `file`, `groups: [{name, pattern}]` | `controls` (regex) |
+| `json_file` | a number in the newest committed JSON file matching `glob` | `glob`, `json_path` | `require: {path, equals}`; `value`/`note`/`updated` as fallback |
+| `reported` | the newest "OKR measurement" issue for the KR by a collaborator | | `value`/`note`/`updated` as fallback |
 
 Fields every KR can have: `owner`, `proposed` (shows a PROPOSTO tag), `unit`,
 `direction` (`higher`/`lower`), `baseline`, `start_week`, `pace` (`linear`/`constant`),
 and `evidence` (a list of `{title, url}` links shown in the KR details).
 
-### Updating manual KRs every week
+### KRs that need a person
 
-Most KRs are measured outside GitHub: the blind review sheet, usability notes, the
-PDSA log. The charter keeps weekly values in the "OKRs & Improvement (GCI)" tab of the
-DA spreadsheet. Before the weekly replenishment, each KR owner copies the value into
-`value:`, sets `updated:` and adjusts `note:` in a small PR. Leave `value: null` until
-something has really been measured.
+KR1.3, KR2.2, KR2.3 and KR3.2 are judgements (a usability session, the client, a review of
+process changes). Their owner reports the value each week through **New issue → OKR
+measurement** (`.github/ISSUE_TEMPLATE/okr-measurement.yml`). The issue gets the
+`okr-measurement` label, the workflow re-collects, and the newest report by someone with write
+access wins. Close an issue as *not planned* to withdraw it. KR1.1 and KR1.2 are read from
+the blind-review `score.json` and the savings report as soon as those are committed. Until a
+report or file exists, the `value` in `okrs.yml` is shown, marked "Manual (okrs.yml)". Never
+report an estimate.
+
+### Past weeks
+
+Every run keeps the full snapshot in `data/history/<date>.json` on the `okr-pulse-data`
+branch. Click a past week in the semester timeline to see the last snapshot of that week.
 
 ## Documentation health
 

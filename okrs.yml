@@ -3,18 +3,22 @@
 # from GitHub and ClickUp; owners are the people named in the charter.
 # Schema: okr-pulse/schema/okrs.schema.json  ·  Validate: cd okr-pulse && npm run validate
 #
-# Objectives and targets live here (and in the charter). Measured values of manual KRs
-# are copied here by the KR owner at the weekly replenishment, from the
-# "OKRs & Improvement (GCI)" tab of the DA spreadsheet; never invent a value.
-# A KR without a measured value keeps `value: null` and shows as "sem dados".
+# How each KR is measured (collected daily by .github/workflows/okr-pulse.yml):
+#   automatic   ai_disclosure, review_findings (GitHub), junit (backend tests), json_file (a
+#               committed result file, e.g. the blind-review score.json)
+#   reported    the KR owner opens an "OKR measurement" issue (New issue → OKR measurement) with
+#               the value and the evidence; the newest one by a collaborator wins
+# `value`/`note`/`updated` below are only the fallback until an automatic or reported value
+# exists; never invent a value. A KR with no value shows as "sem dados".
 
 version: 1
 repo: FranciscoNunessss/Project-Software-Team2
 branch: develop
 
 semester:
-  # Monday of week 1. Derived from the charter ("4 November 2026, in week 8").
-  start_date: 2026-09-14
+  # Monday of week 1. Corrected on 2 Dec 2026: the team counts Mon 30 Nov – Sun 6 Dec as
+  # week 13, so week 1 began Mon 7 Sep (the earlier 14 Sep put every week one behind).
+  start_date: 2026-09-07
   weeks: 15
   milestones:
     - { name: First Interview, week: 2 }
@@ -58,7 +62,12 @@ key_results:
     objective_id: T1
     title: At least 16 of 20 recommendations judged correct in a blind review by people outside the team
     owner: Ricardo Rodrigues
-    type: manual
+    # Automatic once the outside reviewers' answers are scored (scripts/blind_review.py score)
+    # and backend/eval/review/<date>/score.json is committed.
+    type: json_file
+    glob: backend/eval/review/**/score.json
+    json_path: result.correct
+    require: { path: result.status, equals: measured }
     unit: "/20"
     start_week: 7
     checkpoints:
@@ -77,7 +86,10 @@ key_results:
     objective_id: T1
     title: Following the recommendations costs at most half of always using the top tier
     owner: José Moura
-    type: manual
+    # Automatic once scripts/savings.py writes backend/eval/quality/reports/*-savings.json.
+    type: json_file
+    glob: backend/eval/quality/reports/*-savings.json
+    json_path: ratio_percent
     unit: "% of top-tier cost"
     direction: lower
     baseline: 100
@@ -92,7 +104,7 @@ key_results:
     objective_id: T1
     title: A non-developer gets a first explained recommendation unaided, with no setup step
     owner: Ricardo Rodrigues
-    type: manual
+    type: reported
     unit: people
     start_week: 7
     checkpoints:
@@ -110,17 +122,20 @@ key_results:
     objective_id: T2
     title: The three patterns are detected in simulated histories, with no detection in control histories
     owner: Francisco Velhinho
-    type: manual
+    # Automatic: the workflow runs backend/tests/test_usage_histories.py and counts the patterns
+    # whose synthetic histories all pass, only if every control history passes too.
+    type: junit
+    file: okr-pulse/out/junit-educator.xml
+    groups:
+      - { name: Over-provisioning, pattern: '\[over_provisioning' }
+      - { name: Under-provisioning, pattern: '\[under_provisioning' }
+      - { name: Inflated prompting, pattern: '\[inflated_prompting' }
+    controls: '\[control_'
     unit: "of 3 patterns"
     start_week: 7
     checkpoints:
       - { milestone: MVP, target: 1 }
       - { milestone: Final Delivery, target: 3 }
-    value: 2
-    note: >-
-      2 of 3 in code (over- and under-provisioning), 0 of 7 control histories flagged (PR #60, in
-      review, not on main); evaluation of the prompt sentence in PR #80. Inflated prompting has no rule.
-    updated: 2026-11-18
     evidence:
       - title: "PR #60 — Educator pattern rule with synthetic histories"
         url: https://github.com/FranciscoNunessss/Project-Software-Team2/pull/60
@@ -129,7 +144,7 @@ key_results:
     objective_id: T2
     title: For at least two simulated profiles, the user's own choice matches the recommended tier more often over time
     owner: Francisco Velhinho
-    type: manual
+    type: reported
     unit: profiles
     start_week: 7
     target: 2
@@ -145,7 +160,7 @@ key_results:
     objective_id: T2
     title: Every detected pattern produces a specific suggestion that the client judges specific rather than generic
     owner: Ricardo Rodrigues
-    type: manual
+    type: reported
     unit: "% of patterns built"
     start_week: 7
     checkpoints:
@@ -160,21 +175,21 @@ key_results:
     objective_id: T3
     title: Every significant AI-assisted contribution is disclosed where the Learning Agreement requires it
     owner: José Moura
-    type: manual
+    # Automatic: merged pull requests into develop since week 7 with an AI co-author trailer, or
+    # a description that names the AI tool or says none was used.
+    type: ai_disclosure
+    base: develop
     unit: "% disclosed"
     start_week: 7
     pace: constant          # 100% every week from week 7, not a ramp
     target: 100
     due: Final Delivery
-    value: 89
-    note: 49 of 55 merged pull requests carry an AI co-author trailer in their commits (18 Nov); the other 6 not checked one by one.
-    updated: 2026-11-18
 
   - id: KR3.2
     objective_id: T3
     title: Each process change is tried and closed (adopted or dropped) within two weeks
     owner: Francisco Velhinho
-    type: manual
+    type: reported
     unit: "% of changes"
     start_week: 7
     pace: constant
@@ -191,16 +206,12 @@ key_results:
     objective_id: T3
     title: At least 1 written review finding per AI-assisted pull request
     owner: José Moura
-    type: manual
-    unit: "findings per pull request"
+    # Automatic: share of AI-assisted pull requests merged into develop since week 11 with at least
+    # one written finding (review body or comment) by someone other than the author (PD-44).
+    type: review_findings
+    base: develop
+    unit: "% of pull requests"
     start_week: 11
     pace: constant
-    target: 1
+    target: 100
     due: Final Delivery
-    value: 0
-    note: >-
-      Revised on 18 Nov (the one mid-semester revision). Original: "Review changes requested per
-      AI-assisted pull request fall by at least a third (weeks 7–8 → weeks 10–11)", measured with
-      type pr_reviews; with 2 change requests in 81 pull requests there was nothing to fall.
-      Now: 0 findings written by a person in 81 pull requests (18 Nov); PD-44 requires one per approval.
-    updated: 2026-11-18

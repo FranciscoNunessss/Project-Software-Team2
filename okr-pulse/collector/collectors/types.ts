@@ -19,6 +19,7 @@ export interface Measurement {
   note?: string;
   confidence?: number;
   updated?: string;
+  source?: 'auto' | 'reported' | 'manual';
 }
 
 export type Collector<K extends KRDef = KRDef> = (kr: K, ctx: CollectContext) => Promise<Measurement>;

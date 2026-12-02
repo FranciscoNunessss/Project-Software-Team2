@@ -1,0 +1,52 @@
+name: OKR measurement
+description: Report a measured key-result value. OKR Pulse picks it up on its next run.
+title: "[OKR] KR"
+labels: ["okr-measurement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For key results that need a person: a usability session, a client judgement, a review of
+        process changes. Report what was **measured**, never an estimate. Only reports from people
+        with write access count; the newest report per KR wins. To withdraw one, close the issue
+        as **not planned**. The other KRs (KR1.1, KR1.2, KR2.1, KR3.1, KR3.3) are collected
+        automatically and do not need this form.
+  - type: dropdown
+    id: kr
+    attributes:
+      label: Key result
+      options:
+        - "KR1.3 — non-developers who got a first explained recommendation unaided (people)"
+        - "KR2.2 — simulated profiles whose own choice matches the recommended tier more often (profiles)"
+        - "KR2.3 — detected patterns whose suggestion the client judged specific (% of patterns built)"
+        - "KR3.2 — process changes tried and closed (adopted or dropped) within two weeks (% of changes)"
+        - "KR1.1 — recommendations judged correct in the blind review (out of 20), only if score.json is not committed"
+        - "KR1.2 — cost of following the recommendations (% of top-tier cost), only if the savings report is not committed"
+    validations:
+      required: true
+  - type: input
+    id: value
+    attributes:
+      label: Value
+      description: "A number in the unit shown above, for example 1 (person) or 75 (%)."
+      placeholder: "1"
+    validations:
+      required: true
+  - type: input
+    id: date
+    attributes:
+      label: Date measured
+      description: YYYY-MM-DD. Leave empty to use today.
+      placeholder: "2026-12-02"
+  - type: textarea
+    id: how
+    attributes:
+      label: How it was measured
+      description: "Shown on the dashboard. For example: 1 of 1 session (AA-015); PD-43 closed, PD-44 adopted, 2 still open."
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: Links to session notes, the client e-mail, the ClickUp card, the PDSA entry…

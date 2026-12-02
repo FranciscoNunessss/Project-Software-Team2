@@ -199,6 +199,12 @@ Run **Show latency report** to open a JSON document, and **Stop latency capture*
 VS Code retains the local output log according to its normal log lifecycle; stopping capture
 does not remove records already written. Capture also stops when the extension is disposed.
 
+The report also has a `startup` block (I8): the first opening after activation, measured once
+and always, in memory only, because a capture cannot be started before the extension is
+active. It holds milliseconds from activation to the end of activation, the panel being
+created, the page being ready and the first content, plus the tab and `ok` / `signedOut` /
+`error`. Nothing else and nothing is written to the log. See `docs/ws1/I8-production-latency.md`.
+
 The only recorded fields are sequence, milliseconds since capture started, phase, endpoint
 template, HTTP method/status when available, duration and success/error/cancellation. Query
 strings and resource identifiers are removed; unknown endpoints become `other`. Bodies,
@@ -345,6 +351,7 @@ the backend API, database schema, model catalogue and AI prompts are unchanged.
 | Change | Cases and regression evidence |
 | --- | --- |
 | Opt-in local latency capture | Disabled/enabled/reset/stop, sanitised metadata, API/stream timing, cancellation and errors: `test/diagnostics.test.js` |
+| First-opening timing (I8) | Once per activation, in order, no capture needed, signed-out/failed outcomes through the panel: `test/diagnostics.test.js` |
 | Faster analysis and panel reads | Immediate analysis, bounded parallelism, joined reloads, obsolete responses, partial chat refresh, failures: `test/dashboard-latency.test.js` |
 | Immediate navigation and 15-second memory snapshots | Fresh/expired snapshots, retry, mutations, session/backend/401 invalidation, local Shortcuts and relay/status handling: `test/dashboard-cache.test.js` |
 | Populated My Progress rendering | Synthetic saved Educator report, summary/patterns/suggestions, charts/history, missing data and rendering-error recovery: `test/fixtures/progress-with-coaching.json`, `test/page.browser.cjs` |

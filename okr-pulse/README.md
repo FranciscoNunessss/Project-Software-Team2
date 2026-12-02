@@ -150,21 +150,33 @@ with a written reason. Record that in the charter as well.
 | `junit` | number of test `groups` whose tests all pass in a JUnit XML report; 0 unless the `controls` pass too | `file`, `groups: [{name, pattern}]` | `controls` (regex) |
 | `json_file` | a number in the newest committed JSON file matching `glob` | `glob`, `json_path` | `require: {path, equals}`; `value`/`note`/`updated` as fallback |
 | `reported` | the newest "OKR measurement" issue for the KR by a collaborator | | `value`/`note`/`updated` as fallback |
+| `clickup` | ClickUp tasks with `tag`: `closed_within_days` (% closed within `days` of their start) or `share_with_tag` (% of judged tasks carrying `with_tag`) | `tag`, `measure` | `days`, `with_tag`, `judged`; needs `clickup_workspace` and the `CLICKUP_TOKEN` secret |
+
+`json_file` with `count: true` counts the matching files that meet every `require` condition
+(KR1.3: one record per usability session in `docs/usability/sessions/`).
 
 Fields every KR can have: `owner`, `proposed` (shows a PROPOSTO tag), `unit`,
 `direction` (`higher`/`lower`), `baseline`, `start_week`, `pace` (`linear`/`constant`),
 and `evidence` (a list of `{title, url}` links shown in the KR details).
 
-### KRs that need a person
+### Where each KR comes from
 
-KR1.3, KR2.2, KR2.3 and KR3.2 are judgements (a usability session, the client, a review of
-process changes). Their owner reports the value each week through **New issue → OKR
-measurement** (`.github/ISSUE_TEMPLATE/okr-measurement.yml`). The issue gets the
-`okr-measurement` label, the workflow re-collects, and the newest report by someone with write
-access wins. Close an issue as *not planned* to withdraw it. KR1.1 and KR1.2 are read from
-the blind-review `score.json` and the savings report as soon as those are committed. Until a
-report or file exists, the `value` in `okrs.yml` is shown, marked "Manual (okrs.yml)". Never
-report an estimate.
+| KR | Source | What a person does |
+|---|---|---|
+| KR1.1 | `backend/eval/review/<date>/score.json` | outside reviewers answer; commit the score |
+| KR1.2 | `backend/eval/quality/reports/*-savings.json` | run `scripts/savings.py`; commit the report |
+| KR1.3 | `docs/usability/sessions/*.json` (count) | run a session; commit one record (format in that folder's README) |
+| KR2.1 | `test_usage_histories.py` run by the workflow | nothing |
+| KR2.2 | `test_simulated_profiles.py` run by the workflow | nothing |
+| KR2.3 | ClickUp tasks tagged `client-review` | tag each pattern's task `specific` or `generic` from the client's answer |
+| KR3.1, KR3.3 | GitHub pull requests | nothing |
+| KR3.2 | ClickUp tasks tagged `process-change` | one task per PD-xx change, closed when adopted or dropped |
+
+While a source has nothing yet, the newest **New issue → OKR measurement** report for the KR
+is shown (newest report by someone with write access; close as *not planned* to withdraw),
+else the `value` in `okrs.yml`. The dashboard says what each empty KR is waiting for. The
+ClickUp KRs need a ClickUp personal API token saved as the `CLICKUP_TOKEN` repository secret,
+which only the repository owner can add. Never report an estimate.
 
 ### Past weeks
 

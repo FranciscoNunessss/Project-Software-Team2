@@ -100,14 +100,14 @@ jobs:
         with:
           enable-cache: true
 
-      - name: Run the Educator pattern tests (KR2.1)
+      - name: Run the Educator tests (KR2.1, KR2.2)
         env:
           ADAPTAI_TEST_DATABASE_URL: postgresql://adaptai:adaptai@127.0.0.1:55432/adaptai
         run: |
           uv sync --locked
           mkdir -p okr-pulse/out
           # A failing test must not stop the collection: the KR then shows fewer patterns.
-          uv run python -m pytest -q backend/tests/test_usage_histories.py --junitxml=okr-pulse/out/junit-educator.xml || true
+          uv run python -m pytest -q backend/tests/test_usage_histories.py backend/tests/test_simulated_profiles.py --junitxml=okr-pulse/out/junit-educator.xml || true
 
       - name: Check out the data branch
         run: |
@@ -126,6 +126,8 @@ jobs:
         working-directory: okr-pulse
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Optional: KR3.2 and KR2.3 read ClickUp (a personal API token, added by the repo owner).
+          CLICKUP_TOKEN: ${{ secrets.CLICKUP_TOKEN }}
         run: npm run collect -- --out ../okr-data/data
 
       - name: Commit snapshot

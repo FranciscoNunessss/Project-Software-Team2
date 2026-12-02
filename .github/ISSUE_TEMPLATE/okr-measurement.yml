@@ -6,22 +6,22 @@ body:
   - type: markdown
     attributes:
       value: |
-        For key results that need a person: a usability session, a client judgement, a review of
-        process changes. Report what was **measured**, never an estimate. Only reports from people
-        with write access count; the newest report per KR wins. To withdraw one, close the issue
-        as **not planned**. The other KRs (KR1.1, KR1.2, KR2.1, KR3.1, KR3.3) are collected
-        automatically and do not need this form.
+        Use this only while a key result has no automatic source yet: ClickUp not connected
+        (KR2.3, KR3.2), no session record committed (KR1.3), no blind-review or savings result
+        committed (KR1.1, KR1.2). Once the automatic source has a value, it is shown instead.
+        Report what was **measured**, never an estimate. Only reports from people with write
+        access count; the newest report per KR wins. To withdraw one, close the issue as
+        **not planned**. KR2.1, KR2.2, KR3.1 and KR3.3 are always automatic.
   - type: dropdown
     id: kr
     attributes:
       label: Key result
       options:
         - "KR1.3 — non-developers who got a first explained recommendation unaided (people)"
-        - "KR2.2 — simulated profiles whose own choice matches the recommended tier more often (profiles)"
         - "KR2.3 — detected patterns whose suggestion the client judged specific (% of patterns built)"
         - "KR3.2 — process changes tried and closed (adopted or dropped) within two weeks (% of changes)"
-        - "KR1.1 — recommendations judged correct in the blind review (out of 20), only if score.json is not committed"
-        - "KR1.2 — cost of following the recommendations (% of top-tier cost), only if the savings report is not committed"
+        - "KR1.1 — recommendations judged correct in the blind review (out of 20)"
+        - "KR1.2 — cost of following the recommendations (% of top-tier cost)"
     validations:
       required: true
   - type: input

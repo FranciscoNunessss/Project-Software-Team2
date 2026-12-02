@@ -15,7 +15,8 @@ export type KRType =
   | 'review_findings'
   | 'junit'
   | 'json_file'
-  | 'reported';
+  | 'reported'
+  | 'clickup';
 export type Direction = 'higher' | 'lower';
 export type Pace = 'linear' | 'constant';
 
@@ -128,17 +129,36 @@ export interface JunitKR extends KRBase {
   groups: JunitGroup[];
   controls?: string;
 }
-/** A number read from the newest committed JSON file matching a glob (KR1.1, KR1.2). */
+export interface JsonCondition {
+  path: string;
+  equals: string | number | boolean;
+}
+/**
+ * A number from committed JSON result files matching a glob (KR1.1, KR1.2), or with
+ * `count: true` the number of matching files that meet `require` (KR1.3: one file per session).
+ */
 export interface JsonFileKR extends KRBase, Fallback {
   type: 'json_file';
   glob: string;
-  json_path: string;
-  /** Optional: only files where this path equals the given value count (e.g. result.status = measured). */
-  require?: { path: string; equals: string | number | boolean };
+  json_path?: string;
+  count?: boolean;
+  /** Only files where every condition holds count (e.g. result.status = measured). */
+  require?: JsonCondition | JsonCondition[];
 }
 /** Value reported by the KR owner through the "OKR measurement" issue form (label okr-measurement). */
 export interface ReportedKR extends KRBase, Fallback {
   type: 'reported';
+}
+
+/** KR read from ClickUp tasks carrying `tag` (KR3.2, KR2.3). Needs the CLICKUP_TOKEN secret. */
+export interface ClickUpKR extends KRBase, Fallback {
+  type: 'clickup';
+  tag: string;
+  measure: 'closed_within_days' | 'share_with_tag';
+  days?: number;
+  with_tag?: string;
+  /** share_with_tag: the tags that mean "judged" (default: with_tag only). */
+  judged?: string[];
 }
 
 export type KRDef =
@@ -153,7 +173,8 @@ export type KRDef =
   | ReviewFindingsKR
   | JunitKR
   | JsonFileKR
-  | ReportedKR;
+  | ReportedKR
+  | ClickUpKR;
 
 export interface ObjectiveDef {
   id: string;
@@ -166,6 +187,8 @@ export interface OkrConfig {
   version: 1;
   repo: string;
   branch?: string;
+  /** ClickUp workspace id, for `type: clickup` KRs. */
+  clickup_workspace?: string;
   semester: {
     start_date: string;
     weeks: number;

@@ -19,6 +19,7 @@ import { collectIssues, collectMilestone, collectPrs } from './collectors/github
 import { collectPrReviews } from './collectors/pr-reviews';
 import { collectAiDisclosure, collectJunit, collectReviewFindings } from './collectors/automatic';
 import { collectJsonFile, collectReported } from './collectors/reported';
+import { collectClickUp } from './collectors/clickup';
 import type { CollectContext, Collector, Measurement } from './collectors/types';
 import { createClient, RunCache } from './github';
 import { writeSnapshot } from './io';
@@ -39,6 +40,7 @@ const COLLECTORS: { [T in KRDef['type']]: Collector<Extract<KRDef, { type: T }>>
   junit: collectJunit,
   json_file: collectJsonFile,
   reported: collectReported,
+  clickup: collectClickUp,
 };
 
 async function main() {

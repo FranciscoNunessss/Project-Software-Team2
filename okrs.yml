@@ -14,6 +14,7 @@
 version: 1
 repo: FranciscoNunessss/Project-Software-Team2
 branch: develop
+clickup_workspace: "90122128368"
 
 semester:
   # Monday of week 1. Corrected on 2 Dec 2026: the team counts Mon 30 Nov – Sun 6 Dec as
@@ -104,7 +105,17 @@ key_results:
     objective_id: T1
     title: A non-developer gets a first explained recommendation unaided, with no setup step
     owner: Ricardo Rodrigues
-    type: reported
+    # Automatic count: one JSON record per usability session in docs/usability/sessions/
+    # (see the README there). A session counts when the participant is not a developer and got
+    # a first explained recommendation unaided, with no setup step.
+    type: json_file
+    glob: docs/usability/sessions/*.json
+    count: true
+    require:
+      - { path: participant.developer, equals: false }
+      - { path: result.first_explained_recommendation, equals: true }
+      - { path: result.unaided, equals: true }
+      - { path: result.setup_steps, equals: 0 }
     unit: people
     start_week: 7
     checkpoints:
@@ -144,14 +155,19 @@ key_results:
     objective_id: T2
     title: For at least two simulated profiles, the user's own choice matches the recommended tier more often over time
     owner: Francisco Velhinho
-    type: reported
+    # Automatic: backend/tests/test_simulated_profiles.py. Each simulated user keeps a habit until
+    # My progress shows its pattern as detected, then follows the advice; a profile counts when
+    # its agreement rises after that, and only while the control profile is never told about a pattern.
+    type: junit
+    file: okr-pulse/out/junit-educator.xml
+    groups:
+      - { name: Over-provisioning profile, pattern: '\[profile_over_provisioner' }
+      - { name: Under-provisioning profile, pattern: '\[profile_under_provisioner' }
+    controls: 'already_follows_the_recommendation'
     unit: profiles
     start_week: 7
     target: 2
     due: Final Delivery
-    value: null
-    note: "Not measured on simulated profiles. My progress computes agreement on saved sessions (PR #12, #25); run 2 profiles after #60 is released."
-    updated: 2026-11-18
     evidence:
       - title: "PR #12 — recommendation agreement in My progress"
         url: https://github.com/FranciscoNunessss/Project-Software-Team2/pull/12
@@ -160,7 +176,13 @@ key_results:
     objective_id: T2
     title: Every detected pattern produces a specific suggestion that the client judges specific rather than generic
     owner: Ricardo Rodrigues
-    type: reported
+    # Automatic once ClickUp is connected: one task per built pattern tagged "client-review";
+    # the client's verdict is the tag "specific" or "generic" (added from the client's answer).
+    type: clickup
+    tag: client-review
+    measure: share_with_tag
+    with_tag: specific
+    judged: [specific, generic]
     unit: "% of patterns built"
     start_week: 7
     checkpoints:
@@ -189,7 +211,12 @@ key_results:
     objective_id: T3
     title: Each process change is tried and closed (adopted or dropped) within two weeks
     owner: Francisco Velhinho
-    type: reported
+    # Automatic once ClickUp is connected: every process change (PD-xx) is a ClickUp task tagged
+    # "process-change"; it counts when it is closed (adopted or dropped) within 14 days of its start.
+    type: clickup
+    tag: process-change
+    measure: closed_within_days
+    days: 14
     unit: "% of changes"
     start_week: 7
     pace: constant

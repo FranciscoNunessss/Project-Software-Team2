@@ -90,6 +90,11 @@ function KRRow({ kr }: { kr: KRResult }) {
             {t.expected}: <span className="tabular text-ink-2">{pct(kr.expected)}</span>
           </span>
         </div>
+        {kr.current === null && (kr.error || kr.note) && (
+          <p className="col-span-2 text-xs text-ink-3">
+            <span className="font-medium text-ink-2">{t.waitingFor}:</span> {waitingReason(kr)}
+          </p>
+        )}
         <button
           type="button"
           className="justify-self-end rounded-md px-1.5 py-0.5 text-xs font-medium text-accent hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
@@ -104,6 +109,13 @@ function KRRow({ kr }: { kr: KRResult }) {
       {open && <KRDetail kr={kr} id={detailId} />}
     </li>
   );
+}
+
+/** The part of the note that says what the automatic source is waiting for (after the last " · "). */
+function waitingReason(kr: KRResult): string {
+  if (kr.error) return kr.error;
+  const parts = (kr.note ?? '').split(' · ');
+  return parts[parts.length - 1];
 }
 
 const KIND_ICON: Record<Evidence['kind'], string> = { issue: '◎', pr: '⇄', file: '▤', ci: '⚙', milestone: '⚑', link: '↗', note: '✎' };

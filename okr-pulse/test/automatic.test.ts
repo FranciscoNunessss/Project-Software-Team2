@@ -124,3 +124,61 @@ describe('past weeks', () => {
     expect(m.get(13)).toBe('2026-12-02');
   });
 });
+
+import { closedWithin, shareWithTag, toTask, type ClickUpTask } from '../collector/collectors/clickup';
+import { meets } from '../collector/collectors/reported';
+
+describe('clickup', () => {
+  const task = (name: string, start: string, closedOn: string | null, tags: string[] = []): ClickUpTask => ({
+    name,
+    url: `c/${name}`,
+    tags,
+    closed: closedOn !== null,
+    start,
+    closedOn,
+  });
+
+  it('KR3.2: counts changes closed within 14 days; open ones only once their 14 days are up', () => {
+    const r = closedWithin(
+      [
+        task('PD-43', '2026-11-10', '2026-11-18'), // 8 days: in time
+        task('PD-44', '2026-11-18', null), // 14 days on 2 Dec: not due yet
+        task('PD-45', '2026-11-10', null), // 22 days open: late
+        task('PD-46', '2026-11-01', '2026-11-25'), // closed after 24 days: late
+      ],
+      14,
+      '2026-12-02',
+    );
+    expect(r.value).toBe(33.3);
+    expect(r.waiting).toBe(1);
+  });
+
+  it('KR2.3: share of judged tasks tagged specific; unjudged tasks are not counted', () => {
+    const r = shareWithTag(
+      [task('over', '2026-11-01', null, ['client-review', 'specific']), task('under', '2026-11-01', null, ['client-review', 'generic']), task('x', '2026-11-01', null, ['client-review'])],
+      'specific',
+      ['specific', 'generic'],
+    );
+    expect(r.value).toBe(50);
+    expect(r.decided).toHaveLength(2);
+  });
+
+  it('reads ClickUp dates and statuses', () => {
+    const t = toTask({ name: 'PD-43', url: 'u', tags: [{ name: 'Process-Change' }], status: { type: 'closed' }, date_created: String(Date.UTC(2026, 10, 10)), date_closed: String(Date.UTC(2026, 10, 18)) });
+    expect(t).toMatchObject({ start: '2026-11-10', closedOn: '2026-11-18', closed: true, tags: ['process-change'] });
+  });
+});
+
+describe('json_file count (KR1.3 sessions)', () => {
+  const require = [
+    { path: 'participant.developer', equals: false },
+    { path: 'result.unaided', equals: true },
+    { path: 'result.setup_steps', equals: 0 },
+  ];
+  it('a session counts only when every condition holds', () => {
+    expect(meets({ participant: { developer: false }, result: { unaided: true, setup_steps: 0 } }, require)).toBe(true);
+    expect(meets({ participant: { developer: true }, result: { unaided: true, setup_steps: 0 } }, require)).toBe(false);
+    expect(meets({ participant: { developer: false }, result: { unaided: true, setup_steps: 1 } }, require)).toBe(false);
+    expect(meets({ participant: { developer: false } }, require)).toBe(false);
+  });
+});

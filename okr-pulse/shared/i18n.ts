@@ -63,7 +63,7 @@ const ptPT = {
     'on-track': 'No bom caminho',
     'at-risk': 'Em risco',
     behind: 'Atrasado',
-    'no-data': 'Sem dados',
+    'no-data': 'A aguardar medição',
   } satisfies Record<KRStatus, string>,
   // weekly summary
   weeklyTitle: (w: number) => `Resumo semanal dos OKRs — semana ${w}`,
@@ -78,6 +78,7 @@ const ptPT = {
   // past weeks and value sources
   viewingWeek: (w: number, d: string) => `A ver a semana ${w} (dados de ${d})`,
   backToCurrent: 'Voltar à semana atual',
+  waitingFor: 'A aguardar',
   pickWeekHint: 'Clique numa semana passada para ver os valores dessa semana',
   noDataForWeek: 'Sem dados guardados para esta semana',
   source: 'Origem',
@@ -139,7 +140,7 @@ const en: Strings = {
   loadHint: 'Run "npm run mock" (development) or check the OKR Pulse workflow.',
   summaryCounts: 'Key result status',
   statusLabel: 'Status',
-  status: { done: 'Done', 'on-track': 'On track', 'at-risk': 'At risk', behind: 'Behind', 'no-data': 'No data' },
+  status: { done: 'Done', 'on-track': 'On track', 'at-risk': 'At risk', behind: 'Behind', 'no-data': 'Awaiting measurement' },
   weeklyTitle: (w) => `Weekly OKR summary — week ${w}`,
   weeklyComparedWith: (d) => `Compared with ${d}.`,
   weeklyNoPrevious: 'No earlier snapshot to compare with.',
@@ -150,6 +151,7 @@ const en: Strings = {
   weeklyDashboard: 'Dashboard',
   viewingWeek: (w, d) => `Viewing week ${w} (data from ${d})`,
   backToCurrent: 'Back to the current week',
+  waitingFor: 'Waiting for',
   pickWeekHint: 'Click a past week to see the values of that week',
   noDataForWeek: 'No data saved for this week',
   source: 'Source',

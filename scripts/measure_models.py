@@ -4,7 +4,8 @@
     uv run python scripts/measure_models.py --card gpt-oss-20b   # one model
     uv run python scripts/measure_models.py --allow-paid         # also paid models (costs cents)
 
-Keys come from .env or the environment (ADAPTAI_GROQ_API_KEY, ADAPTAI_OPENROUTER_API_KEY,
+Groq requires EVAL_GROQ_API_KEY from the process environment; .env is ignored.
+Other keys come from the environment (ADAPTAI_OPENROUTER_API_KEY,
 ADAPTAI_OPENAI_API_KEY, ADAPTAI_ANTHROPIC_API_KEY); they are never printed. For each card the
 first alias whose provider has a key is used, preferring free (":free" or Groq) aliases.
 Every answer is graded automatically (backend/app/measurement.py). One file per model is
@@ -24,8 +25,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
 from app.catalogue import load_catalogue  # noqa: E402
+from app.eval_settings import evaluation_settings  # noqa: E402
 from app.measurement import SUITE_VERSION, build_suite, grade, levels  # noqa: E402
 from app.providers import Settings, chat_model  # noqa: E402
+from app.quality_eval import NoDevKey  # noqa: E402
 
 RUNS = ROOT / "backend/eval/measure/runs"
 KEYS = {
@@ -118,7 +121,7 @@ def main() -> int:
     parser.add_argument("--max-tokens", type=int, default=2048)
     parser.add_argument("--allow-paid", action="store_true")
     args = parser.parse_args()
-    settings = Settings()
+    settings = evaluation_settings("groq")
     catalogue = load_catalogue()
     RUNS.mkdir(parents=True, exist_ok=True)
     measured = 0
@@ -141,4 +144,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except NoDevKey as missing:
+        print(f"NOT RUN: {missing}", file=sys.stderr)
+        raise SystemExit(3) from None

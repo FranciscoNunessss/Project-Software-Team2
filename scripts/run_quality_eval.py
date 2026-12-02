@@ -25,14 +25,13 @@ backend/tests and are not evals. Reports hold ids, levels and costs, never the t
 import argparse
 import asyncio
 import json
+import math
 import os
 import subprocess
 import sys
 import time
 from datetime import UTC, datetime
 from pathlib import Path
-
-from pydantic import SecretStr
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
@@ -44,6 +43,7 @@ from app.assessment import (  # noqa: E402
     required_capabilities,
 )
 from app.catalogue import active_catalogue  # noqa: E402
+from app.eval_settings import evaluation_settings  # noqa: E402
 from app.evaluations import Ratings  # noqa: E402
 from app.providers import LangChainProvider, ProviderFailure, Settings, chat_model  # noqa: E402
 from app.recommendation import (  # noqa: E402
@@ -167,6 +167,31 @@ async def answer_tokens(provider: str, settings: Settings, text: str) -> dict:
     return {"answer_tokens": tokens} if len(tokens) == 2 else {"answer_tokens_error": "no_usage"}
 
 
+async def analyse_with_quota_wait(
+    provider, text, ratings=None, *, retries=2, wait_seconds=65, sleep=asyncio.sleep
+):
+    """Retry quota refusal only, preserving evidence without resampling valid answers.
+
+    Retries are bounded: an exhausted quota, outage or quality regression still fails.
+    Attempt metadata holds only safe codes/timings, never task or provider error text.
+    """
+    attempts = []
+    for number in range(retries + 1):
+        row, seconds = await analyse(provider, text, ratings)
+        attempts.append({"seconds": round(seconds, 3), "error": row.get("error")})
+        if row.get("error") != "provider_rate_limit" or number == retries:
+            return {
+                **row,
+                "quota_attempts": attempts,
+                "quota_wait_seconds": wait_seconds * number,
+            }, sum(item["seconds"] for item in attempts) + wait_seconds * number
+        print(
+            f"Provider quota reached; retry {number + 1}/{retries} after {wait_seconds:g}s.",
+            flush=True,
+        )
+        await sleep(wait_seconds)
+
+
 def measurements(rows: list[dict], tasks: list[dict], repeats: int, eval_price) -> dict:
     """Stability, recommendation agreement, injection check and usage (WS5 M3)."""
     expected = {task["id"]: task["expected"] for task in tasks}
@@ -270,14 +295,13 @@ def run(args) -> int:
     document = json.loads(task_file.read_text(encoding="utf-8"))
     tasks = [task for task in document["tasks"] if task["subset"] or not args.subset]
     expected = {task["id"]: task["expected"] for task in tasks}
-    settings = Settings().model_copy(update={f"{args.provider}_model": args.model})
     try:
-        key = qe.dev_key(args.provider, dict(os.environ))
+        settings = evaluation_settings(args.provider).model_copy(
+            update={f"{args.provider}_model": args.model}
+        )
     except qe.NoDevKey as missing:
         print(f"NOT RUN: {missing}.", file=sys.stderr)
         return 3
-    if key is not None:
-        settings = settings.model_copy(update={NEEDS_KEY[args.provider]: SecretStr(key)})
     previous = json.loads(Path(args.resume).read_text(encoding="utf-8")) if args.resume else None
     commit = git("rev-parse", "HEAD")
     base = {
@@ -297,7 +321,7 @@ def run(args) -> int:
         "rubric_sha256": rubric_hash(),
         "policy": POLICY_VERSION,
         "catalogue": catalogue_version(),
-        "key": "eval" if key else "local or personal",
+        "key": "eval" if args.provider == "groq" else "local or personal",
     }
     if previous:
         differs = qe.resume_mismatch(previous, base)
@@ -319,7 +343,13 @@ def run(args) -> int:
         async def everything():
             failures = 0
             for repeat, task_id in qe.pending(list(texts), args.repeats, rows):
-                row, seconds = await analyse(provider, texts[task_id], ratings)
+                row, seconds = await analyse_with_quota_wait(
+                    provider,
+                    texts[task_id],
+                    ratings,
+                    retries=getattr(args, "rate_limit_retries", 2),
+                    wait_seconds=getattr(args, "rate_limit_wait", 65),
+                )
                 if args.answer_tokens and repeat == 0 and "error" not in row:
                     row.update(await answer_tokens(args.provider, settings, texts[task_id]))
                 rows.append(
@@ -397,9 +427,20 @@ def main() -> int:
     )
     runner.add_argument("--resume", help="the report of a run that stopped early")
     runner.add_argument("--stop-after-failures", type=int, default=3)
+    runner.add_argument("--rate-limit-retries", type=int, choices=(0, 1, 2), default=2)
+    runner.add_argument(
+        "--rate-limit-wait",
+        type=float,
+        default=65,
+        help="seconds before a quota retry (positive, at most 300)",
+    )
     scorer = sub.add_parser("compare")
     scorer.add_argument("report")
     args = parser.parse_args()
+    if args.command == "run" and (
+        not math.isfinite(args.rate_limit_wait) or not 0 < args.rate_limit_wait <= 300
+    ):
+        parser.error("--rate-limit-wait must be positive, finite and at most 300 seconds")
     return run(args) if args.command == "run" else compare(args)
 
 

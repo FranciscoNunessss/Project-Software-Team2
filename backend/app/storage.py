@@ -15,6 +15,32 @@ from psycopg_pool import ConnectionPool
 
 log = logging.getLogger(__name__)
 
+# Only fixed application codes may enter the operational ledger. In particular a
+# client relay can supply an arbitrary error string; it is not accounting metadata.
+LLM_ERROR_CODES = frozenset(
+    {
+        "provider_authentication",
+        "provider_insufficient_credits",
+        "provider_rate_limit",
+        "provider_unsupported_request",
+        "provider_model_unavailable",
+        "provider_unavailable",
+        "provider_timeout",
+        "provider_output_truncated",
+        "invalid_provider_output",
+        "unsupported_provider",
+        "model_not_compatible",
+        "relay_unavailable",
+        "relay_busy",
+        "relay_timeout",
+        "relay_bad_response",
+        "relay_path_not_allowed",
+        "relay_request_too_large",
+        "relay_response_too_large",
+        "relay_client_error",
+    }
+)
+
 
 class Record(tuple):
     """Rows support both named fields and positional access used by existing contracts."""
@@ -198,6 +224,50 @@ class Storage:
                     (version, checksum),
                 )
             self._secure_tables(db)
+
+    def record_llm_call(
+        self, identifier, provider, model, operation, status, wait_ms, duration_ms, usage, error
+    ):
+        """Independent transaction: accounting must survive a caller transaction rollback.
+
+        No public API exposes this anonymous operational ledger. Existing migration
+        hardening enables RLS with no policies for non-owner/Data API roles.
+        """
+        usage_status = "reported" if len(usage) == 3 else "partial" if usage else "missing"
+        if error is not None and (not isinstance(error, str) or error not in LLM_ERROR_CODES):
+            error = "provider_unavailable"
+        # Do not reuse the caller's transaction; failed parsing may still have consumed tokens.
+        with psycopg.connect(self._database_url, **self._connection_options) as db:
+            db.execute("SELECT set_config('search_path', %s, true)", (self.schema,))
+            db.execute(
+                """INSERT INTO llm_calls
+                   (id,provider,model,operation,status,wait_ms,duration_ms,
+                    input_tokens,output_tokens,total_tokens,usage_status,error_code,finished_at)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
+                           CASE WHEN %s IN ('queued','running') THEN NULL
+                                ELSE clock_timestamp() END)
+                   ON CONFLICT (id) DO UPDATE SET
+                     status=EXCLUDED.status,wait_ms=EXCLUDED.wait_ms,
+                     duration_ms=EXCLUDED.duration_ms,input_tokens=EXCLUDED.input_tokens,
+                     output_tokens=EXCLUDED.output_tokens,total_tokens=EXCLUDED.total_tokens,
+                     usage_status=EXCLUDED.usage_status,error_code=EXCLUDED.error_code,
+                     finished_at=EXCLUDED.finished_at""",
+                (
+                    identifier,
+                    provider,
+                    model,
+                    operation,
+                    status,
+                    wait_ms,
+                    duration_ms,
+                    usage.get("input_tokens"),
+                    usage.get("output_tokens"),
+                    usage.get("total_tokens"),
+                    usage_status,
+                    error,
+                    status,
+                ),
+            )
 
     def install_module(self, statements):
         with self.connect() as db:

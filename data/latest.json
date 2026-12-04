@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-03T07:36:25.818Z",
-  "date": "2026-12-03",
+  "generatedAt": "2026-12-04T14:58:09.980Z",
+  "date": "2026-12-04",
   "repo": "FranciscoNunessss/Project-Software-Team2",
   "branch": "develop",
   "semester": {
@@ -210,7 +210,7 @@
         }
       ],
       "progress": null,
-      "expected": 57.1,
+      "expected": 59.5,
       "status": "no-data",
       "note": "No record matching docs/usability/sessions/*.json yet",
       "updated": "2026-11-18",
@@ -250,7 +250,7 @@
         }
       ],
       "progress": null,
-      "expected": 57.1,
+      "expected": 59.5,
       "status": "no-data",
       "error": "Test report okr-pulse/out/junit-educator.xml not found; the OKR Pulse workflow produces it before collecting.",
       "evidence": [
@@ -283,7 +283,7 @@
         }
       ],
       "progress": null,
-      "expected": 71.4,
+      "expected": 73,
       "status": "no-data",
       "error": "Test report okr-pulse/out/junit-educator.xml not found; the OKR Pulse workflow produces it before collecting.",
       "evidence": [
@@ -361,7 +361,7 @@
       "expected": 100,
       "status": "on-track",
       "note": "63 of 67 pull requests merged since week 7 disclose AI use (AI co-author trailer, or the description names the tool or says none was used).",
-      "updated": "2026-12-03",
+      "updated": "2026-12-04",
       "source": "auto",
       "evidence": [
         {
@@ -415,7 +415,7 @@
       "expected": 100,
       "status": "behind",
       "note": "1 of 3 process changes closed within 14 days. Source: the ClickUp export of 2026-12-02.",
-      "updated": "2026-12-03",
+      "updated": "2026-12-04",
       "source": "auto",
       "evidence": [
         {
@@ -463,7 +463,7 @@
       "expected": 100,
       "status": "behind",
       "note": "21 of 39 AI-assisted pull requests merged since week 11 have at least one written finding by someone other than the author (33 findings in all; bots and \"LGTM\" do not count).",
-      "updated": "2026-12-03",
+      "updated": "2026-12-04",
       "source": "auto",
       "evidence": [
         {

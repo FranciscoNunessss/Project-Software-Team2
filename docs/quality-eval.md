@@ -105,3 +105,10 @@ pull request that makes it, so the team reviews the number it will be held to.
 5. The recommendation is Python and deterministic; this eval measures the profile (the assessor).
    A second eval of the recommendation against labelled "right model" answers needs the same
    labelled set and is not built here.
+
+## I3: evaluation credential isolation
+
+See [I3 evaluation key setup](ws1/I3-evaluation-key.md) for the process-only `EVAL_GROQ_API_KEY`,
+CI configuration, supported CLI runners and pending owner validation. Groq CLI evaluations
+ignore `.env` and refuse missing/blank evaluation credentials; application UI tests retain
+the application configuration. Never use a production key to work around that refusal.

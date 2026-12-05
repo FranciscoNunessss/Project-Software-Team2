@@ -363,7 +363,7 @@ def test_requires_authentication():
     assert response.status_code == 401
 
 
-def test_nothing_is_written_to_the_database():
+def test_only_the_coach_use_is_written_to_the_database_and_never_text():
     app, client, analysis_id = build()
 
     def snapshot():
@@ -375,12 +375,20 @@ def test_nothing_is_written_to_the_database():
                     "WHERE schemaname=current_schema() ORDER BY tablename"
                 )
             ]
-            return {table: db.execute(f"SELECT * FROM {table}").fetchall() for table in tables}
+            return {
+                table: [tuple(row) for row in db.execute(f"SELECT * FROM {table}").fetchall()]
+                for table in tables
+            }
 
-    before = [[tuple(row) for row in rows] for rows in snapshot().values()]
-    assert coach(client, analysis_id).status_code == 200
-    after = [[tuple(row) for row in rows] for rows in snapshot().values()]
-    assert before == after
+    before = snapshot()
+    response = coach(client, analysis_id)
+    assert response.status_code == 200
+    after = snapshot()
+    # WS4 E0b: one coach_uses row (mode, number of gaps, surface); every other table unchanged.
+    assert {table for table in after if after[table] != before[table]} == {"coach_uses"}
+    written = str(after["coach_uses"])
+    assert TASK not in written
+    assert all(item["rationale"] not in written for item in response.json()["suggestions"])
 
 
 def test_rewrite_that_adds_facts_is_refused():
@@ -547,3 +555,130 @@ def test_a_user_who_switched_the_coach_off_gets_no_model_call():
     assert FakeCoach.calls == []
     client.put("/api/prompt-coach/settings", json={"enabled": True})
     assert coach(client, analysis_id).status_code == 200
+
+
+# --- code requests (release plan task E5, COD-01 to COD-04) ------------------------------------
+
+CODE_TASK = "Fix the bug in parse_dates.py so the tests pass."
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        CODE_TASK,
+        "Why does this fail?\n```\nx = 1/0\n```",
+        "Write a function that returns the last working day of a month.",
+        "Refactor load() so it no longer reads the file twice.",
+        "Corrige a função que calcula o IVA e acrescenta testes.",
+        "Escreve um script que apaga os ficheiros temporários.",
+        "I get a NullPointerException when the list is empty.",
+        "Fix this code.",
+        "Review my code for security problems.",
+        "Fix this function.",
+        "Add an endpoint that returns the user list.",
+        "Write a Python script to rename photos.",
+        "Write an SQL query that lists the customers without orders.",
+        "Fix the login bug in the app.",
+        "Corrige o bug no login.",
+        "Revê o código deste ficheiro.",
+        "Escreve uma função em Python que some dois números.",
+    ],
+)
+def test_cod_01_code_requests_are_recognised(text):
+    assert prompt_coach.is_code_task(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        TASK,
+        "Plan a class on the French revolution for 15 year olds.",
+        "Summarise our code of conduct for new staff.",
+        "Explain the role of the director, e.g. in a small association.",
+        "Escreve um email a explicar o método de pagamento ao cliente.",
+        "Descreve a função do diretor financeiro.",
+        "Write a lesson plan for my class on rivers.",
+        "Add a short section on our method to the report.",
+        "Write an essay about terror in Gothic novels.",
+        "Terror in the 1790s: write two pages about it.",
+        "Write a film script about two sisters.",
+        "Review the script of our school play.",
+        "Escreve um script para o meu podcast sobre história.",
+        "Explain the function of the kidney and add the main parts of a function of the liver.",
+        "Review the role and function of the board.",
+        "Write a lesson on the code of honour of knights.",
+        "Test my knowledge about the dress code.",
+        "Explain what Node.js is to my manager.",
+        "Plan a study on bugs in the garden.",
+        "Implement a recycling code in our office.",
+        "Summarise the endpoint of the clinical trial.",
+        "Qual é o tema do terror na literatura?",
+        "Corrige o meu código postal na carta.",
+        "Revê o código de conduta da associação.",
+    ],
+)
+def test_cod_01_other_requests_are_not(text):
+    assert not prompt_coach.is_code_task(text)
+
+
+def test_cod_01_an_analysis_that_asked_for_code_is_a_code_task():
+    assert prompt_coach.is_code_task("Do the thing.", ["code", "text"])
+    assert not prompt_coach.is_code_task("Do the thing.", ["text"])
+
+
+def test_cod_02_a_code_task_is_also_checked_for_behaviour_constraints_and_a_test():
+    app, client, analysis_id = build()
+    client_task = CODE_TASK
+    FakeCoach.result = output([suggestion(title="Say how to check it")])
+    response = coach(client, analysis_id, task=client_task)
+    assert response.status_code == 200
+    system = FakeCoach.calls[-1]["system"]
+    for words in ("expected behaviour", "constraints", "acceptance test"):
+        assert words in system
+    assert [s["title"] for s in response.json()["suggestions"]] == ["Say how to check it"]
+
+
+def test_cod_02_a_code_task_with_nothing_uncertain_is_still_checked():
+    app, client, analysis_id = build(profile=certain_profile())
+    response = coach(client, analysis_id, task=CODE_TASK)
+    assert response.json()["status"] == "ok"
+    assert len(FakeCoach.calls) == 1
+    assert "acceptance test" in FakeCoach.calls[0]["system"]
+    assert json.loads(FakeCoach.calls[0]["human"])["targets"] == ["ambiguity"]
+
+
+def test_cod_03_other_requests_send_exactly_what_they_sent_before():
+    targets = select_targets(
+        Profile.model_validate(uncertain_profile()).model_dump(), active_rubric()
+    )
+    plain = prompt_coach.build_system_prompt(targets, "tips")
+    assert "acceptance test" not in plain
+    app, client, analysis_id = build()
+    coach(client, analysis_id)
+    assert FakeCoach.calls[-1]["system"] == plain
+    assert json.loads(FakeCoach.calls[-1]["human"]) == {
+        "mode": "tips",
+        "targets": [item["dimension"] for item in targets],
+        "task": TASK,
+    }
+
+
+def test_cod_03_a_plain_task_with_nothing_uncertain_still_calls_no_model():
+    app, client, analysis_id = build(profile=certain_profile())
+    assert coach(client, analysis_id).json()["status"] == "nothing_to_improve"
+    assert FakeCoach.calls == []
+
+
+def test_cod_04_without_a_model_answer_a_code_task_gets_the_three_questions():
+    app, client, analysis_id = build()
+    FakeCoach.result = ProviderFailure("provider_unavailable")
+    body = coach(client, analysis_id, task=CODE_TASK).json()
+    assert body["fallback"] is True
+    titles = [s["title"] for s in body["suggestions"]]
+    for title in (
+        "State the expected behaviour",
+        "State the constraints",
+        "Give an acceptance test",
+    ):
+        assert title in titles
+    assert all(s["kind"] == "question" for s in body["suggestions"])

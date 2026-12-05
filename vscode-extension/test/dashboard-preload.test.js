@@ -19,8 +19,8 @@ function fixture(){
   try{await delay(4);const v=responses[route];return typeof v==='function'?await v():v??{}}
   finally{state.active--}
  }}
- const analyser={results:new Map(),onDidAnalyse:()=>{}}
- const chat={current:undefined,list:()=>backend.api('/api/chats')}
+ const analyser={results:new Map(),forgetRequest(){},onDidAnalyse:()=>{}}
+ const chat={current:undefined,list:()=>backend.api('/api/chats'),setCurrent:async()=>{}}
  const dash=new Dashboard(backend,analyser,chat,{})
  const view={visible:true,webview:{postMessage:m=>posted.push(m)}}
  return{dash,backend,calls,posted,responses,state,view,session:()=>session()}

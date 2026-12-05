@@ -10,7 +10,7 @@ export interface ReviewHost {
 }
 /** The part of the chat that Suggest a change uses. */
 export interface Asker {
-  readonly outcome: 'ok' | 'stopped' | 'failed' | 'refused'
+  readonly outcome: 'ok' | 'stopped' | 'failed' | 'refused' | 'moved'
   send(prompt: string, sink: Sink, signal: AbortSignal, override?: undefined, options?: { code?: boolean }): Promise<void>
 }
 export type SuggestResult = { ok: true } | { ok: false; reason: 'no_editor' | 'no_selection' | 'secret_file' | 'too_large' | 'cancelled' | 'failed' | 'none' | 'several' | 'empty' }
@@ -67,6 +67,10 @@ export class CodeAssist {
     let answer = ''
     const sink: Sink = { markdown: text => void (answer += text), progress: () => undefined, button: () => undefined }
     await this.chat.send(built.content, sink, signal, undefined, { code: true })
+    if (this.chat.outcome === 'moved') {
+      this.warn('the sign-in or the backend changed, so no change was proposed.')
+      return { ok: false, reason: 'cancelled' }
+    }
     if (this.chat.outcome === 'refused' || this.chat.outcome === 'stopped') return { ok: false, reason: 'cancelled' }
     if (this.chat.outcome !== 'ok') {
       this.warn(`no change was proposed. ${answer.replace(/[*_]/g, '').trim().split('\n').pop() ?? ''}`.trim())

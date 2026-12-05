@@ -3,12 +3,23 @@ import { DocsHealthPanel } from './components/DocsHealth';
 import { HistoryChart } from './components/HistoryChart';
 import { ObjectiveCard, StatusSummary } from './components/Overview';
 import { MilestoneTimeline } from './components/Timeline';
-import { useOkrData } from './data';
+import { useMemo, useState } from 'react';
+import { lastDateByWeek, useOkrData, usePastWeek } from './data';
 import { usePrefs } from './prefs';
 
 export function App() {
   const state = useOkrData();
   const { t, lang, setLang, theme, toggleTheme } = usePrefs();
+  const latest = state.kind === 'ready' ? state.snapshot : null;
+  const dates = useMemo(
+    () => (state.kind === 'ready' ? lastDateByWeek(state.history, state.snapshot.semester.startDate) : new Map<number, string>()),
+    [state],
+  );
+  const [pickedWeek, setPickedWeek] = useState<number | null>(null);
+  const pastWeek = usePastWeek(latest, pickedWeek, dates);
+  const selectWeek = (w: number) => setPickedWeek(latest && w === latest.semester.currentWeek ? null : w);
+  // The snapshot on screen: the latest one, or the picked past week once it has loaded.
+  const shown = pastWeek.kind === 'ready' ? pastWeek.snapshot : latest;
 
   const controls = (
     <div className="flex items-center gap-2">
@@ -73,22 +84,40 @@ export function App() {
 
       {state.kind === 'ready' && (
         <main className="space-y-6">
-          <MilestoneTimeline semester={state.snapshot.semester} />
+          <MilestoneTimeline
+            semester={state.snapshot.semester}
+            selectedWeek={pickedWeek ?? state.snapshot.semester.currentWeek}
+            weeksWithData={new Set(dates.keys())}
+            onSelectWeek={selectWeek}
+          />
+
+          {pickedWeek !== null && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent bg-surface px-4 py-3 text-sm" role="status">
+              <span>
+                {pastWeek.kind === 'ready' && t.viewingWeek(pickedWeek, fmtDate(pastWeek.snapshot.date, lang))}
+                {pastWeek.kind === 'loading' && '…'}
+                {pastWeek.kind === 'error' && `${t.noDataForWeek} (${pastWeek.message})`}
+              </span>
+              <button type="button" className="rounded-lg border border-line px-3 py-1 hover:bg-surface-2" onClick={() => setPickedWeek(null)}>
+                {t.backToCurrent}
+              </button>
+            </div>
+          )}
 
           <section aria-labelledby="overview-h" className="space-y-4">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <h2 id="overview-h" className="text-lg font-semibold tracking-tight">
                 {t.overview}
               </h2>
-              <StatusSummary krs={state.snapshot.keyResults} />
+              <StatusSummary krs={shown!.keyResults} />
             </div>
             <p className="flex items-center gap-2 text-xs text-ink-3">
               <span aria-hidden className="inline-block h-3 w-0.5 rounded-full" style={{ background: 'var(--marker)' }} />
               {t.expectedPace}
             </p>
             <div className="space-y-4">
-              {state.snapshot.objectives.map((o) => (
-                <ObjectiveCard key={o.id} objective={o} krs={state.snapshot.keyResults.filter((k) => k.objectiveId === o.id)} />
+              {shown!.objectives.map((o) => (
+                <ObjectiveCard key={o.id} objective={o} krs={shown!.keyResults.filter((k) => k.objectiveId === o.id)} />
               ))}
             </div>
           </section>

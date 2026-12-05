@@ -22,8 +22,8 @@ function setup() {
       finally { state.active-- }
     },
   }
-  const analyser = { results: new Map(), onDidAnalyse: fn => { onAnalysis = fn } }
-  const chat = { current: undefined, list: () => backend.api('/api/chats'), analyseForPage: async () => undefined, send: async () => {}, retry: async () => {} }
+  const analyser = { results: new Map(), forgetRequest() {}, onDidAnalyse: fn => { onAnalysis = fn } }
+  const chat = { current: undefined, list: () => backend.api('/api/chats'), analyseForPage: async () => undefined, send: async () => {}, retry: async () => {}, setCurrent: async () => undefined }
   const dashboard = new Dashboard(backend, analyser, chat, {})
   dashboard.view = { webview: { postMessage: message => posted.push(message) } }
   return { dashboard, backend, analyser, chat, calls, posted, state, responses, session: () => onSession(), analysis: () => onAnalysis() }
@@ -50,7 +50,9 @@ test('progress reads overlap but never exceed three, and retain independent sect
   f.responses['/api/progress/activity'] = { count: 7 }
   await f.dashboard.reload()
   assert.equal(f.state.peak, 3)
-  assert.equal(f.calls.length, 8)
+  // 8 for the older figures, 3 for the compact view (PRG-01): indicators, weekly goal, feedback,
+  // and the team goals (TEAM-06).
+  assert.equal(f.calls.length, 12)
   assert.deepEqual(f.posted.at(-1).activity, { count: 7 })
   assert.equal(f.posted.at(-1).dashboard, undefined)
   assert.equal(f.dashboard.reading, 0, 'all slots are released after failures')

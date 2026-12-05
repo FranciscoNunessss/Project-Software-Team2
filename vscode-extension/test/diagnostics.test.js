@@ -39,6 +39,14 @@ test('routes drop identifiers and queries; no request data or error contents ent
   assert.doesNotMatch(JSON.stringify(diagnosticSamples()), /private-/)
 })
 
+test('the Analyse tab and the learning routes are named in the report, not "other"', () => {
+  startDiagnostics()
+  const routes = ['analysis', '/api/progress/indicators?surface=ide', '/api/progress/goal', '/api/progress/feedback']
+  for (const route of routes) beginTiming(route.startsWith('/') ? 'api' : 'reload', route)()
+  assert.deepEqual(diagnosticSamples().map(s => s.route), ['analysis', '/api/progress/indicators', '/api/progress/goal', '/api/progress/feedback'])
+  stopDiagnostics()
+})
+
 test('API timing includes response body, preserves values and HTTP failures, and marks aborts', async () => {
   const server = await stub((_request, response) => {
     response.writeHead(200, { 'content-type': 'application/json' })
@@ -108,7 +116,7 @@ test('an SSE error is recorded as a failure without inventing a first text', asy
 test('reload timing covers all data loading and preserves the page failure message', async () => {
   const posted = []
   const backend = { auth: 'token', onDidChangeSession: () => ({}), status: async () => ({ email: null }), api: async () => { await delay(20); throw new Error('backend unavailable') } }
-  const dashboard = new Dashboard(backend, { onDidAnalyse: () => ({}), results: new Map() }, {}, {})
+  const dashboard = new Dashboard(backend, { onDidAnalyse: () => ({}), results: new Map(), forgetRequest() {} }, {}, {})
   dashboard.view = { webview: { postMessage: message => posted.push(message) } }
   startDiagnostics()
   await dashboard.reload()

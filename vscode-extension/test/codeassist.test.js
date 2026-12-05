@@ -107,3 +107,11 @@ test('sel_09 Suggest a change on a file that holds secrets asks nothing and says
   assert.deepEqual(result, { ok: false, reason: 'secret_file' })
   assert.equal(asked, 0)
 })
+
+test('fix_14 a change of sign-in or backend while a change is asked proposes nothing and says why', async () => {
+  const { assist, shown } = setup(block('x'), { outcome: 'moved' })
+  assert.deepEqual(await assist.suggest('Rename it'), { ok: false, reason: 'cancelled' })
+  assert.equal(shown.length, 0)
+  assert.match(log.warning[0].message, /sign-in or the backend changed/)
+})
+

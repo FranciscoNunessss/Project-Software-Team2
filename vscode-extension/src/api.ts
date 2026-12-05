@@ -101,7 +101,7 @@ export type Analysis = {
   suggestion_reason?: string | null
   observed_cost?: number | null
   /** WS4 L1: clear dimensions out of applicable ones. Null or absent before rubric-2.2. */
-  request_quality_summary?: { clear: number; applicable: number; codes?: Record<string, string> } | null
+  request_quality_summary?: { clear: number; applicable: number; codes?: Record<string, string>; ceilings?: Partial<Record<QualityDimension, number>> } | null
   /** WS4 L5: an active 'missing dimension' pattern this request repeats. */
   educator_hint?: EducatorHint | null
 }

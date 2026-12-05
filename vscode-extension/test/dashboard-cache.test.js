@@ -12,7 +12,7 @@ function setup() {
   const calls=[],posted=[]
   const responses={'/api/llm-options':OPTIONS,'/api/evaluations':{models:[]},'/api/llm-configs':[],'/api/chats':[],'/api/context':{memory:[],content:'',saved_conversations:0},'/api/sessions?limit=20':[],'/api/progress/pending?limit=10':[]}
   const backend={url:'https://synthetic.example',auth:'token',managing:false,onDidChangeSession:fn=>{session=fn},status:()=>{throw new Error('Navigation must not call status')},api:async(route,method='GET')=>{calls.push([route,method]); await delay(5);const value=responses[route];return typeof value==='function'?value():value??{}}}
-  const analyser={results:new Map(),onDidAnalyse:()=>{}}
+  const analyser={results:new Map(),forgetRequest(){},onDidAnalyse:()=>{}}
   const chat={current:undefined,list:()=>backend.api('/api/chats'),setCurrent:async id=>{chat.current=id}}
   const dash=new Dashboard(backend,analyser,chat,{})
   dash.view={visible:true,webview:{postMessage:m=>posted.push(m)}}

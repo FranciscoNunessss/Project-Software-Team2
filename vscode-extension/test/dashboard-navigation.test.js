@@ -26,7 +26,7 @@ function setup() {
     current: undefined, list: () => backend.api('/api/chats'),
     setCurrent: async id => { chat.current = id }, send: async () => {},
   }
-  const dash = new Dashboard(backend, { results: new Map(), onDidAnalyse: () => {} }, chat, {})
+  const dash = new Dashboard(backend, { results: new Map(), forgetRequest() {}, onDidAnalyse: () => {} }, chat, {})
   dash.view = { visible: true, webview: { postMessage: message => posted.push(message) } }
   return { dash, chat, backend, responses, calls, posted }
 }

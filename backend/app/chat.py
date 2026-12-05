@@ -17,6 +17,7 @@ receives no message text.
 
 import json
 from collections.abc import AsyncIterator, Callable
+from contextlib import aclosing
 from types import SimpleNamespace
 from typing import Any, Literal
 from uuid import uuid4
@@ -142,19 +143,23 @@ class ChatModel:
     async def stream(self, messages: list[tuple[str, str]]) -> AsyncIterator[str]:
         llm = chat_model(self.provider, self.settings, MAX_ANSWER_TOKENS)
         with tracing_context(enabled=False):
-            async for chunk in llm.astream(messages):
-                finish = (getattr(chunk, "response_metadata", None) or {}).get("finish_reason")
-                if finish in ("length", "max_tokens"):
-                    self.truncated = True
-                text = (
-                    chunk.content
-                    if isinstance(chunk.content, str)
-                    else "".join(
-                        part.get("text", "") for part in chunk.content if isinstance(part, dict)
+            stream = llm.astream(messages)
+            try:
+                async for chunk in stream:
+                    finish = (getattr(chunk, "response_metadata", None) or {}).get("finish_reason")
+                    if finish in ("length", "max_tokens"):
+                        self.truncated = True
+                    text = (
+                        chunk.content
+                        if isinstance(chunk.content, str)
+                        else "".join(
+                            part.get("text", "") for part in chunk.content if isinstance(part, dict)
+                        )
                     )
-                )
-                if text:
-                    yield text
+                    if text:
+                        yield text
+            finally:
+                await stream.aclose()
 
 
 class DemoChat:
@@ -232,9 +237,10 @@ async def answer_events(
     parts: list[str] = []
     status, error = "stopped", None
     try:
-        async for text in answer.stream([("system", SYSTEM_PROMPT), *history]):
-            parts.append(text)
-            yield {"event": "delta", "text": text}
+        async with aclosing(answer.stream([("system", SYSTEM_PROMPT), *history])) as stream:
+            async for text in stream:
+                parts.append(text)
+                yield {"event": "delta", "text": text}
         if "".join(parts).strip():
             status = "complete"
             # An answer cut off by the length limit is not shown as a finished one.

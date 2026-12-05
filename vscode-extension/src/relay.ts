@@ -50,6 +50,9 @@ export class RelayAgent implements vscode.Disposable {
   private generation = 0
   private running = false
   private working = 0
+  /** The requests being answered, each with the backend and sign-in that asked for it. */
+  private readonly answering = new Map<AbortController, string>()
+  private readonly signedInOrOut: vscode.Disposable
   private pollAbort: AbortController | undefined
   private timer: NodeJS.Timeout | undefined
   /** How long a poll waits for work, in seconds (the backend allows up to 10). */
@@ -59,8 +62,17 @@ export class RelayAgent implements vscode.Disposable {
   /** The least time between two checks of the models (the page reloads often). */
   minGapMs = 3000
   private checked = 0
+  /** The backend and sign-in of the last check: another one is checked at once. */
+  private checkedFor = ''
 
-  constructor(private readonly backend: Backend) {}
+  constructor(private readonly backend: Backend) {
+    this.signedInOrOut = backend.onDidChangeSession(() => this.dropOthers())
+  }
+
+  /** Stops the requests of a backend or sign-in that is no longer the current one (FIX-11). */
+  private dropOthers(): void {
+    for (const [abort, target] of this.answering) if (target !== this.backend.target) abort.abort()
+  }
 
   get state(): RelayState {
     return this.current
@@ -74,9 +86,16 @@ export class RelayAgent implements vscode.Disposable {
 
   /** Starts or stops the agent: it runs while you are signed in and a model of yours runs on this computer. */
   async refresh(): Promise<void> {
-    if (Date.now() - this.checked < this.minGapMs) return
+    this.dropOthers()
+    // Signed out stops at once: the pause between checks is only for asking the backend about the models (FIX-06).
+    if (this.backend.auth === 'none' || this.backend.urlProblem) {
+      this.checked = 0
+      return this.stop('off', 'Sign in to use a model on this computer.')
+    }
+    const target = this.backend.target
+    if (Date.now() - this.checked < this.minGapMs && this.checkedFor === target) return
     this.checked = Date.now()
-    if (this.backend.auth === 'none' || this.backend.urlProblem) return this.stop('off', 'Sign in to use a model on this computer.')
+    this.checkedFor = target
     let needed = false
     try {
       const configs = await this.backend.api<Array<{ enabled: boolean; execution?: string }>>('/api/llm-configs', 'GET', undefined, AbortSignal.timeout(8000))
@@ -84,6 +103,8 @@ export class RelayAgent implements vscode.Disposable {
     } catch {
       return // the backend is not reachable now: keep what we have, the next refresh decides
     }
+    // A check that ends after the sign-in or the address changed decides nothing (FIX-06).
+    if (target !== this.backend.target) return
     if (!needed) return this.stop('off', 'No model is set to run on this computer.')
     if (!this.running) this.start()
   }
@@ -110,6 +131,7 @@ export class RelayAgent implements vscode.Disposable {
   dispose(): void {
     if (this.timer) clearInterval(this.timer)
     this.stop('off', 'Stopped.')
+    this.signedInOrOut.dispose()
     this.changed.dispose()
   }
 
@@ -122,6 +144,7 @@ export class RelayAgent implements vscode.Disposable {
         first = false
         const controller = new AbortController()
         this.pollAbort = controller
+        const target = this.backend.target // read before the request leaves: its answer belongs to this one
         const response = await this.backend.call({ path: `/api/relay/next?wait=${wait}`, method: 'GET', headers: {}, body: null }, AbortSignal.any([controller.signal, AbortSignal.timeout((this.pollSeconds + 15) * 1000)]))
         if (generation !== this.generation) return
         if (response.status === 204) {
@@ -132,7 +155,7 @@ export class RelayAgent implements vscode.Disposable {
         if (response.status === 404) return this.stop('error', 'This backend has no relay yet (it has to be updated).')
         if (!response.ok) throw new Error(`relay ${response.status}`)
         const job = (await response.json()) as Job
-        void this.handle(job, generation)
+        void this.handle(job, target, generation)
       } catch {
         if (generation !== this.generation) return
         this.set('error', 'The backend is not reachable. Trying again…')
@@ -141,15 +164,22 @@ export class RelayAgent implements vscode.Disposable {
     }
   }
 
-  private async handle(job: Job, generation: number): Promise<void> {
+  private async handle(job: Job, target: string, generation: number): Promise<void> {
+    if (target !== this.backend.target) return
     this.working += 1
     this.set('working', 'Your LM Studio is answering a request from the backend…')
     const pending: RelayEvent[] = []
     let sending: Promise<void> | undefined
     const abort = new AbortController()
+    this.answering.set(abort, target)
     const flush = async (): Promise<void> => {
       try {
         while (pending.length) {
+          // Nothing leaves for another backend or sign-in. No await between this check and the request.
+          if (target !== this.backend.target) {
+            pending.length = 0
+            return abort.abort()
+          }
           const events = pending.splice(0, pending.length)
           const posted = await this.backend.call({ path: `/api/relay/jobs/${job.id}/events`, method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ events }) }, AbortSignal.timeout(20_000))
           // The backend does not know the job any more (it timed out): stop wasting the model's time.
@@ -192,6 +222,7 @@ export class RelayAgent implements vscode.Disposable {
     } finally {
       await sending
       if (pending.length) await flush()
+      this.answering.delete(abort)
       this.working -= 1
       if (generation === this.generation && !this.working) this.set('connected', 'Connected: your LM Studio answers requests from the backend.')
     }

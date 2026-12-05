@@ -90,6 +90,30 @@ function KRRow({ kr }: { kr: KRResult }) {
             {t.expected}: <span className="tabular text-ink-2">{pct(kr.expected)}</span>
           </span>
         </div>
+        {kr.provisional && (
+          <div className="col-span-2 mt-1 rounded-lg border border-dashed border-line px-2.5 py-1.5 text-xs" title={kr.provisional.note}>
+            <span className="mr-2 rounded border px-1 text-[10px] font-semibold tracking-wide uppercase" style={{ borderColor: 'var(--st-warn)', color: 'var(--ink)' }}>
+              {t.provisional}
+            </span>
+            <span className="text-ink-2">{kr.provisional.label}:</span>{' '}
+            <span className="tabular font-semibold">
+              {kr.provisional.value}
+              {kr.provisional.unit.startsWith('%') ? '' : ' '}
+              {kr.provisional.unit}
+            </span>
+            {kr.provisional.url && (
+              <a className="ml-2 text-accent hover:underline" href={kr.provisional.url} target="_blank" rel="noreferrer">
+                {t.source.toLowerCase()} ↗
+              </a>
+            )}
+            <span className="mt-0.5 block text-ink-3">{kr.provisional.note}</span>
+          </div>
+        )}
+        {kr.current === null && (kr.error || kr.note) && (
+          <p className="col-span-2 text-xs text-ink-3">
+            <span className="font-medium text-ink-2">{t.waitingFor}:</span> {waitingReason(kr)}
+          </p>
+        )}
         <button
           type="button"
           className="justify-self-end rounded-md px-1.5 py-0.5 text-xs font-medium text-accent hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
@@ -104,6 +128,13 @@ function KRRow({ kr }: { kr: KRResult }) {
       {open && <KRDetail kr={kr} id={detailId} />}
     </li>
   );
+}
+
+/** The part of the note that says what the automatic source is waiting for (after the last " · "). */
+function waitingReason(kr: KRResult): string {
+  if (kr.error) return kr.error;
+  const parts = (kr.note ?? '').split(' · ');
+  return parts[parts.length - 1];
 }
 
 const KIND_ICON: Record<Evidence['kind'], string> = { issue: '◎', pr: '⇄', file: '▤', ci: '⚙', milestone: '⚑', link: '↗', note: '✎' };
@@ -135,6 +166,12 @@ function KRDetail({ kr, id }: { kr: KRResult; id: string }) {
           <div>
             <dt className="text-ink-3">{t.confidence}</dt>
             <dd className="tabular">{Math.round(kr.confidence * 100)}%</dd>
+          </div>
+        )}
+        {kr.source && (
+          <div>
+            <dt className="text-ink-3">{t.source}</dt>
+            <dd>{t.sources[kr.source]}</dd>
           </div>
         )}
         {kr.updated && (

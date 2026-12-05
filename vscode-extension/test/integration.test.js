@@ -12,6 +12,7 @@ const { Backend, ApiError } = require('../dist/backend.js')
 const { Analyser } = require('../dist/analyse.js')
 const { ChatService } = require('../dist/chat.js')
 const { ProgressReport } = require('../dist/profile.js')
+const { loadTeam, teamGoals } = require('../dist/team.js')
 
 const email = `ide-${Date.now()}@example.com`
 const password = 'test-password-123'
@@ -66,7 +67,7 @@ test('Analyse (demonstration) goes through the real API and opens as a document 
   global.result = result
 })
 
-test('the Prompt Coach answers on that analysis, and the outcome is recorded once', { skip }, async () => {
+test('the Prompt Coach answers on that analysis, and a second outcome replaces the first', { skip }, async () => {
   const result = global.result
   await backend.api('/api/prompt-coach/settings', 'PUT', { enabled: true })
   await analyser.coach(result, 'rewrite', true)
@@ -75,8 +76,13 @@ test('the Prompt Coach answers on that analysis, and the outcome is recorded onc
   ui.quickPick = items => items.find(item => item.outcome === 'resolved')
   await analyser.taskOutcome(result.analysis.id)
   assert.match(log.info.at(-1), /saved/)
+  // Feedback can be changed (task L6 of the Learning plan): the task still counts once.
+  ui.quickPick = items => items.find(item => item.outcome === 'resolved_with_refinement')
+  const errors = log.error.length
   await analyser.taskOutcome(result.analysis.id)
-  assert.match(log.error.at(-1), /409|already/i)
+  assert.equal(log.error.length, errors)
+  const outcomes = await backend.api('/api/progress/outcomes')
+  assert.deepEqual([outcomes.tasks, outcomes.resolved, outcomes.resolved_with_refinement], [1, 0, 1])
 })
 
 test('the chat streams a real answer, keeps the chat on the backend, lists it and renames it', { skip }, async () => {
@@ -172,3 +178,76 @@ test('registering from the extension signs in, and a password session manages to
   await other.signOut()
   assert.equal(other.managing, false)
 })
+
+// Team Scope: the set-up is done with browser sessions, as the web app does it; the extension only reads.
+test('team_07 the Team tab reads a real group with a token, and the token changes nothing', { skip }, async () => {
+  const browser = async address => {
+    let cookie = ''
+    const send = async (path, method = 'GET', body) => {
+      const answer = await fetch(URL_ + path, { method, headers: { 'content-type': 'application/json', cookie }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(10_000) })
+      const set = answer.headers.getSetCookie().map(item => item.split(';')[0])
+      if (set.length) cookie = set.join('; ')
+      assert.ok(answer.ok, `${method} ${path}: ${answer.status}`)
+      return answer.status === 204 ? undefined : answer.json()
+    }
+    await send('/api/auth/register', 'POST', { email: address, password })
+    return send
+  }
+  const boss = await browser(`team-boss-${Date.now()}@example.com`)
+  const memberEmail = `team-member-${Date.now()}@example.com`
+  const member = await browser(memberEmail)
+  const organisation = await boss('/api/organisations', 'POST', { name: 'IDE integration' })
+  const group = await boss(`/api/organisations/${organisation.id}/groups`, 'POST', { name: 'Readers' })
+  const second = await boss(`/api/organisations/${organisation.id}/groups`, 'POST', { name: 'Writers' })
+  const invite = await boss(`/api/groups/${group.id}/invites`, 'POST', { role: 'member' })
+  await member('/api/invites/accept', 'POST', { token: invite.token })
+  await boss(`/api/groups/${group.id}/goal`, 'PUT', { code: 'follow_recommendation' })
+
+  const asExtension = async address => {
+    const client = new Backend(secretStore())
+    await client.load()
+    await client.signInWithPassword(address, password)
+    assert.equal(client.auth, 'token')
+    return client
+  }
+  const managerEmail = (await boss('/api/auth/me')).email
+  const manager = await asExtension(managerEmail)
+  const get = client => path => client.api(path)
+  const list = await loadTeam({ view: 'list', weeks: 4 }, get(manager))
+  assert.deepEqual(list.organisations.map(o => [o.name, o.tag]), [['IDE integration', 'Admin']])
+  assert.deepEqual(list.organisations[0].groups.map(g => [g.name, g.dashboard, g.sharing]), [['Readers', true, false], ['Writers', true, false]])
+  assert.equal(list.compare, true)
+  const page = await loadTeam({ view: 'dashboard', id: group.id, weeks: 4 }, get(manager))
+  assert.equal(page.error, '')
+  assert.match(page.notEnough, /Not enough members yet/)
+  assert.equal(page.learningNote, '')
+  assert.equal(page.learning.goal.text, 'Use the recommended model in 3 tasks')
+  const compare = await loadTeam({ view: 'compare', weeks: 4 }, get(manager))
+  assert.equal(compare.error, '')
+  assert.deepEqual(compare.groups.map(g => g.name).sort(), ['Readers', 'Writers'])
+
+  const reader = await asExtension(memberEmail)
+  const own = await loadTeam({ view: 'sharing', id: group.id, weeks: 4 }, get(reader))
+  assert.equal(own.error, '')
+  if (own.off) assert.equal(own.mirror, null)
+  else {
+    assert.equal(own.state, 'Not shared. Managers cannot see you individually.')
+    assert.equal(own.mirror.error, '')
+    assert.match(own.mirror.summary, /^0 counted tasks/)
+  }
+  assert.equal((await loadTeam({ view: 'dashboard', id: group.id, weeks: 4 }, get(reader))).view, 'list')
+  assert.deepEqual(teamGoals(await reader.api('/api/progress/team-goals')).map(g => [g.title, g.text]), [['Readers: team goal', 'Use the recommended model in 3 tasks']])
+
+  // Writes need the browser session: the token the extension keeps is refused.
+  for (const [client, path, method, body] of [
+    [manager, '/api/organisations', 'POST', { name: 'x' }],
+    [manager, `/api/groups/${second.id}/invites`, 'POST', { role: 'member' }],
+    [manager, `/api/groups/${group.id}/goal`, 'PUT', { code: 'one_model_per_chat' }],
+    [manager, `/api/groups/${group.id}/member-views`, 'GET'],
+    [reader, `/api/groups/${group.id}/consent`, 'PUT', { consented: true }],
+  ]) {
+    const error = await client.api(path, method, body).catch(e => e)
+    assert.ok(error instanceof ApiError && error.status === 401, `${method} ${path}`)
+  }
+})
+

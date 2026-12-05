@@ -32,6 +32,7 @@ async function backendStub(mode = {}) {
       return send({ id: `chat-${state.chats}`, title: 'New chat', message_count: 0, messages: [] }, 201)
     }
     if (request.url === '/api/chats' && request.method === 'GET') return send(mode.list ?? [{ id: 'chat-1', title: 'First chat', created_at: 't', message_count: 2 }])
+    if (request.url === '/api/analyze' && mode.analyzeFails?.(parsed)) return send({ detail: 'provider_unavailable' }, 502)
     if (request.url === '/api/analyze') return send(fixture({ session_id: parsed.session_id ?? 's-new', id: parsed.previous_analysis_id ? 'a2' : 'a1' }))
     if (/\/api\/chats\/[^/]+\/messages(\/[^/]+\/retry)?$/.test(request.url) && request.method === 'POST') {
       state.messages.push({ url: request.url, body: parsed })
@@ -283,6 +284,49 @@ test('/analyse runs inside the chat session, shows the result, and a later messa
   } finally {
     await server.close()
   }
+})
+
+test('fix_01 Retry after a failed /analyse repeats that text in the chat session, not an older one', async () => {
+  reset()
+  let fail = false
+  const { server, chat, analyser } = await backendStub({ analyzeFails: () => fail })
+  try {
+    vscode.env.clipboard.text = 'An older task from the clipboard.'
+    await analyser.fromClipboard()
+    fail = true
+    await chat.analyse('Compare two API designs', sink(), live())
+    fail = false
+    await analyser.retry()
+    const last = server.hits.filter(hit => hit.url === '/api/analyze').map(hit => JSON.parse(hit.body)).at(-1)
+    assert.equal(last.task, 'Compare two API designs')
+    assert.equal(last.session_id, 'chat-1')
+  } finally {
+    await server.close()
+  }
+})
+
+test('fix_01 Retry stays in its session when another session was picked to continue after the failure', async () => {
+  reset()
+  let fail = true
+  const { server, chat, analyser } = await backendStub({ analyzeFails: () => fail })
+  try {
+    await chat.analyse('Compare two API designs', sink(), live())
+    analyser.continueFrom = { sessionId: 'past', previousId: 'past-a', title: 'Past' }
+    fail = false
+    await analyser.retry()
+    const last = server.hits.filter(hit => hit.url === '/api/analyze').map(hit => JSON.parse(hit.body)).at(-1)
+    assert.equal(last.session_id, 'chat-1')
+    assert.equal(last.previous_analysis_id, undefined, 'an analysis of another session went with it')
+    assert.deepEqual(analyser.continueFrom, { sessionId: 'past', previousId: 'past-a', title: 'Past' })
+  } finally {
+    await server.close()
+  }
+})
+
+test('par_01 the extension registers the chat participant once', () => {
+  // A second registration of the same id is an error in VS Code, and only a real window reports it.
+  const activation = require('node:fs').readFileSync(require.resolve('../dist/extension.js'), 'utf8')
+  assert.equal(activation.match(/registerParticipant\)?\(/g)?.length, 1)
 })
 
 test('the participant routes /new, /retry, /analyse and plain messages, and Stop cancels the request', async () => {

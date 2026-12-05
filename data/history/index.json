@@ -598,5 +598,25 @@
    "T2": null,
    "T3": 60.4
   }
+ },
+ {
+  "date": "2026-12-05",
+  "week": 13,
+  "kr": {
+   "KR1.1": null,
+   "KR1.2": null,
+   "KR1.3": null,
+   "KR2.1": null,
+   "KR2.2": null,
+   "KR2.3": null,
+   "KR3.1": 94,
+   "KR3.2": 33.3,
+   "KR3.3": 53.8
+  },
+  "objectives": {
+   "T1": null,
+   "T2": null,
+   "T3": 60.4
+  }
  }
 ]

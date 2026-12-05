@@ -25,11 +25,10 @@ from app.evaluations import label as evaluation_label
 from app.evaluations import statuses as evaluation_statuses
 from app.learning import excluded_ids, install_learning
 from app.learning_experience import (
-    JudgeVerdict,
     educator_hint,
     expire_fingerprints,
     install_learning_experience,
-    judge_prompt,
+    judge_level,
     task_fingerprint,
 )
 from app.llm_config import ModelConfigurations, install_routes
@@ -257,18 +256,19 @@ def create_app(
         if provider in external_providers and not allow_external:
             raise HTTPException(403, "external_processing_requires_consent")
         definition = active_rubric().request_quality or load_rubric("rubric-2.2").request_quality
-        try:
+
+        async def call(schema, prompt, human):
             parsed, _ = await structured_call(
-                provider,
-                provider_settings,
-                JudgeVerdict,
-                judge_prompt(dimension, definition.dimensions[dimension]),
-                f"{task}\n\nPASSAGE:\n{passage}",
-                "assessment",
+                provider, provider_settings, schema, prompt, human, "assessment"
+            )
+            return parsed
+
+        try:
+            return await judge_level(
+                call, dimension, definition.dimensions[dimension], task, passage
             )
         except ProviderFailure as exc:
             raise HTTPException(502, exc.code) from None
-        return JudgeVerdict.model_validate(parsed).level
 
     router_models = openrouter_catalogue or OpenRouterCatalogue(
         lambda: fetch_models(settings.timeout_seconds)

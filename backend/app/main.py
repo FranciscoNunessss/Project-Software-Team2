@@ -55,6 +55,7 @@ from app.request_quality import stored_row as quality_row
 from app.request_quality import summary as quality_summary
 from app.retention import install_retention
 from app.storage import Storage, history_result, stored_result
+from app.team_budget import install_team_budget
 from app.team_consent import install_team_consent
 from app.team_dashboard import install_team_dashboard
 from app.team_goals import install_team_goals
@@ -181,6 +182,7 @@ def create_app(
     )
     install_teams(app, store)
     install_team_dashboard(app, store)
+    install_team_budget(app, store)
     install_team_goals(app, store)
     install_team_consent(app, store, settings.team_member_view)
     install_learning(app, store)

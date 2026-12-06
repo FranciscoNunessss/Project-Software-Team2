@@ -156,6 +156,9 @@ def install_team_dashboard(
     quality from the stored data."""
     source = source or MockSource()
     usage_source = usage_source or StoredUsage(store)
+    # T6 budgets read the same sources (app.team_budget): synthetic for demo organisations,
+    # the stored C1 records for the others.
+    app.state.team_usage_sources = {"demo": source, "real": usage_source}
     clock = clock or (lambda: datetime.now(UTC).date())
     router = APIRouter(prefix="/api")
 

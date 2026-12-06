@@ -33,7 +33,9 @@ comes from the procedure below.
 - `.github/workflows/ci.yml` (containers job): after the stack starts, runs
   `scripts/check_bytecode.py` inside the backend container and fails if the slow imports
   (`app.main`, `app.workflow`, `fastapi`, `langgraph.graph`, `langchain_core`, `psycopg`) have
-  no precompiled bytecode.
+  no precompiled bytecode. It only checks that the `.pyc` file exists, not that it matches the
+  current source; that is enough here, because the image compiles the code it copies in the
+  same build.
 - `scripts/measure_cold_start.py`: manual before/after client (below).
 
 ## Before/after measurement (manual, operator only)
@@ -50,7 +52,7 @@ budgets. It never calls a model.
    use 30), check the Render logs show no request in that window, then:
 
    ```powershell
-   $env:ADAPTAI_MEASURE_TOKEN = Read-Host -MaskInput "Test account API token"
+   $env:ADAPTAI_MEASURE_TOKEN = [Net.NetworkCredential]::new("", (Read-Host -AsSecureString "Test account API token")).Password
    uv run python scripts/measure_cold_start.py measure --origin https://adaptai-team2-api.onrender.com `
      --label before --idle-minutes 30 --build <deployed commit> --output reports/i4-before.json
    ```

@@ -59,7 +59,7 @@ Run on the frozen production version, at an agreed time, with the team told in a
 3. Set the tokens privately, run 5 then 20 users, and record the build and model:
 
    ```powershell
-   $env:ADAPTAI_MEASURE_TOKENS = Read-Host -MaskInput "Comma-separated test-account tokens"
+   $env:ADAPTAI_MEASURE_TOKENS = [Net.NetworkCredential]::new("", (Read-Host -AsSecureString "Comma-separated test-account tokens")).Password
    uv run python scripts/measure_production.py measure --origin https://adaptai-team2-api.onrender.com `
      --users 5 --rounds 3 --label before --model openai/gpt-oss-20b --build <commit> `
      --output reports/i8-before-5.json

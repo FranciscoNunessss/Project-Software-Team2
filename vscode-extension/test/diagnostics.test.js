@@ -134,7 +134,7 @@ test('I8 first opening: each step once, in order, without a capture and without 
   assert.equal(first.firstDataTab, 'other')
   assert.equal(first.firstDataOutcome, 'ok')
   assert.ok(first.activatedMs <= first.viewResolvedMs && first.viewResolvedMs <= first.pageReadyMs && first.pageReadyMs <= first.firstDataMs)
-  assert.ok(first.firstDataMs >= 8)
+  assert.ok(first.firstDataMs >= 6) // two delay(5) calls; Node timers can fire ~1 ms early
   assert.equal(diagnosticSamples().length, samplesBefore, 'startup timing does not need or start a capture')
   assert.doesNotMatch(JSON.stringify(first), /private-/)
   startupTimings().firstDataTab = 'changed'

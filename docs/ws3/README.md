@@ -172,8 +172,7 @@ and Interns does not. Tests: `backend/tests/test_team_learning.py`, `backend/tes
 Prepared with AI assistance (Claude, Anthropic); human review pending.
 
 `GET /api/groups/{id}/dashboard.csv?weeks=4|8|12` returns the dashboard of that group and period as
-`text/csv` (UTF-8, `
-` lines, `Cache-Control: no-store`). The **Export CSV** button on the group
+`text/csv` (UTF-8, `\r\n` lines, `Cache-Control: no-store`). The **Export CSV** button on the group
 dashboard downloads it. The file name carries the group and the dates, e.g.
 `adaptai-engineering-2026-11-16-to-2026-12-06.csv` (ASCII `filename`, plus the exact name in
 `filename*`).

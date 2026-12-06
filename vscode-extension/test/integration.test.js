@@ -42,6 +42,7 @@ test('a user registers and signs in with the password: the extension keeps only 
   await backend.signOut()
   const beforeAcceptance = await backend.signInWithPassword(email, password)
   assert.equal(beforeAcceptance.auth, 'cookie')
+  assert.equal(beforeAcceptance.policy, true, 'fix_16: the reason is known, so the panel can say what to do')
   await acceptPolicy(backend)
   await backend.signOut()
   const result = await backend.signInWithPassword(email, password)
@@ -107,6 +108,18 @@ test('the Prompt Coach answers, and feedback can be saved again or changed witho
   assert.equal(summary.resolved, 0)
   assert.equal(summary.resolved_with_refinement, 1, 'only the latest answer counts')
   assert.equal(log.error.length, errorsBefore, 'valid feedback saves show no error')
+})
+
+test('acc_04 Apply and Dismiss are recorded by a backend that has E0b: repeated, no warning, 404 without a Coach use', { skip }, async () => {
+  const id = global.result.analysis.id
+  const warnings = log.warning.length
+  await analyser.reportCoach(global.result, true)
+  await analyser.reportCoach(global.result, false)
+  await analyser.reportCoach(global.result, true)
+  assert.equal(log.warning.length, warnings, 'a recorded answer shows no warning')
+  assert.deepEqual(await backend.api(`/api/prompt-coach/${id}/accepted`, 'PUT', { accepted: false }), { accepted: false })
+  const missing = await backend.api('/api/prompt-coach/no-such-analysis/accepted', 'PUT', { accepted: true }).catch(error => error)
+  assert.ok(missing instanceof ApiError && missing.status === 404, 'an analysis without a Coach use is not found')
 })
 
 test('the chat streams a real answer, keeps the chat on the backend, lists it and renames it', { skip }, async () => {
@@ -188,6 +201,7 @@ test('registering from the extension signs in, and a password session manages to
   const mail = `reg-${Date.now()}@example.com`
   const made = await other.register(mail, 'registered-password-1')
   assert.equal(made.auth, 'cookie', 'registration needs browser-session policy acceptance before issuing a token')
+  assert.equal(made.policy, true)
   await acceptPolicy(other)
   await other.signOut()
   assert.equal((await other.signInWithPassword(mail, 'registered-password-1')).auth, 'token')

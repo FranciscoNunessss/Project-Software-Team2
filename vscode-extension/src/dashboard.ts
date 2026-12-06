@@ -614,11 +614,17 @@ export class Dashboard implements vscode.WebviewViewProvider {
     if (answer.__extra === 'token') return this.signInWithToken()
     try {
       const result = await this.backend.signInWithPassword(String(answer.email).trim(), String(answer.password))
-      this.toast('ok', `Signed in as ${result.email}.`)
+      this.signedIn(`Signed in as ${result.email}`, result)
     } catch (error) {
       if (error instanceof ApiError && error.status === 404 && error.detail === 'use_supabase_auth') return this.signInWithToken(true)
       this.toast('err', explain(error))
     }
+  }
+
+  /** FIX-16: without an accepted Privacy Policy the backend gives no token, so the sign-in says what to do next. */
+  private signedIn(what: string, result: { policy?: true }): void {
+    if (result.policy) return this.toast('err', `${what}, but no token was created yet: accept the current Privacy Policy in the web app, then sign in again so this window gets its own token.`)
+    this.toast('ok', `${what}.`)
   }
 
   async signInWithToken(cloud = false): Promise<void> {
@@ -663,7 +669,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
     if (answer.password !== answer.again) return this.toast('err', 'The two passwords are not the same.')
     try {
       const result = await this.backend.register(String(answer.email).trim(), String(answer.password))
-      this.toast('ok', `Account created. Signed in as ${result.email}.`)
+      this.signedIn(`Account created. Signed in as ${result.email}`, result)
     } catch (error) {
       this.toast('err', error instanceof ApiError && error.status === 404 ? 'This backend uses Supabase accounts, which are created in the cloud app.' : explain(error))
     }

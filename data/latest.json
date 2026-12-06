@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-06T22:11:02.490Z",
+  "generatedAt": "2026-12-06T22:23:53.161Z",
   "date": "2026-12-06",
   "repo": "FranciscoNunessss/Project-Software-Team2",
   "branch": "develop",
@@ -88,7 +88,7 @@
         "O2",
         "O3"
       ],
-      "progress": 60,
+      "progress": 61.5,
       "status": "behind",
       "keyResultIds": [
         "KR3.1",
@@ -385,7 +385,7 @@
       "unit": "% disclosed",
       "direction": "higher",
       "baseline": 0,
-      "current": 94.3,
+      "current": 94.6,
       "target": 100,
       "dueMilestone": "Final Delivery",
       "dueWeek": 15,
@@ -396,10 +396,10 @@
           "target": 100
         }
       ],
-      "progress": 94.3,
+      "progress": 94.6,
       "expected": 100,
       "status": "on-track",
-      "note": "66 of 70 pull requests merged since week 7 disclose AI use (AI co-author trailer, or the description names the tool or says none was used).",
+      "note": "70 of 74 pull requests merged since week 7 disclose AI use (AI co-author trailer, or the description names the tool or says none was used).",
       "updated": "2026-12-06",
       "source": "auto",
       "evidence": [
@@ -487,7 +487,7 @@
       "unit": "% of pull requests",
       "direction": "higher",
       "baseline": 0,
-      "current": 52.4,
+      "current": 56.5,
       "target": 100,
       "dueMilestone": "Final Delivery",
       "dueWeek": 15,
@@ -498,10 +498,10 @@
           "target": 100
         }
       ],
-      "progress": 52.4,
+      "progress": 56.5,
       "expected": 100,
       "status": "behind",
-      "note": "22 of 42 AI-assisted pull requests merged since week 11 have at least one written finding by someone other than the author (34 findings in all; bots and \"LGTM\" do not count).",
+      "note": "26 of 46 AI-assisted pull requests merged since week 11 have at least one written finding by someone other than the author (41 findings in all; bots and \"LGTM\" do not count).",
       "updated": "2026-12-06",
       "source": "auto",
       "evidence": [

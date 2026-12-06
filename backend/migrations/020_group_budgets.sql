@@ -1,6 +1,6 @@
 -- WS3 T6: a group's monthly budget, set by a manager or an admin. Numbers only, never text.
 -- The spend is not stored: it is read from the usage source each time, like the dashboard.
--- Numbered 020 because 019 is taken on an open branch (I7); renumber at merge if needed.
+-- Numbered 020 because 019 is taken by the T2 branch (019_llm_call_owners.sql) and by I7.
 CREATE TABLE group_budgets (
     group_id TEXT PRIMARY KEY REFERENCES team_groups(id) ON DELETE CASCADE,
     cost_limit_eur NUMERIC(12, 2) CHECK (cost_limit_eur > 0),

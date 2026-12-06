@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-06T17:34:23.014Z",
+  "generatedAt": "2026-12-06T22:11:02.490Z",
   "date": "2026-12-06",
   "repo": "FranciscoNunessss/Project-Software-Team2",
   "branch": "develop",
@@ -88,7 +88,7 @@
         "O2",
         "O3"
       ],
-      "progress": 60.4,
+      "progress": 60,
       "status": "behind",
       "keyResultIds": [
         "KR3.1",
@@ -385,7 +385,7 @@
       "unit": "% disclosed",
       "direction": "higher",
       "baseline": 0,
-      "current": 94.2,
+      "current": 94.3,
       "target": 100,
       "dueMilestone": "Final Delivery",
       "dueWeek": 15,
@@ -396,10 +396,10 @@
           "target": 100
         }
       ],
-      "progress": 94.2,
+      "progress": 94.3,
       "expected": 100,
       "status": "on-track",
-      "note": "65 of 69 pull requests merged since week 7 disclose AI use (AI co-author trailer, or the description names the tool or says none was used).",
+      "note": "66 of 70 pull requests merged since week 7 disclose AI use (AI co-author trailer, or the description names the tool or says none was used).",
       "updated": "2026-12-06",
       "source": "auto",
       "evidence": [
@@ -487,7 +487,7 @@
       "unit": "% of pull requests",
       "direction": "higher",
       "baseline": 0,
-      "current": 53.7,
+      "current": 52.4,
       "target": 100,
       "dueMilestone": "Final Delivery",
       "dueWeek": 15,
@@ -498,13 +498,19 @@
           "target": 100
         }
       ],
-      "progress": 53.7,
+      "progress": 52.4,
       "expected": 100,
       "status": "behind",
-      "note": "22 of 41 AI-assisted pull requests merged since week 11 have at least one written finding by someone other than the author (34 findings in all; bots and \"LGTM\" do not count).",
+      "note": "22 of 42 AI-assisted pull requests merged since week 11 have at least one written finding by someone other than the author (34 findings in all; bots and \"LGTM\" do not count).",
       "updated": "2026-12-06",
       "source": "auto",
       "evidence": [
+        {
+          "kind": "pr",
+          "title": "#123 fix(vscode): say that the Privacy Policy is needed when a sign-in gives no token; prove Apply/Dismiss on a real backend",
+          "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/123",
+          "meta": "no written finding by a reviewer"
+        },
         {
           "kind": "pr",
           "title": "#116 Bring back the seven themes, with a guard so every screen follows them",

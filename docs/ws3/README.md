@@ -212,10 +212,11 @@ joined; removed members leave the spend. Members and outsiders cannot read or se
 The table `group_budgets` (migration `020_group_budgets.sql`) holds the group id and numbers only;
 the spend is not stored.
 
-**Data source.** Spend is read from the dashboard's usage source (`app.state.team_usage_source`, set
-by `install_team_dashboard`) through `records(user_ids, start, end)`, so it follows the switch from
-`MockSource` to the real usage records without changes. Until LLM calls are attributed per user
-the spend is mock: the I2 ledger (`llm_calls`, migration 018) is anonymous by design. Code: `backend/app/team_budget.py`,
+**Data source.** Spend is read from the same usage sources as the dashboard
+(`app.state.team_usage_sources`, set by `install_team_dashboard`), chosen per organisation: a demo
+organisation reads the synthetic `MockSource`; any other reads the stored C1 records
+(`app.team_usage.StoredUsage`, T2, migration 021), so a real group never gets a state or an alert
+from synthetic numbers. A real group with no owned calls this month shows no spend. Code: `backend/app/team_budget.py`,
 `frontend/src/TeamBudget.tsx`.
 
 **Scenarios and tests** (`backend/tests/test_team_budget.py`):

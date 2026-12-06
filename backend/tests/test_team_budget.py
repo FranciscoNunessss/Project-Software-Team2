@@ -309,3 +309,57 @@ def test_deleting_the_group_deletes_its_budget(team):
 
     with team["app"].state.storage.connect() as db:
         assert db.execute("SELECT count(*) AS n FROM group_budgets").fetchone()["n"] == 0
+
+
+# --- which usage source: per organisation (review of #122) -------------------------------------
+
+
+def stored_call(store, call_id, user_id, tokens=(100, 50)):
+    owner = {"user_id": user_id, "surface": "web", "feature": "analysis"}
+    model = ("groq", "not-in-catalogue", "completion")
+    store.record_llm_call(call_id, *model, "queued", None, None, {}, None, owner=owner)
+    usage = {"input_tokens": tokens[0], "output_tokens": tokens[1], "total_tokens": sum(tokens)}
+    store.record_llm_call(call_id, *model, "succeeded", 1, 2, usage, None)
+
+
+def test_a_real_organisation_reads_stored_usage_never_the_synthetic_one():
+    team = build_team(make_app())  # no override: the sources the app itself installs
+    team["app"].state.team_budget_clock = lambda: datetime.now(UTC).date()
+    ids = add_members(team, 5)
+    for identifier in ids:
+        stored_call(team["app"].state.storage, f"call-{identifier}", identifier)
+
+    body = team["manager"].put(path(team), json={"token_limit": 900}).json()
+
+    assert body["usage_source"] == "stored"
+    assert body["spent"] == {"cost_eur": 0, "tokens": 5 * 150}
+    assert body["state"] == "warning"  # 750 of 900 is past the 80% threshold
+    alerts = team["manager"].get("/api/teams/budget-alerts").json()["alerts"]
+    assert [a["state"] for a in alerts] == ["warning"]
+
+
+def test_a_real_organisation_without_stored_usage_gets_no_spend_and_no_alert():
+    team = build_team(make_app())
+    team["app"].state.team_budget_clock = lambda: datetime.now(UTC).date()
+    add_members(team, 5)
+
+    body = team["manager"].put(path(team), json={"token_limit": 1}).json()
+
+    assert body["usage_source"] == "stored"
+    assert body["state"] == "unknown" and body["spent"] is None
+    assert team["manager"].get("/api/teams/budget-alerts").json() == {"alerts": []}
+
+
+def test_a_demo_organisation_stays_synthetic():
+    team = build_team(make_app())
+    with team["app"].state.storage.connect() as db:
+        db.execute(
+            "UPDATE organisations SET demo=true WHERE id=(SELECT organisation_id FROM team_groups "
+            "WHERE id=%s)",
+            (team["group"],),
+        )
+    add_members(team, 5)
+
+    body = team["manager"].put(path(team), json={"token_limit": 1}).json()
+
+    assert body["usage_source"] == "mock"

@@ -6,9 +6,11 @@ shows the calendar month's spend against it, and the Team page tells the group's
 threshold or the budget is crossed. No email: AdaptAI has no notification channel, so the alert is
 computed on each request and shown in the app.
 
-Spend comes from the dashboard's usage source (``app.state.team_usage_source``, set by
-``app.team_dashboard``), read through its ``records(user_ids, start, end)`` interface only, so it
-works on the mock and on real records alike. Same rules as the dashboard: a member's records count
+Spend comes from the same usage sources as the dashboard (``app.state.team_usage_sources``, set by
+``app.team_dashboard``), chosen per organisation: synthetic records for a demo organisation, the
+stored C1 records (``app.team_usage.StoredUsage``) for the others, so a real group never gets a
+state or an alert from synthetic numbers. Read through ``records(user_ids, start, end)`` only.
+Same rules as the dashboard: a member's records count
 only from the first full week after they joined (ADR-016 rule 7), removed members are in no new
 figure, and nothing is shown, not even the alert state, unless at least ``k`` members used
 AdaptAI this month. Budgets are group aggregates only: numbers, never task text.
@@ -26,6 +28,7 @@ from app.accounts import AuthenticatedUser, SessionUser
 from app.storage import Storage
 from app.team_dashboard import MIN_GROUP_SIZE, monday
 from app.team_data import MockSource
+from app.team_usage import StoredUsage
 from app.teams import ADMIN, MANAGER, managed_groups, members_of, require_group
 
 DEFAULT_WARN_PERCENT = 80
@@ -126,39 +129,52 @@ def _budget_row(db, group_id: str) -> dict | None:
 
 
 def install_team_budget(app: FastAPI, store: Storage, source=None, clock=None) -> None:
-    """Install after ``install_team_dashboard`` so the same usage source is used. Tests can swap
-    ``app.state.team_usage_source`` and ``app.state.team_budget_clock``."""
+    """Install after ``install_team_dashboard`` so the same usage sources are used. Tests can set
+    one source for every organisation (``source`` or ``app.state.team_usage_source``) and swap
+    ``app.state.team_budget_clock``."""
     router = APIRouter(prefix="/api")
 
-    def usage_source():
-        return source or getattr(app.state, "team_usage_source", None) or MockSource()
+    def usage_source(demo: bool):
+        override = source or getattr(app.state, "team_usage_source", None)
+        if override is not None:
+            return override
+        sources = getattr(app.state, "team_usage_sources", None) or {}
+        if demo:
+            return sources.get("demo") or MockSource()
+        return sources.get("real") or StoredUsage(store)
+
+    def is_demo(db, organisation_id: str) -> bool:
+        row = db.execute(
+            "SELECT demo FROM organisations WHERE id=%s", (organisation_id,)
+        ).fetchone()
+        return bool(row and row["demo"])
 
     def today() -> date:
         now = clock or getattr(app.state, "team_budget_clock", None)
         return now() if now else datetime.now(UTC).date()
 
-    def body(budget: dict | None, members: list[dict]) -> dict:
+    def body(budget: dict | None, members: list[dict], demo: bool) -> dict:
         day = today()
         spend = None
+        src = usage_source(demo)
         if budget is not None and len(members) >= MIN_GROUP_SIZE:
-            src = usage_source()
             usage, _ = src.records([m["user_id"] for m in members], month_start(day), day)
             spend = month_spend(members, usage, day, MIN_GROUP_SIZE)
         return {
             "month": month_start(day).strftime("%Y-%m"),
             "min_group_size": MIN_GROUP_SIZE,
-            "usage_source": usage_source().name,
+            "usage_source": src.name,
             "budget": budget,
             "enough_members": spend is not None,
             "spent": spend,
             **budget_status(budget, spend),
         }
 
-    def load(group_id: str, user: dict) -> tuple[dict | None, list[dict]]:
+    def load(group_id: str, user: dict) -> tuple[dict | None, list[dict], bool]:
         with store.connect() as db:
-            require_group(db, user["id"], group_id, {ADMIN, MANAGER})
+            group = require_group(db, user["id"], group_id, {ADMIN, MANAGER})
             members = [dict(row) for row in members_of(db, group_id)]
-            return _budget_row(db, group_id), members
+            return _budget_row(db, group_id), members, is_demo(db, group["organisation_id"])
 
     @router.get("/groups/{group_id}/budget")
     def read_budget(group_id: str, response: Response, user: AuthenticatedUser):
@@ -195,13 +211,18 @@ def install_team_budget(app: FastAPI, store: Storage, source=None, clock=None) -
                 for group in managed_groups(db, user["id"])
             ]
             loaded = [
-                (group, budget, [dict(row) for row in members_of(db, group["id"])])
+                (
+                    group,
+                    budget,
+                    [dict(row) for row in members_of(db, group["id"])],
+                    is_demo(db, group["organisation_id"]),
+                )
                 for group, budget in groups
                 if budget is not None
             ]
         alerts = []
-        for group, budget, members in loaded:
-            status = body(budget, members)
+        for group, budget, members, demo in loaded:
+            status = body(budget, members, demo)
             if status["state"] in ("warning", "over"):
                 alerts.append(
                     {

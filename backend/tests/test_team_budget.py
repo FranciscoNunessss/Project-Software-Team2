@@ -271,10 +271,19 @@ def test_invalid_budgets_are_refused(team):
     manager = team["manager"]
     assert manager.put(path(team), json={}).status_code == 422
     assert manager.put(path(team), json={"cost_limit_eur": 0}).status_code == 422
+    assert manager.put(path(team), json={"cost_limit_eur": 0.001}).status_code == 422
+    assert manager.put(path(team), json={"cost_limit_eur": 0.004}).status_code == 422
     assert manager.put(path(team), json={"token_limit": -5}).status_code == 422
     assert manager.put(path(team), json={"token_limit": 5, "warn_percent": 0}).status_code == 422
     assert manager.put(path(team), json={"token_limit": 5, "warn_percent": 101}).status_code == 422
     assert manager.put(path(team), json={"token_limit": 5, "note": MARKER}).status_code == 422
+
+
+def test_a_cost_limit_is_kept_in_cents(team):
+    manager = team["manager"]
+    response = manager.put(path(team), json={"cost_limit_eur": 0.016})
+    assert response.status_code == 200
+    assert response.json()["budget"]["cost_limit_eur"] == 0.02
 
 
 def test_clearing_the_budget_removes_it(team):

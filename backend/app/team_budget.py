@@ -22,7 +22,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 from fastapi import APIRouter, FastAPI, Response
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.accounts import AuthenticatedUser, SessionUser
 from app.storage import Storage
@@ -37,9 +37,18 @@ STATES = ("ok", "warning", "over")
 
 class BudgetBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    cost_limit_eur: float | None = Field(default=None, gt=0, le=10_000_000)
+    # The column is NUMERIC(12, 2): round to cents first, so a value that would be stored as 0.00
+    # (and break the CHECK > 0) is refused with a 422 instead of failing in the database.
+    cost_limit_eur: float | None = Field(default=None, ge=0.01, le=10_000_000)
     token_limit: int | None = Field(default=None, gt=0, le=10**15)
     warn_percent: int = Field(default=DEFAULT_WARN_PERCENT, ge=1, le=100)
+
+    @field_validator("cost_limit_eur", mode="before")
+    @classmethod
+    def to_cents(cls, value):
+        if isinstance(value, int | float) and not isinstance(value, bool):
+            return round(value, 2)
+        return value
 
     @model_validator(mode="after")
     def one_limit(self):

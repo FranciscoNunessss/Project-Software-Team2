@@ -74,7 +74,7 @@ def test_the_dashboard_of_a_real_group_reads_the_stored_data(team):
 
     body = dashboard(team)
 
-    assert body["source"] == "stored" and body["usage_source"] == "mock"
+    assert body["source"] == "stored" and body["usage_source"] == "stored"
     assert body["totals"]["tasks"] == 25 and body["totals"]["resolved_rate"] == 100.0
     assert body["totals"]["clear_rate"] == 0.0
     # E0b: every task here was analysed in the web app (the default), none in the IDE.

@@ -12,6 +12,7 @@ from contextlib import asynccontextmanager
 from functools import lru_cache
 from uuid import uuid4
 
+from app import llm_owner
 from app.storage import Storage
 
 LOG = logging.getLogger(__name__)
@@ -144,6 +145,8 @@ class Attempt:
         self.id = str(uuid4())
         self.usage = {}
         self.store = None
+        # WS3 T2: the signed-in user this call serves, if any; written with the first row only.
+        self.owner = llm_owner.current()
 
     def write(self, status, wait_ms=None, duration_ms=None, error=None):
         try:
@@ -163,6 +166,7 @@ class Attempt:
                 duration_ms,
                 self.usage,
                 error,
+                **({"owner": self.owner} if self.owner and status == "queued" else {}),
             )
         except Exception:
             # Never include exception text: a database error may carry credentials.

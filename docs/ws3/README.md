@@ -153,7 +153,7 @@ them blocking:
 |---|---|
 | WS4 decides on TL0 and TL0b | Keep `app.team_learning`, or swap `group_learning` and `stored_events` for WS4's |
 | WS4 E0b (migration 014) merges | Nothing: `analyses.surface` and `coach_uses.accepted` are read once they exist; check the names |
-| WS1 I2 (C1 records) merges | Replace `MockSource` as the token and cost source |
+| WS1 I2 (C1 records) merges | Done: see "T2 tokens and cost from the I2 ledger" below |
 | Later | Frozen weekly snapshots (ADR-016 rule 7) |
 
 `017_team_goals.sql` leaves 016 free for the privacy migration (P2).
@@ -166,3 +166,28 @@ Demo: `scripts/seed_demo.py` also stores 12 analysed tasks per synthetic member 
 feedback; no text) over the last 4 closed weeks, so Engineering and Support show the learning panels
 and Interns does not. Tests: `backend/tests/test_team_learning.py`, `backend/tests/test_seed_demo.py`,
 `e2e/team-learning.spec.ts` (seeds the demo into the e2e schema, `E2E_SCHEMA`).
+
+# WS3: T2 tokens and cost from the I2 ledger
+
+The I2 ledger (`llm_calls`, migration 018, #114) is anonymous on purpose, so on its own it cannot
+say which group a call belongs to. Migration `019_llm_call_owners.sql` adds a separate table with,
+per call, the user, `web` or `ide` and the feature (`analysis`, `coach`, `educator`, `chat`,
+`dispute`, `evaluation`, `other`). Ids and codes only, never text; the ledger itself is unchanged.
+
+How a call gets its owner: `app.llm_owner.OwnerMiddleware` opens a holder for each HTTP request,
+with the feature taken from the path; `current_user` fills in the user and the surface (a personal
+API token is the IDE, as in E0b); `llm_runtime.Attempt` writes the owner with the ledger's first
+row, in the same transaction. Calls outside a signed-in request (scheduled jobs, evaluation
+scripts) have no owner and count for no group. Clearing the history deletes the user's owner
+rows; deleting the account deletes them through the foreign key. The ledger rows stay, anonymous.
+
+`app.team_usage.StoredUsage` turns owned calls into C1 records for the dashboard: provider-reported
+tokens (a missing count is 0, never estimated, and `usage_status` says so), estimated cost from the
+active catalogue (alias price, else card price; free and local models cost 0; a model not in the
+catalogue costs 0 and is marked `priced: false`), converted at 0.92 EUR per USD as before. Real
+organisations now answer `"usage_source": "stored"` and the "demo numbers" note disappears; demo
+organisations stay synthetic. Weeks before this change have no owners, so they show 0 tokens.
+
+Before merging: the Architecture Owner accepts the new stored data (it links calls to users, which
+I2 avoided), and the privacy policy (P1, ADR-005) mentions that usage is counted per person for the
+group figures. Tests: `backend/tests/test_team_usage.py`.

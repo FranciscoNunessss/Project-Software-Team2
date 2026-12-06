@@ -33,6 +33,7 @@ from app.learning_experience import (
     task_fingerprint,
 )
 from app.llm_config import ModelConfigurations, install_routes
+from app.llm_owner import OwnerMiddleware
 from app.models import AnalysisRequest, AnalysisResult, Decision
 from app.openrouter import CatalogueUnavailable, OpenRouterCatalogue, fetch_models
 from app.outcomes import install_outcomes, record_decision
@@ -169,6 +170,7 @@ def create_app(
             allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
             allow_headers=["Authorization", "Content-Type", "Accept"],
         )
+    app.add_middleware(OwnerMiddleware)  # WS3 T2: who each model call is for
     app.include_router(accounts_router)
     install_tokens(app, store)
     install_privacy(app, store)
@@ -444,6 +446,8 @@ def create_app(
         with store.connect(user_id=user["id"]) as db:
             db.execute("DELETE FROM sessions WHERE user_id=%s", (user["id"],))
             db.execute("DELETE FROM coaching_reports WHERE user_id=%s", (user["id"],))
+            # WS3 T2: the link from the user to their model calls; the anonymous ledger stays.
+            db.execute("DELETE FROM llm_call_owners WHERE user_id=%s", (user["id"],))
         return {"status": "deleted"}
 
     def context_for(user_id: str):

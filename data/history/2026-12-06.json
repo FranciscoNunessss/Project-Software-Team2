@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-06T14:09:10.171Z",
+  "generatedAt": "2026-12-06T15:45:17.107Z",
   "date": "2026-12-06",
   "repo": "FranciscoNunessss/Project-Software-Team2",
   "branch": "develop",
@@ -72,8 +72,8 @@
       "supports": [
         "O1"
       ],
-      "progress": 83.4,
-      "status": "on-track",
+      "progress": null,
+      "status": "no-data",
       "keyResultIds": [
         "KR2.1",
         "KR2.2",
@@ -233,7 +233,7 @@
       "unit": "of 3 patterns",
       "direction": "higher",
       "baseline": 0,
-      "current": 2,
+      "current": null,
       "target": 3,
       "dueMilestone": "Final Delivery",
       "dueWeek": 15,
@@ -249,33 +249,11 @@
           "target": 3
         }
       ],
-      "progress": 66.7,
+      "progress": null,
       "expected": 64.3,
-      "status": "on-track",
-      "note": "Over-provisioning: 5/5 passing; Under-provisioning: 3/3 passing; Inflated prompting: no tests; controls: 20/20 passing",
-      "updated": "2026-12-06",
-      "source": "auto",
+      "status": "no-data",
+      "error": "Test report okr-pulse/out/junit-educator.xml not found; the OKR Pulse workflow produces it before collecting.",
       "evidence": [
-        {
-          "kind": "ci",
-          "title": "Over-provisioning",
-          "meta": "5/5 passing"
-        },
-        {
-          "kind": "ci",
-          "title": "Under-provisioning",
-          "meta": "3/3 passing"
-        },
-        {
-          "kind": "ci",
-          "title": "Inflated prompting",
-          "meta": "no tests yet"
-        },
-        {
-          "kind": "ci",
-          "title": "controls",
-          "meta": "20/20 passing"
-        },
         {
           "kind": "link",
           "title": "PR #60 — Educator pattern rule with synthetic histories",
@@ -293,7 +271,7 @@
       "unit": "profiles",
       "direction": "higher",
       "baseline": 0,
-      "current": 2,
+      "current": null,
       "target": 2,
       "dueMilestone": "Final Delivery",
       "dueWeek": 15,
@@ -304,28 +282,11 @@
           "target": 2
         }
       ],
-      "progress": 100,
+      "progress": null,
       "expected": 76.2,
-      "status": "done",
-      "note": "Over-provisioning profile: 1/1 passing; Under-provisioning profile: 1/1 passing; controls: 1/1 passing",
-      "updated": "2026-12-06",
-      "source": "auto",
+      "status": "no-data",
+      "error": "Test report okr-pulse/out/junit-educator.xml not found; the OKR Pulse workflow produces it before collecting.",
       "evidence": [
-        {
-          "kind": "ci",
-          "title": "Over-provisioning profile",
-          "meta": "1/1 passing"
-        },
-        {
-          "kind": "ci",
-          "title": "Under-provisioning profile",
-          "meta": "1/1 passing"
-        },
-        {
-          "kind": "ci",
-          "title": "controls",
-          "meta": "1/1 passing"
-        },
         {
           "kind": "link",
           "title": "PR #12 — recommendation agreement in My progress",

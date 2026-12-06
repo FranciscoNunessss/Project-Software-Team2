@@ -279,7 +279,7 @@ class Storage:
                 ),
             )
             if owner is not None:
-                # WS3 T2 (migration 019): who the call was for, ids and codes only. Same
+                # WS3 T2 (migration 021): who the call was for, ids and codes only. Same
                 # transaction as the ledger row; a user deleted meanwhile simply gets no row.
                 db.execute(
                     """INSERT INTO llm_call_owners(call_id,user_id,surface,feature)

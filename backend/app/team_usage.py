@@ -1,7 +1,7 @@
 """Real usage records (contract C1) for the group dashboard (WS3 T2).
 
 Reads the I2 ledger (``llm_calls``, migration 018) joined to its owners (``llm_call_owners``,
-migration 019) and turns each call into the C1 shape the dashboard already reads from
+migration 021) and turns each call into the C1 shape the dashboard already reads from
 ``app.team_data.MockSource``. Tokens are the provider-reported counts; a count the provider did
 not report is 0 here and the record says ``usage_status`` so nothing is invented. The estimated
 cost uses the active catalogue: the alias price when the provider has its own, else the card's;

@@ -72,7 +72,7 @@ attempt; retries are separate rows because they may consume tokens independently
 provider, model, operation, status, timestamps, admission wait/duration, reported input,
 output/total tokens, usage completeness and a safe error code. No user/session identifier,
 prompt, answer, credential, credential digest or provider response body is stored.
-WS3 T2 links a call to its user in a separate table (`llm_call_owners`, migration 019, see
+WS3 T2 links a call to its user in a separate table (`llm_call_owners`, migration 021, see
 `docs/ws3/README.md`); `llm_calls` itself stays anonymous.
 Error codes are restricted to an allowlist; arbitrary relay/client error strings become
 `provider_unavailable` rather than being persisted or exported as if they were metadata.

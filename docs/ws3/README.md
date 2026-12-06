@@ -170,7 +170,7 @@ and Interns does not. Tests: `backend/tests/test_team_learning.py`, `backend/tes
 # WS3: T2 tokens and cost from the I2 ledger
 
 The I2 ledger (`llm_calls`, migration 018, #114) is anonymous on purpose, so on its own it cannot
-say which group a call belongs to. Migration `019_llm_call_owners.sql` adds a separate table with,
+say which group a call belongs to. Migration `021_llm_call_owners.sql` adds a separate table with,
 per call, the user, `web` or `ide` and the feature (`analysis`, `coach`, `educator`, `chat`,
 `dispute`, `evaluation`, `other`). Ids and codes only, never text; the ledger itself is unchanged.
 

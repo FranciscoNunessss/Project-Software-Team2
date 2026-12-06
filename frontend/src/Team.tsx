@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api } from './api'
+import { api, downloadFile } from './api'
 import { Button, Card } from './ui'
 import { BudgetAlerts, TeamBudget } from './TeamBudget'
 import { TeamLearning } from './TeamLearning'
@@ -248,6 +248,15 @@ function GroupDashboard({ group, onBack }: { group: Group; onBack: () => void })
       .catch(failure => { if (!controller.signal.aborted) setError(message(failure, 'Could not load the dashboard')) })
     return () => controller.abort()
   }, [group.id, weeks])
+  const [exporting, setExporting] = useState(false)
+  // T5: the same figures as below, by week, as a CSV file (aggregates only, like the page).
+  const exportCsv = async () => {
+    setExporting(true)
+    setError('')
+    try { await downloadFile(`groups/${group.id}/dashboard.csv?weeks=${weeks}`, 'adaptai-team-dashboard.csv') }
+    catch (failure) { setError(message(failure, 'Could not export the dashboard')) }
+    finally { setExporting(false) }
+  }
   const totals = data?.totals
   return <main className="page team-page">
     <Button variant="ghost" size="sm" onClick={onBack}>← Teams</Button>
@@ -256,9 +265,12 @@ function GroupDashboard({ group, onBack }: { group: Group; onBack: () => void })
       <h1>{group.name}</h1>
       <p>Totals for the group, by week. A week with fewer than {data?.min_group_size ?? 5} people using AdaptAI shows no numbers, so nobody can be singled out.</p>
     </div>
-      <label className="period">Period <select value={weeks} onChange={event => setWeeks(Number(event.target.value))}>
-        <option value={4}>Last 4 weeks</option><option value={8}>Last 8 weeks</option><option value={12}>Last 12 weeks</option>
-      </select></label>
+      <div className="team-dashboard-actions">
+        <label className="period">Period <select value={weeks} onChange={event => setWeeks(Number(event.target.value))}>
+          <option value={4}>Last 4 weeks</option><option value={8}>Last 8 weeks</option><option value={12}>Last 12 weeks</option>
+        </select></label>
+        <Button size="sm" variant="secondary" disabled={!data || exporting} onClick={() => void exportCsv()}>{exporting ? 'Exporting…' : 'Export CSV'}</Button>
+      </div>
     </div>
     {error && <p className="api-error" role="alert">{error}</p>}
     {data?.source === 'mock' && <p className="team-mock" role="note">Demo data: these numbers are synthetic.</p>}

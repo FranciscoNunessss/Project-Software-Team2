@@ -21,6 +21,7 @@ from fastapi import APIRouter, FastAPI, Query, Response
 from app.accounts import AuthenticatedUser
 from app.storage import Storage
 from app.team_data import MockSource
+from app.team_export import csv_response
 from app.team_learning import group_learning, stored_events
 from app.team_usage import StoredUsage
 from app.teams import ADMIN, MANAGER, managed_groups, members_of, require_group
@@ -257,5 +258,15 @@ def install_team_dashboard(
             "group": {"id": group["id"], "name": group["name"]},
             **figures_for(members, weeks, demo),
         }
+
+    @router.get("/groups/{group_id}/dashboard.csv")
+    def group_dashboard_csv(
+        group_id: str,
+        response: Response,
+        user: AuthenticatedUser,
+        weeks: int = Query(default=4, ge=1, le=MAX_WEEKS),
+    ):
+        """T5: the dashboard above as a CSV file, same checks and same figures."""
+        return csv_response(group_dashboard(group_id, response, user, weeks))
 
     app.include_router(router)

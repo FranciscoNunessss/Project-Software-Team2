@@ -65,6 +65,7 @@ When you analyse a task, AdaptAI also scores seven parts of how the request is w
 An organisation has admins. A group has managers and members. You join a group through a single-use invite link that an admin gives you, and you can leave at any time.
 
 - **Totals.** Managers see group totals only: usage, estimated cost, resolved rate, how often recommendations are followed, and trends. A week or a group with fewer than five contributing members shows no numbers, and the groups of a manager are never compared below that size.
+- **Download.** Managers and admins can download the same totals as a CSV file, one row per week. The file holds no member names, emails, ids or text, and a week with fewer than five contributing members has no numbers in it.
 - **You, individually.** A manager sees your levels, radar and patterns only if you opt in for that group, on the Team page, with the switch **Share my learning with the managers of** your group. It is off until you turn it on. The individual view exists only where the project has switched it on; until then managers see group totals only. You can withdraw at any time, and the data is hidden from the next request. You always see exactly what your managers see about you.
 - **Never shown to managers:** the text of tasks, prompts, files, code or chats, or your Coach rewrites.
 - **Admins** can also switch pausing learning and starting over on or off for the groups of their organisation.

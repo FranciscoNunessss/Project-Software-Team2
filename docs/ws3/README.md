@@ -140,7 +140,7 @@ subtracted from each other. ADR-016 does not cover overlapping groups; to be dec
 ## Not done yet
 
 T2 on stored data, TL1 to TL5 and the web/IDE split: see the next section.
-M5 to M7 run after the AI freeze. T5 (Plus) is not started; T6 (Plus) is described at the end.
+M5 to M7 run after the AI freeze. T5 (Plus) is done and T6 (Plus) is described, see their sections below.
 
 # WS3: T2 on stored data, TL1 to TL5 and the web/IDE split
 
@@ -167,6 +167,34 @@ feedback; no text) over the last 4 closed weeks, so Engineering and Support show
 and Interns does not. Tests: `backend/tests/test_team_learning.py`, `backend/tests/test_seed_demo.py`,
 `e2e/team-learning.spec.ts` (seeds the demo into the e2e schema, `E2E_SCHEMA`).
 
+# WS3 T5 (Plus): CSV export of the group dashboard
+
+Prepared with AI assistance (Claude, Anthropic); human review pending.
+
+`GET /api/groups/{id}/dashboard.csv?weeks=4|8|12` returns the dashboard of that group and period as
+`text/csv` (UTF-8, `\r\n` lines, `Cache-Control: no-store`). The **Export CSV** button on the group
+dashboard downloads it. The file name carries the group and the dates, e.g.
+`adaptai-engineering-2026-11-16-to-2026-12-06.csv` (ASCII `filename`, plus the exact name in
+`filename*`).
+
+Same rules as the dashboard, because the route reuses it (`app.team_export` only writes the body):
+
+- Only managers of the group and organisation admins (member 403, outsider 404).
+- One row per week, then one `total` row. A week with fewer than 5 contributors keeps its row with
+  `enough_members` false and empty figures; a figure that needs 5 people of its own is empty too.
+  A group below 5 members gets no number and no total. The total adds only the weeks shown.
+- Aggregates only: no member, email, task or request text. The group name is only in the file name.
+
+Columns: `week_start, week_end, row (week | open week | total), enough_members, calls, tokens_in,
+tokens_out, est_cost_eur, tasks, acceptance_rate, over_sized_rate, under_sized_rate, feedback,
+resolved_rate, partly_rate, clear_rate, web_tasks, ide_tasks, source, usage_source,
+price_catalog_date`. Rates are percentages; `est_cost_eur` is estimated at catalog prices of
+`price_catalog_date`.
+
+Tests: `backend/tests/test_team_export.py` (shape, hidden weeks, group below 5, file name, roles,
+same figures as the dashboard, no text or member in the file, 12-week limit, CORS exposes the file
+name) and `e2e/team.spec.ts` (the button downloads the file; a member gets 403).
+
 # WS3: T2 tokens and cost from the I2 ledger
 
 The I2 ledger (`llm_calls`, migration 018, #114) is anonymous on purpose, so on its own it cannot
@@ -191,6 +219,7 @@ organisations stay synthetic. Weeks before this change have no owners, so they s
 Before merging: the Architecture Owner accepts the new stored data (it links calls to users, which
 I2 avoided), and the privacy policy (P1, ADR-005) mentions that usage is counted per person for the
 group figures. Tests: `backend/tests/test_team_usage.py`.
+
 # WS3 T6 (Plus): group budget alerts
 
 Prepared with AI assistance (Claude, Anthropic); human review pending.

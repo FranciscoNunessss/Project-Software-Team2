@@ -168,6 +168,7 @@ def create_app(
             allow_credentials=False,
             allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
             allow_headers=["Authorization", "Content-Type", "Accept"],
+            expose_headers=["Content-Disposition"],  # file names of downloads (T5 CSV)
         )
     app.include_router(accounts_router)
     install_tokens(app, store)

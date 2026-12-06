@@ -115,7 +115,7 @@ def test_acceptance_of_an_old_version_does_not_count_after_the_version_changes(m
     client = registered(make_app())
     accept(client)
     assert client.get("/api/context").status_code == 200
-    monkeypatch.setattr("app.privacy.PRIVACY_POLICY_VERSION", "1.1")
+    monkeypatch.setattr("app.privacy.PRIVACY_POLICY_VERSION", f"{PRIVACY_POLICY_VERSION}.1")
     assert refused(client.get("/api/context"))
 
 

@@ -17,7 +17,7 @@ from app.storage import Storage
 
 # Bump this, and the "Version" line of frontend/src/content/privacy-policy.md, together when a
 # change needs the user's renewed acceptance. A test keeps the two in step.
-PRIVACY_POLICY_VERSION = "1.0"
+PRIVACY_POLICY_VERSION = "1.1"
 POLICY_FILE = (
     Path(__file__).resolve().parents[2] / "frontend" / "src" / "content" / "privacy-policy.md"
 )

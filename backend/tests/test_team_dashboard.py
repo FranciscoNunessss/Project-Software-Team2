@@ -9,6 +9,7 @@ from datetime import UTC, date, datetime
 import pytest
 from app import team_dashboard as td
 from app.team_data import C1_FIELDS, MockSource, activity, day_records
+from app.team_usage import StoredUsage
 
 TODAY = date(2026, 12, 3)  # a Thursday; the open week starts on Monday 30 Nov
 OLD = int(datetime(2026, 10, 1, tzinfo=UTC).timestamp())
@@ -197,7 +198,7 @@ def test_dashboard_totals_reconcile_with_the_c1_records_of_the_source(app):
 
     body = admin.get(f"/api/groups/{group['id']}/dashboard?weeks=4").json()
 
-    assert body["source"] == "stored" and body["usage_source"] == "mock"
+    assert body["source"] == "stored" and body["usage_source"] == "stored"
     assert body["min_group_size"] == td.MIN_GROUP_SIZE
     # A real group is shown from its stored activity: give each synthetic member a task a week.
     add_weekly_tasks(app, ids)
@@ -209,7 +210,7 @@ def test_dashboard_totals_reconcile_with_the_c1_records_of_the_source(app):
     )
     today = datetime.now(UTC).date()
     starts = td.week_starts(today, 4)
-    records, _ = MockSource().records(ids, starts[0], today)
+    records, _ = StoredUsage(app.state.storage).records(ids, starts[0], today)
     expected = sum(
         r["tokens_in"]
         for r in records

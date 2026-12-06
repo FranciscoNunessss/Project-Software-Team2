@@ -237,6 +237,7 @@ class Storage:
         usage,
         error,
         first_output_ms=None,
+        owner=None,
     ):
         """Independent transaction: accounting must survive a caller transaction rollback.
 
@@ -281,6 +282,21 @@ class Storage:
                     status,
                 ),
             )
+            if owner is not None:
+                # WS3 T2 (migration 021): who the call was for, ids and codes only. Same
+                # transaction as the ledger row; a user deleted meanwhile simply gets no row.
+                db.execute(
+                    """INSERT INTO llm_call_owners(call_id,user_id,surface,feature)
+                       SELECT %s,%s,%s,%s WHERE EXISTS (SELECT 1 FROM users WHERE id=%s)
+                       ON CONFLICT (call_id) DO NOTHING""",
+                    (
+                        identifier,
+                        owner["user_id"],
+                        owner["surface"],
+                        owner["feature"],
+                        owner["user_id"],
+                    ),
+                )
 
     def install_module(self, statements):
         with self.connect() as db:

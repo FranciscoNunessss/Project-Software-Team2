@@ -73,6 +73,8 @@ provider, model, operation, status, timestamps, admission wait/duration, reporte
 output/total tokens, usage completeness and a safe error code. I7 adds `first_output_ms`
 (migration 019, see `I7-streaming-first-text.md`). No user/session identifier,
 prompt, answer, credential, credential digest or provider response body is stored.
+WS3 T2 links a call to its user in a separate table (`llm_call_owners`, migration 021, see
+`docs/ws3/README.md`); `llm_calls` itself stays anonymous.
 Error codes are restricted to an allowlist; arbitrary relay/client error strings become
 `provider_unavailable` rather than being persisted or exported as if they were metadata.
 

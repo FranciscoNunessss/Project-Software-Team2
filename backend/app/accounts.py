@@ -8,6 +8,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from psycopg.errors import ForeignKeyViolation, UniqueViolation
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app import llm_owner
+
 COOKIE = "adaptai_session"
 
 
@@ -116,9 +118,12 @@ def current_user(request: Request):
     scheme, _, value = request.headers.get("authorization", "").partition(" ")
     if scheme.lower() == "bearer" and value.strip().startswith(TOKEN_PREFIX):
         request.state.auth = "token"
-        return require_accepted_policy(request, token_user(request, value.strip()))
-    request.state.auth = "session"
-    return require_accepted_policy(request, browser_session_user(request))
+        user = require_accepted_policy(request, token_user(request, value.strip()))
+    else:
+        request.state.auth = "session"
+        user = require_accepted_policy(request, browser_session_user(request))
+    llm_owner.claim(user["id"], surface_of(request))  # WS3 T2: model calls of this request
+    return user
 
 
 def session_user(request: Request):

@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**AdaptAI · Version 1.0 · Last updated: 1 December 2026**
+**AdaptAI · Version 1.1 · Last updated: 6 December 2026**
 
 ## 1. Introduction
 
@@ -43,6 +43,7 @@ This policy explains what personal data AdaptAI processes, why, who receives it,
 | Prompt Coach setting | One on/off value | To remember whether you want the Prompt Coach. |
 | Prompt Coach use: for each task you ask it about, the mode (tips, edits or rewrite), how many points it worked on, whether you asked from the web app or VS Code, and whether you applied or dismissed the proposal | You ask the Prompt Coach for tips | To show in My progress, and to managers only as group totals (section 4.2), whether the Coach helps. No text is stored. |
 | Where each task was analysed: the web app or VS Code | Each analysis | To split your progress, and group totals, between the web app and the IDE. Taken from how you signed in (a personal API token means VS Code). |
+| Model calls linked to you: for each call AdaptAI makes to a model while you are signed in, a link to the call's record (model, tokens, timings), whether it came from the web app or VS Code, and which feature made it (analysis, Coach, Educator, chat, dispute, evaluation or other) | Each model call made while you are signed in | To show the managers of your groups the group's real tokens and estimated cost, only as group totals (section 4.2). No text is stored. |
 | Request-quality scores: seven scores (0, 1 or 2) for how you described a task, with a short code for each reason | Each analysis, when the request assessment is switched on | To show how your requests change over time and to give advice (section 4.1). No text is stored. |
 | Learning record: your levels and patterns (calculated from your scores and choices), the Educator hints you dismissed, your weekly goals, achievements, the tasks you removed from learning and whether learning is paused | While you use My progress | To show your progress and coach you. Levels and patterns are calculated when you open the page and are not decisions about you. |
 | Score disputes: the dimension, whether the score was raised, and the score before and after | You dispute a score | To record the outcome. The passage you point to is not stored. |
@@ -113,6 +114,7 @@ Some model providers are located outside the European Economic Area, most common
 - **Account and usage data** is kept until you delete it or delete your account. Inactive accounts are not deleted automatically at present. If we introduce automatic deletion of inactive accounts (we expect 24 months without use), we will email you before deleting anything and update this policy first.
 - **Request fingerprints** (section 4) are deleted 24 hours after the analysis. **Invite links** expire after at most 30 days and are shown only once.
 - **Learning data** (scores, disputes, goals, hints) is kept until you press **Start over**, delete the task or delete your account.
+- **Model calls linked to you** are kept until you delete your usage history or your account. The record of the call itself (model, tokens, timings) stays, with nothing that links it to you.
 - **Account deletion** removes your account and all data linked to it from the live database straight away.
 - **Backups and exports.** Deleting data removes it from the live database. Database or provider backups, and copies you have exported yourself, may still contain earlier data until they expire under the provider's schedule. We do not promise erasure from backups.
 

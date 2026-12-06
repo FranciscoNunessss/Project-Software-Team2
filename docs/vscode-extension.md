@@ -574,6 +574,7 @@ Requirements F-IDE-04 and F-IDE-05 ([requirement](vscode-extension-requirement.m
 | FIX-13 | **Accept** and **Reject** act on the proposal of the diff in front (APP-02). |
 | FIX-14 | An analysis or a Coach request answered after a sign-in, sign-out or change of backend address is dropped: nothing of it is kept, shown or written, and a message says so without the text. One not sent yet is not sent. The same holds for a chat message and a retried answer: one not sent yet is not sent, and an answer still arriving is stopped. A Coach proposal made before the change is not applied or copied, and asking for it says so. |
 | FIX-15 | The Coach uses the latest analysis of a text. When the backend says an analysis is no longer stored (deleted in the web app, for example), the next request analyses the text again. |
+| FIX-16 | Signing in or registering with a password on a backend that asks for the Privacy Policy to be accepted first gives no token: the backend refuses it with `policy_acceptance_required`. The message then says so instead of only "Signed in" or "Account created": accept the current Privacy Policy in the web app, then sign in again so this window gets its own token. Until then the window works with the browser session, which the backend counts as web, not IDE. A backend that has no tokens at all (404) does not get this message. |
 
 **Chat participant (PAR).**
 
@@ -604,13 +605,14 @@ ADAPTAI_URL=http://127.0.0.1:8033 ADAPTAI_TOKEN=adaptai_pat_... ADAPTAI_MODELS=<
 
 Requirements for the cards of the plan "What Remains". The tasks that change what the model receives (E0, E5, the AI log) come first.
 
-**Coach use from the IDE (ACC, task E0).** The Learning views need to know whether a Coach suggestion was accepted. The backend side (migration 014, `coach_uses`, the endpoint) is task E0b of WS4.
+**Coach use from the IDE (ACC, task E0).** The Learning views need to know whether a Coach suggestion was accepted. The backend side (migration 014, `coach_uses`, the endpoint) was task E0b of WS4 and is in `develop` (#110): the answer is recorded once the Coach was asked for that analysis, and answering again replaces it.
 
 | Id | Requirement |
 |---|---|
 | ACC-01 | Apply on a Coach proposal (the diff's title bar button, the command, the notice, or **Apply** after the Coach was asked from an analysis) sends `PUT /api/prompt-coach/{analysis_id}/accepted` with `{"accepted": true}`, only after the text was replaced where it was. When it could not be replaced (it changed meanwhile, or the editor refused the edit) or there is no place to replace, the proposal opens as a new file and nothing is sent. Dismiss sends `{"accepted": false}`. One request per proposal, and no text in it. |
 | ACC-02 | Nothing is sent when there is no proposal waiting, when the notice is closed or answered "Not now", or when `adaptai.improveApply` is `replace` (no button was pressed). |
 | ACC-03 | A backend that answers 404 or 405 (older than E0b) is ignored: no message. Any other failure shows one warning and never undoes or delays Apply or Dismiss. |
+| ACC-04 | Against a backend that has E0b, Apply and Dismiss are recorded: the call succeeds for an analysis whose Coach was asked, can be repeated, and shows no warning. Proved against a real backend in `test/integration.test.js`, not only with a stand-in. |
 
 **Coach for code requests (COD, task E5).** This changes a prompt, in the backend (`backend/app/prompt_coach.py`).
 
@@ -685,8 +687,8 @@ Requirements for the cards of the plan "What Remains". The tasks that change wha
 
 * The tasks of 28 November (E0, E5, UX1 to UX5, L18) were tested with the VS Code stand-in, in Chromium
   and against a demonstration backend. None was clicked through in a real VS Code window.
-* E0: the endpoint it calls (task E0b, WS4) is not in `develop` yet, so today the answer is 404 and is
-  ignored. The Coach's **Use this text** button in the page reports nothing; the card names the diff.
+* E0: the endpoint it calls (task E0b, WS4) is in `develop` since #110, so Apply and Dismiss are recorded
+  there. The Coach's **Use this text** button in the page reports nothing; the card names the diff.
 * E5: the changed Coach prompt has not been evaluated on the production model.
 * L18: the backend ignores `?surface=ide`, so the IDE filter says it cannot filter yet. Dimensions,
   levels and disputes stay empty while the active rubric is 2.0. The weekly goal is shown but not changed,

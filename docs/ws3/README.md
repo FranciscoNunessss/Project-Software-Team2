@@ -214,7 +214,8 @@ the spend is not stored.
 
 **Data source.** Spend is read from the dashboard's usage source (`app.state.team_usage_source`, set
 by `install_team_dashboard`) through `records(user_ids, start, end)`, so it follows the switch from
-`MockSource` to the real usage records without changes. Code: `backend/app/team_budget.py`,
+`MockSource` to the real usage records without changes. Until LLM calls are attributed per user
+the spend is mock: the I2 ledger (`llm_calls`, migration 018) is anonymous by design. Code: `backend/app/team_budget.py`,
 `frontend/src/TeamBudget.tsx`.
 
 **Scenarios and tests** (`backend/tests/test_team_budget.py`):

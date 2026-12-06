@@ -359,7 +359,7 @@ export class Backend {
    * token is kept. Nothing is sent unless the address passed `checkBackendUrl` (https, or this machine).
    * Against a backend without tokens the session cookie stays as the fallback.
    */
-  async signInWithPassword(email: string, password: string): Promise<{ email: string; auth: Auth }> {
+  async signInWithPassword(email: string, password: string): Promise<{ email: string; auth: Auth; policy?: true }> {
     const problem = this.urlProblem
     if (problem) throw new ApiError(0, problem)
     await this.adopt()
@@ -388,9 +388,11 @@ export class Backend {
       this.sessionChanged()
       return { email: who, auth: 'token' }
     }
+    // The backend gives no token until the Privacy Policy is accepted in the browser (FIX-16): say so, the cookie works meanwhile.
+    const policy = created.status === 403 && ((await created.json().catch(() => ({}))) as { detail?: unknown }).detail === 'policy_acceptance_required'
     this.signIns++
     this.sessionChanged()
-    return { email: who, auth: 'cookie' }
+    return policy ? { email: who, auth: 'cookie', policy: true } : { email: who, auth: 'cookie' }
   }
 
   // ---- account and token management (a token cannot manage tokens, so a short password session does) ----------
@@ -403,7 +405,7 @@ export class Backend {
   }
 
   /** Creates an account (the same call as the app's sign-up) and signs in with it. */
-  async register(email: string, password: string): Promise<{ email: string; auth: Auth }> {
+  async register(email: string, password: string): Promise<{ email: string; auth: Auth; policy?: true }> {
     const problem = this.urlProblem
     if (problem) throw new ApiError(0, problem)
     const response = await this.call(

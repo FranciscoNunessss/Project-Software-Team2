@@ -192,12 +192,24 @@ These are tested in `test/security.test.js` and `test/dashboard.test.js`.
 
 ### Local latency capture
 
+WS1 I1: reuse this opt-in capture under the [measurement protocol](ws1/I1-implementation-plan.md).
+Its extension-host API/stream/reload timings are not GPU paint or visible webview-load
+measurements. Do not label them as production inference or browser first-text timings.
+The WS1 importer accepts only its documented enum/numeric record shape; the native
+extension export requires a reviewed conversion and must not be passed through as raw data.
+
 Run **AdaptAI: Start local latency capture** in the Command Palette. Capture is off by default
 and resets on every start. It keeps the most recent 1,000 completed timings in memory and
 writes timing metadata to the local **AdaptAI Latency** log output channel. Nothing is uploaded.
 Run **Show latency report** to open a JSON document, and **Stop latency capture** when finished.
 VS Code retains the local output log according to its normal log lifecycle; stopping capture
 does not remove records already written. Capture also stops when the extension is disposed.
+
+The report also has a `startup` block (I8): the first opening after activation, measured once
+and always, in memory only, because a capture cannot be started before the extension is
+active. It holds milliseconds from activation to the end of activation, the panel being
+created, the page being ready and the first content, plus the tab and `ok` / `signedOut` /
+`error`. Nothing else and nothing is written to the log. See `docs/ws1/I8-production-latency.md`.
 
 The only recorded fields are sequence, milliseconds since capture started, phase, endpoint
 template, HTTP method/status when available, duration and success/error/cancellation. Query
@@ -208,6 +220,15 @@ The capture does not change consent, model selection, caching or request orderin
 Measure five repetitions after warming the API, using the same account, model and synthetic
 prompt, as in `cloud-setup.md`. Record rate limits and failures separately from successful runs.
 Do not include the first wake-up request in warm latency statistics.
+
+For an idle-hosting experiment, hiding the panel is insufficient: the extension's
+status bar checks the backend every sixty seconds while its host is active.
+Close participating VS Code windows and web clients before the agreed quiet
+interval; do not poll health during that interval. Capture the first request
+afterwards separately and state whether other users' traffic could be excluded.
+The [24 November I1 host capture](ws1/I1-ide-host-2026-11-24.json) contains
+successful API/reload timings, but no valid visible initial-load result; native
+window geometry problems made those UI timings unusable.
 
 * `api`: request through complete JSON response consumption, including network time. Authentication
   and status probes that call `Backend.call` directly are not individual `api` samples.
@@ -345,6 +366,7 @@ the backend API, database schema, model catalogue and AI prompts are unchanged.
 | Change | Cases and regression evidence |
 | --- | --- |
 | Opt-in local latency capture | Disabled/enabled/reset/stop, sanitised metadata, API/stream timing, cancellation and errors: `test/diagnostics.test.js` |
+| First-opening timing (I8) | Once per activation, in order, no capture needed, signed-out/failed outcomes through the panel: `test/diagnostics.test.js` |
 | Faster analysis and panel reads | Immediate analysis, bounded parallelism, joined reloads, obsolete responses, partial chat refresh, failures: `test/dashboard-latency.test.js` |
 | Immediate navigation and 15-second memory snapshots | Fresh/expired snapshots, retry, mutations, session/backend/401 invalidation, local Shortcuts and relay/status handling: `test/dashboard-cache.test.js` |
 | Populated My Progress rendering | Synthetic saved Educator report, summary/patterns/suggestions, charts/history, missing data and rendering-error recovery: `test/fixtures/progress-with-coaching.json`, `test/page.browser.cjs` |
@@ -559,6 +581,7 @@ Requirements F-IDE-04 and F-IDE-05 ([requirement](vscode-extension-requirement.m
 | FIX-13 | **Accept** and **Reject** act on the proposal of the diff in front (APP-02). |
 | FIX-14 | An analysis or a Coach request answered after a sign-in, sign-out or change of backend address is dropped: nothing of it is kept, shown or written, and a message says so without the text. One not sent yet is not sent. The same holds for a chat message and a retried answer: one not sent yet is not sent, and an answer still arriving is stopped. A Coach proposal made before the change is not applied or copied, and asking for it says so. |
 | FIX-15 | The Coach uses the latest analysis of a text. When the backend says an analysis is no longer stored (deleted in the web app, for example), the next request analyses the text again. |
+| FIX-16 | Signing in or registering with a password on a backend that asks for the Privacy Policy to be accepted first gives no token: the backend refuses it with `policy_acceptance_required`. The message then says so instead of only "Signed in" or "Account created": accept the current Privacy Policy in the web app, then sign in again so this window gets its own token. Until then the window works with the browser session, which the backend counts as web, not IDE. A backend that has no tokens at all (404) does not get this message. |
 
 **Chat participant (PAR).**
 
@@ -589,13 +612,14 @@ ADAPTAI_URL=http://127.0.0.1:8033 ADAPTAI_TOKEN=adaptai_pat_... ADAPTAI_MODELS=<
 
 Requirements for the cards of the plan "What Remains". The tasks that change what the model receives (E0, E5, the AI log) come first.
 
-**Coach use from the IDE (ACC, task E0).** The Learning views need to know whether a Coach suggestion was accepted. The backend side (migration 014, `coach_uses`, the endpoint) is task E0b of WS4.
+**Coach use from the IDE (ACC, task E0).** The Learning views need to know whether a Coach suggestion was accepted. The backend side (migration 014, `coach_uses`, the endpoint) was task E0b of WS4 and is in `develop` (#110): the answer is recorded once the Coach was asked for that analysis, and answering again replaces it.
 
 | Id | Requirement |
 |---|---|
 | ACC-01 | Apply on a Coach proposal (the diff's title bar button, the command, the notice, or **Apply** after the Coach was asked from an analysis) sends `PUT /api/prompt-coach/{analysis_id}/accepted` with `{"accepted": true}`, only after the text was replaced where it was. When it could not be replaced (it changed meanwhile, or the editor refused the edit) or there is no place to replace, the proposal opens as a new file and nothing is sent. Dismiss sends `{"accepted": false}`. One request per proposal, and no text in it. |
 | ACC-02 | Nothing is sent when there is no proposal waiting, when the notice is closed or answered "Not now", or when `adaptai.improveApply` is `replace` (no button was pressed). |
 | ACC-03 | A backend that answers 404 or 405 (older than E0b) is ignored: no message. Any other failure shows one warning and never undoes or delays Apply or Dismiss. |
+| ACC-04 | Against a backend that has E0b, Apply and Dismiss are recorded: the call succeeds for an analysis whose Coach was asked, can be repeated, and shows no warning. Proved against a real backend in `test/integration.test.js`, not only with a stand-in. |
 
 **Coach for code requests (COD, task E5).** This changes a prompt, in the backend (`backend/app/prompt_coach.py`).
 
@@ -670,8 +694,8 @@ Requirements for the cards of the plan "What Remains". The tasks that change wha
 
 * The tasks of 28 November (E0, E5, UX1 to UX5, L18) were tested with the VS Code stand-in, in Chromium
   and against a demonstration backend. None was clicked through in a real VS Code window.
-* E0: the endpoint it calls (task E0b, WS4) is not in `develop` yet, so today the answer is 404 and is
-  ignored. The Coach's **Use this text** button in the page reports nothing; the card names the diff.
+* E0: the endpoint it calls (task E0b, WS4) is in `develop` since #110, so Apply and Dismiss are recorded
+  there. The Coach's **Use this text** button in the page reports nothing; the card names the diff.
 * E5: the changed Coach prompt has not been evaluated on the production model.
 * L18: the backend ignores `?surface=ide`, so the IDE filter says it cannot filter yet. Dimensions,
   levels and disputes stay empty while the active rubric is 2.0. The weekly goal is shown but not changed,

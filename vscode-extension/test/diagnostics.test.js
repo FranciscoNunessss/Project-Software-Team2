@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const { installVscode, secretStore, stub, json } = require('./helpers')
 const config = { backendUrl: 'http://127.0.0.1:1' }
 installVscode(config)
-const { startDiagnostics, stopDiagnostics, diagnosticSamples, beginTiming } = require('../dist/diagnostics')
+const { startDiagnostics, stopDiagnostics, diagnosticSamples, beginTiming, beginStartup, markStartup, markFirstData, startupTimings } = require('../dist/diagnostics')
 const { Backend } = require('../dist/backend')
 const { Dashboard } = require('../dist/dashboard')
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -111,6 +111,66 @@ test('an SSE error is recorded as a failure without inventing a first text', asy
     assert.equal(diagnosticSamples()[0].phase, 'stream')
     assert.equal(diagnosticSamples()[0].outcome, 'error')
   } finally { await server.close(); stopDiagnostics() }
+})
+
+test('I8 first opening: each step once, in order, without a capture and without data or identifiers', async () => {
+  stopDiagnostics()
+  const samplesBefore = diagnosticSamples().length
+  beginStartup()
+  markFirstData('analyse', 'ok')
+  assert.equal(startupTimings().firstDataMs, undefined, 'data before the panel exists is not the first opening')
+  markStartup('activated')
+  await delay(5)
+  markStartup('viewResolved')
+  markStartup('pageReady')
+  await delay(5)
+  markFirstData('private-tab-name', 'ok')
+  const first = startupTimings()
+  markStartup('viewResolved')
+  markFirstData('progress', 'error')
+  const again = startupTimings()
+  assert.deepEqual(again, first, 'later views and reloads never overwrite the first opening')
+  assert.equal(first.complete, true)
+  assert.equal(first.firstDataTab, 'other')
+  assert.equal(first.firstDataOutcome, 'ok')
+  assert.ok(first.activatedMs <= first.viewResolvedMs && first.viewResolvedMs <= first.pageReadyMs && first.pageReadyMs <= first.firstDataMs)
+  assert.ok(first.firstDataMs >= 6) // two delay(5) calls; Node timers can fire ~1 ms early
+  assert.equal(diagnosticSamples().length, samplesBefore, 'startup timing does not need or start a capture')
+  assert.doesNotMatch(JSON.stringify(first), /private-/)
+  startupTimings().firstDataTab = 'changed'
+  assert.equal(startupTimings().firstDataTab, 'other', 'the report is a copy')
+  beginStartup()
+  assert.deepEqual(startupTimings(), { complete: false })
+})
+
+function fakeView(posted) {
+  return {
+    webview: { options: {}, html: '', cspSource: 'vscode-resource:', postMessage: message => { posted.push(message); return Promise.resolve(true) }, onDidReceiveMessage: () => ({ dispose() {} }) },
+    visible: true,
+    onDidChangeVisibility: () => ({ dispose() {} }),
+    onDidDispose: () => ({ dispose() {} }),
+  }
+}
+
+test('I8 first opening through the panel: signed out and failed loads end the measurement with their outcome', async () => {
+  for (const [backend, outcome] of [
+    [{ auth: 'none', onDidChangeSession: () => ({}), status: async () => ({ email: null }) }, 'signedOut'],
+    [{ auth: 'token', onDidChangeSession: () => ({}), status: async () => ({ email: null }), api: async () => { throw new Error('private-failure') } }, 'error'],
+  ]) {
+    beginStartup()
+    markStartup('activated')
+    const posted = []
+    const dashboard = new Dashboard(backend, { onDidAnalyse: () => ({}), results: new Map(), forgetRequest() {} }, { list: async () => [] }, {})
+    dashboard.resolveWebviewView(fakeView(posted))
+    await dashboard.handle({ type: 'ready' })
+    const startup = startupTimings()
+    assert.equal(startup.complete, true)
+    assert.equal(startup.firstDataOutcome, outcome)
+    assert.equal(startup.firstDataTab, 'analyse')
+    assert.ok(startup.viewResolvedMs <= startup.pageReadyMs && startup.pageReadyMs <= startup.firstDataMs)
+    assert.doesNotMatch(JSON.stringify(startup), /private-/)
+    dashboard.dispose()
+  }
 })
 
 test('reload timing covers all data loading and preserves the page failure message', async () => {

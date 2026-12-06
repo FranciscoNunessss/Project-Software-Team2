@@ -1,0 +1,185 @@
+{
+  "protocol": "ws1-latency-1",
+  "created_at": "2026-12-01T16:27:19.621239+00:00",
+  "environment": "isolated local Windows Playwright; fake providers",
+  "model": "e2e-fakes",
+  "versions": "node-v24.14.0",
+  "build": {
+    "commit": "ac9eaee4c631399f979f02d90c4e5d2e4772b9a3",
+    "dirty": true,
+    "latency_spec_sha256": "e5fa874bcb693ddd57620d0722cea8a06a8ea3e9a5fd65978fe7ce7062f7fb2c"
+  },
+  "rounds": 5,
+  "cells": [
+    {
+      "source": "browser_fake",
+      "phase": "warm",
+      "journey": "page_change",
+      "concurrency": 1,
+      "attempted": 5,
+      "outcomes": {
+        "ok": 5
+      },
+      "successful": 5,
+      "p50_ms": 59.71379999999954,
+      "p95_ms": 60.402500000000146,
+      "limitation": "small_sample"
+    },
+    {
+      "source": "browser_fake",
+      "phase": "warm",
+      "journey": "page_change",
+      "concurrency": 5,
+      "attempted": 25,
+      "outcomes": {
+        "ok": 25
+      },
+      "successful": 25,
+      "p50_ms": 106.92180000000008,
+      "p95_ms": 123.26520000000164,
+      "limitation": "descriptive_only"
+    },
+    {
+      "source": "browser_fake",
+      "phase": "warm",
+      "journey": "page_change",
+      "concurrency": 20,
+      "attempted": 100,
+      "outcomes": {
+        "ok": 100
+      },
+      "successful": 100,
+      "p50_ms": 261.3695999999982,
+      "p95_ms": 367.2143999999971,
+      "limitation": "descriptive_only"
+    },
+    {
+      "source": "browser_fake",
+      "phase": "warm",
+      "journey": "analysis",
+      "concurrency": 1,
+      "attempted": 5,
+      "outcomes": {
+        "ok": 5
+      },
+      "successful": 5,
+      "p50_ms": 163.58809999999903,
+      "p95_ms": 179.6260000000002,
+      "limitation": "small_sample"
+    },
+    {
+      "source": "browser_fake",
+      "phase": "warm",
+      "journey": "analysis",
+      "concurrency": 5,
+      "attempted": 25,
+      "outcomes": {
+        "ok": 25
+      },
+      "successful": 25,
+      "p50_ms": 427.3593000000001,
+      "p95_ms": 550.1935000000012,
+      "limitation": "descriptive_only"
+    },
+    {
+      "source": "browser_fake",
+      "phase": "warm",
+      "journey": "analysis",
+      "concurrency": 20,
+      "attempted": 100,
+      "outcomes": {
+        "ok": 100
+      },
+      "successful": 100,
+      "p50_ms": 2016.2108000000007,
+      "p95_ms": 2428.9523999999947,
+      "limitation": "descriptive_only"
+    },
+    {
+      "source": "browser_fake",
+      "phase": "warm",
+      "journey": "chat_first_text",
+      "concurrency": 1,
+      "attempted": 5,
+      "outcomes": {
+        "ok": 5
+      },
+      "successful": 5,
+      "p50_ms": 120.15909999999894,
+      "p95_ms": 127.64120000000003,
+      "limitation": "small_sample"
+    },
+    {
+      "source": "browser_fake",
+      "phase": "warm",
+      "journey": "chat_first_text",
+      "concurrency": 5,
+      "attempted": 25,
+      "outcomes": {
+        "ok": 25
+      },
+      "successful": 25,
+      "p50_ms": 276.1753000000026,
+      "p95_ms": 303.9563999999991,
+      "limitation": "descriptive_only"
+    },
+    {
+      "source": "browser_fake",
+      "phase": "warm",
+      "journey": "chat_first_text",
+      "concurrency": 20,
+      "attempted": 100,
+      "outcomes": {
+        "ok": 100
+      },
+      "successful": 100,
+      "p50_ms": 1085.2560000000085,
+      "p95_ms": 1289.9674999999988,
+      "limitation": "descriptive_only"
+    },
+    {
+      "source": "browser_fake",
+      "phase": "warm",
+      "journey": "ide_load",
+      "concurrency": 1,
+      "attempted": 0,
+      "outcomes": {},
+      "successful": 0,
+      "p50_ms": null,
+      "p95_ms": null,
+      "limitation": "no_successful_samples"
+    },
+    {
+      "source": "browser_fake",
+      "phase": "warm",
+      "journey": "ide_load",
+      "concurrency": 5,
+      "attempted": 0,
+      "outcomes": {},
+      "successful": 0,
+      "p50_ms": null,
+      "p95_ms": null,
+      "limitation": "no_successful_samples"
+    },
+    {
+      "source": "browser_fake",
+      "phase": "warm",
+      "journey": "ide_load",
+      "concurrency": 20,
+      "attempted": 0,
+      "outcomes": {},
+      "successful": 0,
+      "p50_ms": null,
+      "p95_ms": null,
+      "limitation": "no_successful_samples"
+    }
+  ],
+  "limits": [
+    "No SLA conclusion; missing cells remain unavailable",
+    "Simulated results do not measure production LLM latency",
+    "API and IDE host timings do not prove visible rendering latency"
+  ],
+  "sample_count": 390,
+  "samples_location": "I1-browser-fake-capture.jsonl",
+  "execution": "Explicit manual opt-in of automated diagnostic; not developer human G2"
+}

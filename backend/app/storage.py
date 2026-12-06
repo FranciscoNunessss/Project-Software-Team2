@@ -236,6 +236,7 @@ class Storage:
         duration_ms,
         usage,
         error,
+        first_output_ms=None,
         owner=None,
     ):
         """Independent transaction: accounting must survive a caller transaction rollback.
@@ -252,8 +253,9 @@ class Storage:
             db.execute(
                 """INSERT INTO llm_calls
                    (id,provider,model,operation,status,wait_ms,duration_ms,
-                    input_tokens,output_tokens,total_tokens,usage_status,error_code,finished_at)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
+                    input_tokens,output_tokens,total_tokens,usage_status,error_code,
+                    first_output_ms,finished_at)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
                            CASE WHEN %s IN ('queued','running') THEN NULL
                                 ELSE clock_timestamp() END)
                    ON CONFLICT (id) DO UPDATE SET
@@ -261,6 +263,7 @@ class Storage:
                      duration_ms=EXCLUDED.duration_ms,input_tokens=EXCLUDED.input_tokens,
                      output_tokens=EXCLUDED.output_tokens,total_tokens=EXCLUDED.total_tokens,
                      usage_status=EXCLUDED.usage_status,error_code=EXCLUDED.error_code,
+                     first_output_ms=EXCLUDED.first_output_ms,
                      finished_at=EXCLUDED.finished_at""",
                 (
                     identifier,
@@ -275,6 +278,7 @@ class Storage:
                     usage.get("total_tokens"),
                     usage_status,
                     error,
+                    first_output_ms,
                     status,
                 ),
             )

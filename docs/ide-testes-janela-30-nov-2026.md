@@ -255,3 +255,21 @@ Na primeira corrida, o L04 falhou por não haver texto selecionado no editor e o
 
 Não verificado numa janela real: a troca de conta, apagar pelo painel, e os botões do aviso do Coach. Um diff do Coach já aberto continua no ecrã depois de uma mudança; só o **Apply** é recusado. Uma proposta do **Suggest a change** já mostrada não é abrangida por esta verificação.
 
+### Aviso da política de privacidade e Apply/Dismiss na `develop` (6 dez)
+
+Com a `develop` de 6 dez (inclui o #110, E0b, e a aceitação obrigatória da política). Requisitos em [vscode-extension.md](vscode-extension.md).
+
+| Requisito | O que estava mal |
+| --- | --- |
+| FIX-16 | Entrar ou registar na extensão sem a política aceita não dá token; a mensagem dizia só "Signed in" ou "Account created" e o erro 403 vinha depois. Passa a dizer logo para aceitar a política no browser e entrar de novo |
+| ACC-04 | O Apply e o Dismiss do Coach só estavam provados com um substituto do backend; o endpoint já existe (#110) e passa a estar provado contra um backend real |
+
+| Verificação | Resultado |
+| --- | --- |
+| Testes novos | 3: 2 falharam antes do código (FIX-16); o ACC-04 é de integração e não depende de código novo |
+| Testes da extensão (`pnpm test`, com backend) | 471, todos passam, 0 saltados |
+| Testes de página em Chromium | 56 passam |
+| Integração contra o backend da `develop` | 13/13 |
+
+Não verificado numa janela real do VS Code: a mensagem aparece como aviso do painel. A análise feita com a sessão por cookie (sem token) conta como web no backend; isso não muda aqui.
+

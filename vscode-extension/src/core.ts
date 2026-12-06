@@ -19,6 +19,9 @@ export function escapeHtml(value: unknown): string {
 
 export const LOCAL_HOSTS = ['127.0.0.1', 'localhost', '[::1]']
 
+/** The deployed app. `adaptai.backendUrl` overrides it, for example with a backend on this machine (CFG-03). Keep package.json in step. */
+export const DEFAULT_BACKEND_URL = 'https://adaptai-team2-api.onrender.com'
+
 export type BackendUrl = { ok: true; url: string; origin: string; local: boolean } | { ok: false; reason: string }
 
 /**

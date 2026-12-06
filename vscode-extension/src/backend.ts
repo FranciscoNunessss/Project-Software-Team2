@@ -1,6 +1,6 @@
 import * as os from 'node:os'
 import * as vscode from 'vscode'
-import { TOKEN_PREFIX, buildApiUrl, checkBackendUrl, describeFailure, looksLikeToken, safeRequest } from './core'
+import { DEFAULT_BACKEND_URL, TOKEN_PREFIX, buildApiUrl, checkBackendUrl, describeFailure, looksLikeToken, safeRequest } from './core'
 import { SseParser, type SseEvent } from './sse'
 import { beginTiming } from './diagnostics'
 
@@ -77,7 +77,7 @@ export class Backend {
   }
 
   get url(): string {
-    const configured = vscode.workspace.getConfiguration('adaptai').get<string>('backendUrl', 'http://127.0.0.1:8000')
+    const configured = vscode.workspace.getConfiguration('adaptai').get<string>('backendUrl', DEFAULT_BACKEND_URL)
     return configured.trim().replace(/\/+$/, '')
   }
 

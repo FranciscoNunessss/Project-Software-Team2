@@ -273,3 +273,16 @@ Com a `develop` de 6 dez (inclui o #110, E0b, e a aceitação obrigatória da po
 
 Não verificado numa janela real do VS Code: a mensagem aparece como aviso do painel. A análise feita com a sessão por cookie (sem token) conta como web no backend; isso não muda aqui.
 
+### Endereço do backend por omissão (6 dez)
+
+Requisito CFG-03 em [vscode-extension.md](vscode-extension.md). A extensão passa a apontar por omissão para o backend publicado (`https://adaptai-team2-api.onrender.com`); a definição `adaptai.backendUrl` continua a mandar, por exemplo `http://127.0.0.1:8000` para um backend local.
+
+| Verificação | Resultado |
+| --- | --- |
+| Teste novo `cfg_03` | 1: falhou antes do código (valor por omissão `http://127.0.0.1:8000`); confirma o valor no `package.json`, o do código, o do README, um endereço local por definição e `http` para outra máquina continuar recusado |
+| Testes da extensão (`pnpm test`, sem backend) | 469: 457 passam, 0 falham, 12 saltam sem backend |
+| Testes de página em Chromium | 56 passam |
+| Backend publicado, só leituras | `/api/features` 200; `/api/tokens` e `/api/auth/me` respondem 401 (o módulo de tokens existe); `/api/health` demorou 48 s (arranque a frio) |
+
+Não verificado: uma janela real do VS Code a entrar no backend publicado. O primeiro pedido depois de uma pausa pode demorar cerca de um minuto no alojamento gratuito; vários pedidos da extensão têm limites de 10 s e podem falhar nesse caso (ver #111 e I4).
+

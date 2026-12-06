@@ -1,6 +1,6 @@
 # AdaptAI for VS Code
 
-The AdaptAI app inside the editor: one AdaptAI side panel (**Analyse**, **Chat** and **Progress**, then Team, Profile, LLM config and Shortcuts) with its own dialogs, plus commands, CodeLens and the diff editor in your files. See which model covers a task, improve a prompt with the Prompt Coach (diff and apply), chat with the model you chose, follow your progress and your teams, and manage your profile, models and their evaluations. It needs an AdaptAI backend (`adaptai.backendUrl`, default `http://127.0.0.1:8000`). Design and decisions: `docs/adr/ADR-013-vscode-extension.md`. To continue the work: `docs/vscode-extension.md` (guide) and `docs/vscode-extension-backlog.md` (what is missing).
+The AdaptAI app inside the editor: one AdaptAI side panel (**Analyse**, **Chat** and **Progress**, then Team, Profile, LLM config and Shortcuts) with its own dialogs, plus commands, CodeLens and the diff editor in your files. See which model covers a task, improve a prompt with the Prompt Coach (diff and apply), chat with the model you chose, follow your progress and your teams, and manage your profile, models and their evaluations. It needs an AdaptAI backend (`adaptai.backendUrl`, default `https://adaptai-team2-api.onrender.com`, the deployed app; set `http://127.0.0.1:8000` for a backend on this machine). Design and decisions: `docs/adr/ADR-013-vscode-extension.md`. To continue the work: `docs/vscode-extension.md` (guide) and `docs/vscode-extension-backlog.md` (what is missing).
 
 The extension has no model of its own and never rescores an analysis. Recommendations, levels and figures are what the backend returns: the recommendation (a concrete model, with the levels' source and whether they are calibrated), the assessor that analysed the task, the costs. The only local rules are the prompt hints, which never leave your computer.
 
@@ -77,7 +77,7 @@ When you **Apply** or **Dismiss** a Coach proposal shown as a diff, the extensio
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `adaptai.backendUrl` | `http://127.0.0.1:8000` | The AdaptAI backend. `https://` unless it is this machine. |
+| `adaptai.backendUrl` | `https://adaptai-team2-api.onrender.com` | The AdaptAI backend. `https://` unless it is this machine (`http://127.0.0.1:8000` for a local one). |
 | `adaptai.webAppUrl` | `https://adaptai-team2.netlify.app` | The web app, opened from Progress, Team and the sign-in dialog. |
 | `adaptai.confirmExternal` | `true` | Ask before sending a selection, clipboard text or chat message to an external model. |
 | `adaptai.chatModel` | empty | The chat model by option id; empty is the backend's Auto. |

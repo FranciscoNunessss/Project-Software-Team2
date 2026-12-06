@@ -147,6 +147,9 @@ class Attempt:
         self.store = None
         # WS3 T2: the signed-in user this call serves, if any; written with the first row only.
         self.owner = llm_owner.current()
+        # I7: monotonic admission time and ms from it to the first visible streamed text.
+        self.admitted = None
+        self.first_output_ms = None
 
     def write(self, status, wait_ms=None, duration_ms=None, error=None):
         try:
@@ -166,6 +169,7 @@ class Attempt:
                 duration_ms,
                 self.usage,
                 error,
+                self.first_output_ms,
                 **({"owner": self.owner} if self.owner and status == "queued" else {}),
             )
         except Exception:
@@ -179,6 +183,22 @@ class Attempt:
         usage = reported_usage(getattr(reply, "usage_metadata", None))
         for key, value in usage.items():
             self.usage[key] = self.usage.get(key, 0) + value if stream else value
+
+    def observe_output(self, chunk):
+        """Record once when the first visible text arrives; reasoning-only chunks do not count."""
+        if self.first_output_ms is not None or self.admitted is None:
+            return
+        if visible_text(getattr(chunk, "content", None)):
+            self.first_output_ms = round((time.monotonic() - self.admitted) * 1000)
+
+
+def visible_text(content):
+    """True when a chunk carries answer text a user would see (string or text parts)."""
+    if isinstance(content, str):
+        return bool(content)
+    if isinstance(content, list):
+        return any(isinstance(part, dict) and part.get("text") for part in content)
+    return False
 
 
 @asynccontextmanager
@@ -200,7 +220,7 @@ async def attempt(settings, provider, model, operation):
             settings.llm_queue_timeout_seconds,
             settings.llm_min_interval_seconds,
         )
-        admitted = time.monotonic()
+        admitted = record.admitted = time.monotonic()
         record.write("running", round((admitted - started) * 1000))
         yield record
     except BaseException as exc:
@@ -259,6 +279,7 @@ class MeteredModel:
             try:
                 async for chunk in stream:
                     record.observe(chunk, stream=True)
+                    record.observe_output(chunk)
                     yield chunk
             finally:
                 await stream.aclose()

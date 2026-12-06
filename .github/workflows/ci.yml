@@ -63,6 +63,8 @@ jobs:
       - uses: actions/checkout@v5
       - name: Build and start the packaged stack
         run: docker compose --env-file .env.example up --build -d --wait --wait-timeout 180
+      - name: Check the backend image ships precompiled bytecode (I4 cold starts)
+        run: docker compose exec -T backend python - < scripts/check_bytecode.py
       - name: Check the frontend, API, authentication and SSE
         run: python scripts/check_containers.py --state-file "$RUNNER_TEMP/container-state.json"
       - name: Recreate the application containers and retain the encryption key

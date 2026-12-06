@@ -10,9 +10,10 @@ import { PROGRESS_SCHEME, ProgressReport } from './profile'
 import { RelayAgent, RelayStatus } from './relay'
 import { EditorHint } from './hints'
 import { StatusBar } from './statusbar'
-import { diagnosticSamples, startDiagnostics, stopDiagnostics } from './diagnostics'
+import { beginStartup, diagnosticSamples, markStartup, startDiagnostics, startupTimings, stopDiagnostics } from './diagnostics'
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
+  beginStartup()
   const backend = new Backend(context.secrets)
   await backend.load()
   const analyser = new Analyser(backend)
@@ -36,7 +37,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       void vscode.window.showInformationMessage('AdaptAI: local latency capture stopped.')
     }),
     vscode.commands.registerCommand('adaptai.showDiagnostics', async () => {
-      const document = await vscode.workspace.openTextDocument({ language: 'json', content: JSON.stringify({ samples: diagnosticSamples() }, null, 2) })
+      const document = await vscode.workspace.openTextDocument({ language: 'json', content: JSON.stringify({ startup: startupTimings(), samples: diagnosticSamples() }, null, 2) })
       await vscode.window.showTextDocument(document)
     }),
   )
@@ -131,6 +132,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   void statusBar.refresh()
   void dashboard.preload()
+  markStartup('activated')
 
   if (selftest) {
     void (async () => {

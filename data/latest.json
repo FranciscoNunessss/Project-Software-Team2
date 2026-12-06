@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-06T15:45:17.107Z",
+  "generatedAt": "2026-12-06T17:34:23.014Z",
   "date": "2026-12-06",
   "repo": "FranciscoNunessss/Project-Software-Team2",
   "branch": "develop",
@@ -72,8 +72,8 @@
       "supports": [
         "O1"
       ],
-      "progress": null,
-      "status": "no-data",
+      "progress": 83.4,
+      "status": "on-track",
       "keyResultIds": [
         "KR2.1",
         "KR2.2",
@@ -88,7 +88,7 @@
         "O2",
         "O3"
       ],
-      "progress": 60.8,
+      "progress": 60.4,
       "status": "behind",
       "keyResultIds": [
         "KR3.1",
@@ -233,7 +233,7 @@
       "unit": "of 3 patterns",
       "direction": "higher",
       "baseline": 0,
-      "current": null,
+      "current": 2,
       "target": 3,
       "dueMilestone": "Final Delivery",
       "dueWeek": 15,
@@ -249,11 +249,33 @@
           "target": 3
         }
       ],
-      "progress": null,
+      "progress": 66.7,
       "expected": 64.3,
-      "status": "no-data",
-      "error": "Test report okr-pulse/out/junit-educator.xml not found; the OKR Pulse workflow produces it before collecting.",
+      "status": "on-track",
+      "note": "Over-provisioning: 5/5 passing; Under-provisioning: 3/3 passing; Inflated prompting: no tests; controls: 20/20 passing",
+      "updated": "2026-12-06",
+      "source": "auto",
       "evidence": [
+        {
+          "kind": "ci",
+          "title": "Over-provisioning",
+          "meta": "5/5 passing"
+        },
+        {
+          "kind": "ci",
+          "title": "Under-provisioning",
+          "meta": "3/3 passing"
+        },
+        {
+          "kind": "ci",
+          "title": "Inflated prompting",
+          "meta": "no tests yet"
+        },
+        {
+          "kind": "ci",
+          "title": "controls",
+          "meta": "20/20 passing"
+        },
         {
           "kind": "link",
           "title": "PR #60 — Educator pattern rule with synthetic histories",
@@ -271,7 +293,7 @@
       "unit": "profiles",
       "direction": "higher",
       "baseline": 0,
-      "current": null,
+      "current": 2,
       "target": 2,
       "dueMilestone": "Final Delivery",
       "dueWeek": 15,
@@ -282,11 +304,28 @@
           "target": 2
         }
       ],
-      "progress": null,
+      "progress": 100,
       "expected": 76.2,
-      "status": "no-data",
-      "error": "Test report okr-pulse/out/junit-educator.xml not found; the OKR Pulse workflow produces it before collecting.",
+      "status": "done",
+      "note": "Over-provisioning profile: 1/1 passing; Under-provisioning profile: 1/1 passing; controls: 1/1 passing",
+      "updated": "2026-12-06",
+      "source": "auto",
       "evidence": [
+        {
+          "kind": "ci",
+          "title": "Over-provisioning profile",
+          "meta": "1/1 passing"
+        },
+        {
+          "kind": "ci",
+          "title": "Under-provisioning profile",
+          "meta": "1/1 passing"
+        },
+        {
+          "kind": "ci",
+          "title": "controls",
+          "meta": "1/1 passing"
+        },
         {
           "kind": "link",
           "title": "PR #12 — recommendation agreement in My progress",
@@ -346,7 +385,7 @@
       "unit": "% disclosed",
       "direction": "higher",
       "baseline": 0,
-      "current": 94.1,
+      "current": 94.2,
       "target": 100,
       "dueMilestone": "Final Delivery",
       "dueWeek": 15,
@@ -357,10 +396,10 @@
           "target": 100
         }
       ],
-      "progress": 94.1,
+      "progress": 94.2,
       "expected": 100,
       "status": "on-track",
-      "note": "64 of 68 pull requests merged since week 7 disclose AI use (AI co-author trailer, or the description names the tool or says none was used).",
+      "note": "65 of 69 pull requests merged since week 7 disclose AI use (AI co-author trailer, or the description names the tool or says none was used).",
       "updated": "2026-12-06",
       "source": "auto",
       "evidence": [
@@ -448,7 +487,7 @@
       "unit": "% of pull requests",
       "direction": "higher",
       "baseline": 0,
-      "current": 55,
+      "current": 53.7,
       "target": 100,
       "dueMilestone": "Final Delivery",
       "dueWeek": 15,
@@ -459,13 +498,19 @@
           "target": 100
         }
       ],
-      "progress": 55,
+      "progress": 53.7,
       "expected": 100,
       "status": "behind",
-      "note": "22 of 40 AI-assisted pull requests merged since week 11 have at least one written finding by someone other than the author (34 findings in all; bots and \"LGTM\" do not count).",
+      "note": "22 of 41 AI-assisted pull requests merged since week 11 have at least one written finding by someone other than the author (34 findings in all; bots and \"LGTM\" do not count).",
       "updated": "2026-12-06",
       "source": "auto",
       "evidence": [
+        {
+          "kind": "pr",
+          "title": "#116 Bring back the seven themes, with a guard so every screen follows them",
+          "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/116",
+          "meta": "no written finding by a reviewer"
+        },
         {
           "kind": "pr",
           "title": "#115 fix(okr-pulse): collect KRs automatically, show past weeks, correct the week",

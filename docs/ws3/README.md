@@ -235,6 +235,7 @@ the spend is mock: the I2 ledger (`llm_calls`, migration 018) is anonymous by de
 | API token cannot change a budget (abuse) | `test_a_budget_change_needs_the_browser_session_not_an_api_token` |
 | Invalid values and extra text fields refused (error) | `test_invalid_budgets_are_refused` |
 | Numbers only in the table; cascade on group deletion | `test_the_budget_table_holds_numbers_only`, `test_deleting_the_group_deletes_its_budget` |
+| In the browser: set, over-budget state and meters, Team page notice, remove; Interns shows no spend | `e2e/team-budget.spec.ts` |
 
 Quota exhausted: not applicable (no LLM call).
 

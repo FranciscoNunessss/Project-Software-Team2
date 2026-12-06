@@ -26,7 +26,8 @@ DATA = Path(tempfile.mkdtemp(prefix="adaptai-e2e-"))
 DATABASE_URL = os.environ.get(
     "ADAPTAI_TEST_DATABASE_URL", "postgresql://adaptai:adaptai@127.0.0.1:55432/adaptai"
 )
-SCHEMA = "e2e_" + uuid4().hex
+# playwright.config.ts passes E2E_SCHEMA so a spec can seed the same schema (team-learning).
+SCHEMA = os.environ.get("E2E_SCHEMA") or "e2e_" + uuid4().hex
 os.environ["ADAPTAI_DATABASE_URL"] = DATABASE_URL
 os.environ["ADAPTAI_DATABASE_SCHEMA"] = SCHEMA
 os.environ.pop("ADAPTAI_CREDENTIALS_KEY", None)
@@ -234,6 +235,7 @@ def build():
     settings = Settings(
         _env_file=None,
         groq_api_key="e2e-fake-key",
+        team_member_view=True,  # WS3 T3: off by default (ADR-016)
         browser_origin=os.environ.get("E2E_WEB_ORIGIN", "http://127.0.0.1:8543"),
     )
     return create_app(

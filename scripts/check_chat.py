@@ -4,7 +4,7 @@ By default it runs the app in-process over a throwaway database and account, lik
 check_llm.py, and needs no server. With --url it talks to a running backend instead, which
 also checks Stop over a real connection (in-process responses are read whole).
 
-    uv run python scripts/check_chat.py                    # Groq from .env
+    uv run python scripts/check_chat.py                    # Groq from EVAL_GROQ_API_KEY
     uv run python scripts/check_chat.py --provider demo    # no key needed
     uv run python scripts/check_chat.py --url http://127.0.0.1:8000
 """
@@ -20,8 +20,9 @@ import httpx
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
+from app.eval_settings import evaluation_settings  # noqa: E402
 from app.main import create_app  # noqa: E402
-from app.providers import Settings  # noqa: E402
+from app.quality_eval import NoDevKey  # noqa: E402
 from app.storage import temporary_database  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -60,6 +61,10 @@ def register(client: httpx.Client) -> None:
         },
     )
     check("throwaway account", response.status_code == 201, str(response.status_code))
+    # The API refuses a user who has not accepted the Privacy Policy, as the app asks them to.
+    version = client.get("/api/account/privacy").json()["current_version"]
+    accepted = client.post("/api/account/policy-acceptance", json={"version": version})
+    check("policy accepted", accepted.status_code == 200, str(accepted.status_code))
 
 
 def run(client: httpx.Client, provider: str, live: bool, other: httpx.Client) -> None:
@@ -138,6 +143,9 @@ def main() -> int:
     )
     parser.add_argument("--url", help="a running backend, e.g. http://127.0.0.1:8000")
     args = parser.parse_args()
+    if args.url and args.provider == "groq":
+        print("NOT RUN: remote Groq cannot guarantee EVAL_GROQ_API_KEY isolation")
+        return 3
     try:
         if args.url:
             with httpx.Client(base_url=args.url, timeout=90) as client:
@@ -147,7 +155,9 @@ def main() -> int:
             with (
                 tempfile.TemporaryDirectory() as directory,
                 temporary_database(
-                    Settings(credentials_key_path=str(Path(directory) / "check.key"))
+                    evaluation_settings(
+                        args.provider, credentials_key_path=str(Path(directory) / "check.key")
+                    )
                 ) as settings,
             ):
                 app = create_app(settings)
@@ -162,4 +172,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except NoDevKey as missing:
+        print(f"NOT RUN: {missing}", file=sys.stderr)
+        raise SystemExit(3) from None

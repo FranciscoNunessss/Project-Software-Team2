@@ -16,7 +16,7 @@ const backend = {
   api: async (path, method = 'GET', body) => (calls.push([method, path, body]), {}),
   status: async () => ({ email: 'a@b.c', online: true }),
 }
-const analyser = { onDidAnalyse: () => ({}), results: new Map() }
+const analyser = { onDidAnalyse: () => ({}), results: new Map(), forgetRequest() {} }
 const models = { refresh: async () => {} }
 const profile = { refresh: async () => {} }
 const dash = new Dashboard(backend, analyser, { list: async () => [], remove: async () => {} }, { open: async () => {} })

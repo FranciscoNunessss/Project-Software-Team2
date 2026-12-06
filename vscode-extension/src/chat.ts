@@ -2,10 +2,9 @@ import * as vscode from 'vscode'
 import { ApiError, Backend } from './backend'
 import type { CoachMode, LlmOption, LlmOptions } from './api'
 import { Analyser, explain, type Result } from './analyse'
-import { describeFailure, destination } from './core'
+import { describeFailure, destination, secretsIn } from './core'
 import { renderAnalysis } from './format'
-
-const MAX_MESSAGE = 8000
+import { MAX_MESSAGE, cleanTitle } from './codemsg'
 
 export type ChatSummary = { id: string; title: string; created_at: string; updated_at?: string; message_count: number }
 export type ChatMessage = { id: string; role: 'user' | 'assistant'; content: string; provider: string | null; model: string | null; analysis_id: string | null; status: string; error: string | null; created_at: string }
@@ -26,10 +25,14 @@ export type Sink = {
 export class ChatService {
   private chatId: string | undefined
   private lastAnswerId: string | undefined
-  /** The text of the last analysis, so a message with exactly that text carries it (as the app does). */
-  private analysed: { text: string; id: string } | undefined
+  /** The last analysis of each session: a message of the same text carries it (as the app does), and the next analysis names it (FIX-08). */
+  private readonly analysed = new Map<string, { text: string; id: string }>()
+  /** The chat comes from an earlier window and is not known to be there yet (FIX-09). */
+  private restored: boolean
   private readonly changed = new vscode.EventEmitter<void>()
   readonly onDidChange = this.changed.event
+  /** How the last `send` ended: an answer, stopped by the user, failed, not sent at all, or left because the sign-in or the backend changed. */
+  outcome: 'ok' | 'stopped' | 'failed' | 'refused' | 'moved' = 'ok'
 
   constructor(
     private readonly backend: Backend,
@@ -37,6 +40,7 @@ export class ChatService {
     private readonly memento?: vscode.Memento,
   ) {
     this.chatId = memento?.get<string>('adaptai.chatId')
+    this.restored = this.chatId !== undefined
   }
 
   get current(): string | undefined {
@@ -46,7 +50,8 @@ export class ChatService {
   async setCurrent(id: string | undefined): Promise<void> {
     this.chatId = id
     this.lastAnswerId = undefined
-    this.analysed = undefined
+    this.analysed.clear()
+    this.restored = false
     await this.memento?.update('adaptai.chatId', id)
     this.changed.fire()
   }
@@ -89,17 +94,54 @@ export class ChatService {
 
   // ---- sending ----------------------------------------------------------------------------------
 
-  private async ensureChat(): Promise<string> {
+  /** The chat to write in; null when the sign-in or the backend changed while it was asked for or made (FIX-14). */
+  private async ensureChat(): Promise<string | null> {
+    const target = this.backend.target
+    const kept = this.restored ? this.chatId : undefined
+    if (kept) {
+      // Asked once. Only "not found" drops it: when the backend cannot say, the chat is kept.
+      const found = await this.backend.api(`/api/chats/${encodeURIComponent(kept)}`, 'GET', undefined, AbortSignal.timeout(8000)).then(
+        () => true,
+        error => (error instanceof ApiError && error.status === 404 ? false : undefined),
+      )
+      // Another request may have replaced the chat while this one was asking.
+      if (this.chatId === kept) {
+        if (found === false) await this.setCurrent(undefined)
+        else if (found) this.restored = false
+      }
+    }
+    if (target !== this.backend.target) return null
     if (this.chatId) return this.chatId
     const chat = await this.backend.api<{ id: string }>('/api/chats', 'POST', {})
+    if (target !== this.backend.target) return null // a chat of the earlier sign-in is not the one to go on in (FIX-09)
     await this.setCurrent(chat.id)
     return chat.id
   }
 
+  /** True, and written, when the sign-in or the backend is no longer the one the message was made under: it is not sent (FIX-14). */
+  private unsent(target: string, sink: Sink): boolean {
+    if (target === this.backend.target) return false
+    this.outcome = 'moved'
+    sink.markdown('_The sign-in or the backend changed. Nothing was sent._')
+    return true
+  }
+
   private async stream(sink: Sink, path: string, body: Record<string, unknown>, signal: AbortSignal, provider?: string): Promise<void> {
     let failure: string | undefined
+    this.outcome = 'ok'
+    // An answer asked for under one sign-in or backend is stopped under another, and no more of it is shown (FIX-14).
+    const target = this.backend.target
+    const moved = () => target !== this.backend.target
+    const left = new AbortController()
+    const watch = this.backend.onDidChangeSession(() => void (moved() && left.abort()))
+    const stopped = () => {
+      this.outcome = 'moved'
+      sink.markdown('\n\n_The sign-in or the backend changed, so the answer was stopped._')
+      this.changed.fire()
+    }
     try {
-      for await (const { event, data } of this.backend.events(path, 'POST', body, signal, provider)) {
+      for await (const { event, data } of this.backend.events(path, 'POST', body, AbortSignal.any([signal, left.signal]), provider)) {
+        if (moved()) break
         const payload = (data ?? {}) as Record<string, unknown>
         if (event === 'message') this.lastAnswerId = typeof payload.answer_id === 'string' ? payload.answer_id : this.lastAnswerId
         else if (event === 'delta') sink.markdown(String(payload.text ?? ''))
@@ -107,11 +149,14 @@ export class ChatService {
         else if (event === 'done') this.changed.fire()
       }
     } catch (error) {
+      if (moved()) return stopped()
       if (signal.aborted && !(error instanceof Error && error.name === 'TimeoutError')) {
+        this.outcome = 'stopped'
         sink.markdown('\n\n_Stopped. The part already written is kept in the chat._')
         this.changed.fire()
         return
       }
+      this.outcome = 'failed'
       failure = error instanceof ApiError ? undefined : error instanceof Error && error.name === 'TimeoutError' ? 'idle' : 'unreachable'
       if (error instanceof ApiError) sink.markdown(`\n\n**${error.friendly}**`)
       else if (failure === 'idle') sink.markdown('\n\n**The backend sent nothing for a while, so the answer was stopped.** The part already written is kept; use `/retry`.')
@@ -119,16 +164,25 @@ export class ChatService {
       sink.button({ command: 'adaptai.chatRetry', title: 'Retry' })
       this.changed.fire()
       return
+    } finally {
+      watch.dispose()
     }
+    if (moved()) return stopped()
     if (failure) {
+      this.outcome = 'failed'
       sink.markdown(`\n\n**${describeFailure(502, failure, provider)}**`)
       sink.button({ command: 'adaptai.chatRetry', title: 'Retry' })
       this.changed.fire()
     }
   }
 
-  /** A normal message: sent to the chat model, the answer streams back. */
-  async send(prompt: string, sink: Sink, signal: AbortSignal, override?: { optionId: string; model?: string }): Promise<void> {
+  /**
+   * A normal message: sent to the chat model, the answer streams back. With `code` the message carries
+   * selected code, so it is checked for secrets before it leaves.
+   */
+  async send(prompt: string, sink: Sink, signal: AbortSignal, override?: { optionId: string; model?: string }, sendOptions: { code?: boolean } = {}): Promise<void> {
+    this.outcome = 'refused'
+    const target = this.backend.target
     if (this.backend.auth === 'none' || this.backend.urlProblem) return sink.markdown(this.backend.urlProblem ? `**${this.backend.urlProblem}**` : '**Sign in first** (the AdaptAI view, or the command *AdaptAI: Sign in*).')
     if (prompt.length > MAX_MESSAGE) return sink.markdown(`**That message is ${prompt.length} characters; the chat takes up to ${MAX_MESSAGE}.**`)
     const options = await this.backend.api<LlmOptions>('/api/llm-options').catch(error => {
@@ -139,30 +193,52 @@ export class ChatService {
     const picked = override ? options.options.find(item => item.id === override.optionId) : undefined
     const option = picked ? { ...picked, model: override?.model ?? picked.model } : this.model(options)
     if (!option) return sink.markdown('**No model is available for the chat.** Add one in the app (LLM config), or configure one on the backend.')
+    const secrets = sendOptions.code ? secretsIn(prompt) : []
+    if (secrets.length) {
+      const go = await vscode.window.showWarningMessage(`The text looks like it contains ${secrets.join(', ')}. Nothing has been sent yet. If you continue, it goes to the model you chose. Send anyway?`, { modal: true }, 'Send anyway')
+      if (!go) return sink.markdown('_Cancelled. Nothing was sent._')
+    }
     if (!(await this.confirm(option, prompt.length))) return sink.markdown('_Cancelled. Nothing was sent._')
+    if (this.unsent(target, sink)) return
     sink.progress(`Asking ${destination(option)}…`)
     const id = await this.ensureChat()
-    const analysisId = this.analysed && this.analysed.text === prompt ? this.analysed.id : undefined
+    // Without a chat, the change came while it was asked for or made.
+    if (this.unsent(target, sink) || id === null) return
+    const own = this.analysed.get(id)
+    const analysisId = own?.text === prompt ? own.id : undefined
     await this.stream(sink, `/api/chats/${encodeURIComponent(id)}/messages`, { content: prompt, ...this.target(option, options), analysis_id: analysisId }, signal, option.provider)
   }
 
   /** Answers the last question again (a stopped or failed answer). */
   async retry(sink: Sink, signal: AbortSignal): Promise<void> {
-    if (!this.chatId || !this.lastAnswerId) return sink.markdown('**There is no answer to retry in this chat yet.**')
+    const target = this.backend.target
+    const { chatId, lastAnswerId } = this
+    if (!chatId || !lastAnswerId) return sink.markdown('**There is no answer to retry in this chat yet.**')
     const options = await this.backend.api<LlmOptions>('/api/llm-options').catch(() => undefined)
     const option = options ? this.model(options) : undefined
     if (!options || !option) return sink.markdown('**No model is available for the chat.**')
     if (!(await this.confirm(option, 0))) return sink.markdown('_Cancelled. Nothing was sent._')
+    if (this.unsent(target, sink)) return
     const { configuration_id, model, allow_external, provider } = this.target(option, options)
-    await this.stream(sink, `/api/chats/${encodeURIComponent(this.chatId)}/messages/${encodeURIComponent(this.lastAnswerId)}/retry`, { provider, configuration_id, model, allow_external }, signal, option.provider)
+    await this.stream(sink, `/api/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(lastAnswerId)}/retry`, { provider, configuration_id, model, allow_external }, signal, option.provider)
+  }
+
+  private previous(sessionId: string | undefined): string | undefined {
+    return sessionId ? this.analysed.get(sessionId)?.id : undefined
+  }
+
+  private remember(sessionId: string | undefined, text: string, id: string): void {
+    if (sessionId) this.analysed.set(sessionId, { text, id })
   }
 
   /** `/analyse text`: the analysis inside the chat session, as the app's Analyse button does. */
   async analyse(text: string, sink: Sink, signal: AbortSignal): Promise<void> {
+    const target = this.backend.target
     const sessionId = await this.ensureChat().catch(() => undefined)
-    const result = await this.analyser.analyseText(text, { sessionId, previousId: this.analysed?.id, signal })
+    if (sessionId === null && this.analyser.dropped(target)) return sink.markdown('_No analysis was made: the sign-in or the backend changed._')
+    const result = await this.analyser.analyseText(text, { sessionId: sessionId ?? undefined, previousId: this.previous(sessionId ?? undefined), signal })
     if (!result) return sink.markdown('_No analysis was made (it was cancelled or failed; the reason is in the notification)._')
-    this.analysed = { text: result.task, id: result.analysis.id }
+    this.remember(sessionId ?? undefined, result.task, result.analysis.id)
     sink.markdown(renderAnalysis(result.analysis, { source: result.source, at: result.at }))
     sink.button({ command: 'adaptai.taskOutcome', title: 'Task solved?', arguments: [result.analysis.id] })
     sink.button({ command: 'adaptai.useModel', title: 'Use this model in the chat', arguments: [result.analysis.id] })
@@ -176,12 +252,17 @@ export class ChatService {
    */
   async analyseForPage(text: string, opts: { thenCoach?: boolean; signal?: AbortSignal } = {}): Promise<Result | undefined> {
     const continuing = this.analyser.continueFrom
-    const sessionId = continuing?.sessionId ?? (await this.ensureChat().catch(() => undefined))
-    const previousId = continuing ? continuing.previousId : this.analysed?.id
+    const target = this.backend.target
+    const asked = continuing ? continuing.sessionId : await this.ensureChat().catch(() => undefined)
+    if (asked === null && this.analyser.dropped(target)) return undefined
+    const sessionId = asked ?? undefined
+    const previousId = continuing ? continuing.previousId : this.previous(sessionId)
     const result = await this.analyser.analyseText(text, { sessionId, previousId, signal: opts.signal, quiet: true, thenCoach: opts.thenCoach })
     if (!result) return undefined
-    this.analysed = { text, id: result.analysis.id }
-    if (continuing) this.analyser.continueFrom = { ...continuing, previousId: result.analysis.id }
+    this.remember(sessionId, text, result.analysis.id)
+    // Only while that session is still the one being continued: it may have been stopped or changed meanwhile (FIX-08).
+    const now = this.analyser.continueFrom
+    if (continuing && now?.sessionId === continuing.sessionId) this.analyser.continueFrom = { ...now, previousId: result.analysis.id }
     return result
   }
 
@@ -204,12 +285,13 @@ export class ChatService {
   // ---- the list of chats ------------------------------------------------------------------------
 
   async list(): Promise<ChatSummary[]> {
-    return this.backend.api<ChatSummary[]>('/api/chats', 'GET', undefined, AbortSignal.timeout(8000))
+    const chats = await this.backend.api<ChatSummary[]>('/api/chats', 'GET', undefined, AbortSignal.timeout(8000))
+    return chats.map(chat => ({ ...chat, title: cleanTitle(chat.title) }))
   }
 
   async transcript(id: string): Promise<string> {
     const chat = await this.backend.api<ChatDetail>(`/api/chats/${encodeURIComponent(id)}`)
-    const lines = [`# ${chat.title}`, '']
+    const lines = [`# ${cleanTitle(chat.title)}`, '']
     for (const message of chat.messages) {
       const who = message.role === 'user' ? 'You' : `AdaptAI${message.model ? ` · ${message.provider ?? ''} ${message.model}` : ''}`
       lines.push(`## ${who}`, '', message.content || '_(empty)_', '')

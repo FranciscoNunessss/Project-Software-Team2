@@ -63,6 +63,8 @@ export function buildSnapshot(
       note: m.note,
       updated: m.updated,
       error: m.error,
+      source: m.source,
+      provisional: m.provisional,
       evidence: [...(m.evidence ?? []), ...configEvidence],
     };
   });

@@ -161,7 +161,7 @@ Report each step as OK or with the screenshot of what differed.
 
 | Step | Command or place | Check |
 |---|---|---|
-| 1 | GitHub › Actions › "Catalogue sources" › Run workflow on a new branch `data/sources-<date>` (or push that branch) | The run is green; the branch gets `sources/lmarena-<date>.json`, `aa-<date>.json`, `openrouter-<date>.json` |
+| 1 | Every Monday at 05:00 UTC the "Catalogue sources" workflow creates the branch `data/sources-<date>` by itself. To run it on another day: GitHub › Actions › "Catalogue sources" › Run workflow on a new branch `data/sources-<date>` (or push that branch) | The run is green; the branch gets `sources/lmarena-<date>.json`, `aa-<date>.json`, `openrouter-<date>.json` |
 | 2 | Locally on that branch: `uv run python scripts/build_arena_mapping.py --snapshot sources/lmarena-<date>.json` | "thresholds unchanged"; `arena-mapping-1.json` now points to the new file |
 | 3 | Update `backend/data/catalogue/most-used.json` from https://openrouter.ai/rankings (monthly) | New top models listed |
 | 4 | `uv run pytest backend/tests/test_arena.py -q` | Green. If `test_most_used_models_have_levels` fails, it names the models: add a checked link to `arena-aliases.json` or `aa-aliases.json`, or move them to `no_public_source` with the reason (layer 3 measures them) |
@@ -213,3 +213,10 @@ model needs credit). Nothing to do; that model waits a day and the next one is t
 | 7 | Analyse a demanding task (for example a legal or financial analysis with constraints) | If one of the catalogue's rated models covers what your models fall short on, "Also on OpenRouter" names it with the reason, the price band and where its levels come from |
 | 8 | "Use this model" on the suggestion, then Send | The OpenRouter list shows that model; the answer comes from it; it then appears among your models |
 | 9 | Analyse a simple task | No suggestion: your model already covers it |
+
+## I3: evaluation credential isolation
+
+See [I3 evaluation key setup](ws1/I3-evaluation-key.md) for the process-only `EVAL_GROQ_API_KEY`,
+CI configuration, supported CLI runners and pending owner validation. Groq CLI evaluations
+ignore `.env` and refuse missing/blank evaluation credentials; application UI tests retain
+the application configuration. Never use a production key to work around that refusal.

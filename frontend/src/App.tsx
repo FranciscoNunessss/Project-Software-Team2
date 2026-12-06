@@ -7,7 +7,8 @@ import { AnalysisChanges } from './AnalysisChanges'
 import { ProgressScreen } from './Progress'
 import { ProfileScreen } from './Profile'
 import { LLMConfigScreen } from './LLMConfig'
-import { PrivacyPolicy } from './PrivacyPolicy'
+import { ThemeProvider } from './theme'
+import { PrivacyPolicy, PublicPrivacyPage, isPrivacyAddress } from './PrivacyPolicy'
 import { ModelPicker } from './ModelPicker'
 import { OpenRouterModelPicker } from './OpenRouterModelPicker'
 import { TipsCard } from './TipsCard'
@@ -18,6 +19,7 @@ import { Icon, ProfileCard, RecommendationCard } from './AnalysisResult'
 import { Button, Card } from './ui'
 import { AssistantOutcome } from './TaskOutcome'
 import { Sidebar, type Screen } from './Sidebar'
+import { TeamScreen } from './Team'
 import './App.css'
 
 type ResultState = 'empty' | 'loading' | 'result'
@@ -286,29 +288,27 @@ function AssistantScreen({ resume, onConfigureModels }: { resume: Resume | null;
 }
 
 export default function App() {
-  const [dark, setDark] = useState(() => window.localStorage.getItem('adaptai-theme') === 'dark')
-  const toggleTheme = () => {
-    setDark((current) => {
-      const next = !current
-      window.localStorage.setItem('adaptai-theme', next ? 'dark' : 'light')
-      return next
-    })
-  }
-  return (
-    <div className={dark ? 'app theme-dark' : 'app'}>
-      <Account dark={dark} onToggleTheme={toggleTheme}>
-        {account => <Shell account={account} dark={dark} onToggleTheme={toggleTheme} />}
-      </Account>
-    </div>
-  )
+  return <ThemeProvider>{theme => {
+    const className = `app ${theme.className}`.trim()
+    if (isPrivacyAddress()) return <div className={className}><PublicPrivacyPage dark={theme.dark} onToggleTheme={theme.toggle} /></div>
+    return (
+      <div className={className}>
+        <Account dark={theme.dark} onToggleTheme={theme.toggle}>
+          {account => <Shell account={account} dark={theme.dark} onToggleTheme={theme.toggle} />}
+        </Account>
+      </div>
+    )
+  }}</ThemeProvider>
 }
 
 // Everything shown once signed in. Remounted per user by Account.
 function Shell({ account, dark, onToggleTheme }: { account: AccountInfo; dark: boolean; onToggleTheme: () => void }) {
   const [screen, setScreen] = useState<Screen>(() => {
+    // An invite link (Team Scope) opens the Team page, which accepts it.
+    if (new URLSearchParams(window.location.search).has('invite')) return 'team'
     try {
       const saved = window.localStorage.getItem('adaptai-screen')
-      if (saved === 'assistant' || saved === 'progress' || saved === 'profile' || saved === 'llm') return saved
+      if (saved === 'assistant' || saved === 'progress' || saved === 'team' || saved === 'profile' || saved === 'llm') return saved
     } catch { /* Navigation remains available without browser storage. */ }
     return 'assistant'
   })
@@ -378,6 +378,7 @@ function Shell({ account, dark, onToggleTheme }: { account: AccountInfo; dark: b
           if (hasChat) setChat({ key: saved.sessionId, id: saved.sessionId })
           navigate('assistant')
         }} /></PagePanel>}
+        {visited.has('team') && <PagePanel active={screen === 'team'}><TeamScreen /></PagePanel>}
         {visited.has('profile') && <PagePanel active={screen === 'profile'}><ProfileScreen onOpenPrivacy={() => navigate('privacy')} /></PagePanel>}
         {visited.has('llm') && <PagePanel active={screen === 'llm'}><LLMConfigScreen /></PagePanel>}
         {visited.has('privacy') && <PagePanel active={screen === 'privacy'}><PrivacyPolicy onBack={() => navigate('assistant')} backLabel="Back to Assistant" /></PagePanel>}

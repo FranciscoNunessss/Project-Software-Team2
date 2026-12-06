@@ -1,6 +1,7 @@
 // Turns an analysis into Markdown for an editor tab. Pure: no VS Code import, so it is unit tested.
 // The wording follows the app (frontend/src/AnalysisResult.tsx): needs, coverage, alternatives, why.
-import type { Analysis, Candidate, Coverage, CoverageState, Need } from './api'
+import type { Analysis, Candidate, Coverage, CoverageState, Need, QualityDimension } from './api'
+import { DIMENSION_LABELS } from './learning'
 
 const LEVEL = ['', 'Low', 'Medium', 'High'] as const
 export const level = (value: number | null | undefined): string => (value ? LEVEL[value] ?? String(value) : 'Not determined')
@@ -88,6 +89,64 @@ export function summaryLine(analysis: Analysis): string {
   return `${modelName(model)}${tier ? ` (${tier} tier, stored before ADR-014)` : ''}${analysis.recommendation_provisional ? ' · provisional' : ''}`
 }
 
+// RQ-01 to RQ-03 (release plan E5, WS4 L1 and L5). The names and words are the ones of the web app.
+const QUALITY_WORD = ['Missing', 'Partial', 'Clear'] as const
+const NOT_RETAINED = 'Reason is not retained in history.'
+
+export type QualityRow = { key: QualityDimension; name: string; word: string; reason: string; dispute: boolean; note: string }
+export type QualityView = { title: string | null; hint: string | null; rows: QualityRow[] }
+/** The answers to the disputes of one analysis, kept while the window is open (PRG-05). */
+export type Disputes = Partial<Record<QualityDimension, { accepted: boolean; after: number }>>
+
+/** The same view for the document and the chat panel; null when the analysis has no request quality (RQ-03). */
+export function qualityView(analysis: Analysis, panel: { task?: string; disputes?: Disputes } = {}): QualityView | null {
+  const quality = analysis.profile.request_quality
+  if (!quality) return null
+  const summary = analysis.request_quality_summary
+  const hint = analysis.educator_hint
+  const rows: QualityView['rows'] = []
+  for (const name of Object.keys(DIMENSION_LABELS) as QualityDimension[]) {
+    const item = quality[name]
+    if (!item) continue
+    const answer = panel.disputes?.[name]
+    const score = answer ? answer.after : item.score
+    // The backend caps some parts for this request (short, or asking for marks): no dispute can go above.
+    const ceiling = summary?.ceilings?.[name] ?? 2
+    const low = item.score !== null && item.score < 2
+    const capped = low && (item.score as number) >= ceiling
+    let note = ''
+    if (answer) note = answer.accepted ? `Dispute accepted: now ${QUALITY_WORD[answer.after]?.toLowerCase()}.` : 'Dispute not accepted: the passage does not show more than this.'
+    // Only the marks guard caps the objective, so a capped objective means the request asks for marks.
+    else if (capped) note = summary?.ceilings?.objective === 1 ? 'This request asks for a score, so it cannot be clear here.' : 'This request is too short to be clear here: add detail and analyse again.'
+    rows.push({
+      key: name,
+      name: DIMENSION_LABELS[name],
+      word: score === null ? 'Not needed' : QUALITY_WORD[score] ?? String(score),
+      reason: item.reason === NOT_RETAINED ? '' : item.reason,
+      // Only while the analysed request is still here: the backend compares it with what it analysed.
+      dispute: Boolean(panel.task) && low && !capped && !answer,
+      note,
+    })
+  }
+  return {
+    title: summary ? `${summary.clear} of ${summary.applicable} clear` : null,
+    hint: hint ? `You often leave out ${DIMENSION_LABELS[hint.dimension].toLowerCase()} (${hint.hits} of your last ${hint.window} tasks), and this message does too. Add it before you send?` : null,
+    rows,
+  }
+}
+
+function requestQualitySection(analysis: Analysis): string[] {
+  const view = qualityView(analysis)
+  if (!view) return []
+  const out = ['## How you described it', '']
+  if (view.title) out.push(`**${view.title}**`, '')
+  if (view.hint) out.push(`> ${view.hint} You can dismiss this hint in the web app.`, '')
+  out.push('| Part | How clear | Why |', '| --- | --- | --- |')
+  for (const row of view.rows) out.push(`| ${row.name} | ${row.word} | ${cell(row.reason)} |`)
+  out.push('')
+  return out
+}
+
 export function renderAnalysis(analysis: Analysis, extra: { task?: string; source?: string; truncated?: boolean; at?: string } = {}): string {
   const model = analysis.recommendation
   const out: string[] = []
@@ -131,6 +190,7 @@ export function renderAnalysis(analysis: Analysis, extra: { task?: string; sourc
     for (const change of analysis.changes) out.push(`- ${DIMENSION_LABEL[change.dimension] ?? change.dimension}: ${JSON.stringify(change.before)} → ${JSON.stringify(change.after)}`)
     out.push('')
   }
+  out.push(...requestQualitySection(analysis))
   out.push('## Task profile', '', profileTable(analysis), '', analysis.profile.explanation, '')
   out.push(`Completeness: ${analysis.completeness ?? 'n/a'}/100 · profile ${analysis.profile_version} · policy ${analysis.policy_version} · catalogue ${analysis.catalogue_version}${analysis.rubric_version ? ` · rubric ${analysis.rubric_version}` : ''}. Levels are uncalibrated unless marked calibrated.`)
   return out.join('\n') + '\n'

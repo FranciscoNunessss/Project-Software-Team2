@@ -1,0 +1,320 @@
+{
+  "alternatives": [
+    {
+      "blended_price": 10.0,
+      "calibrated": false,
+      "capabilities": [
+        "text",
+        "code",
+        "vision"
+      ],
+      "capacity": null,
+      "configuration_id": null,
+      "cost_band": "high",
+      "coverage": [
+        {
+          "capability": 3,
+          "estimated": 2,
+          "need": "reasoning",
+          "provisional": true,
+          "state": "covers",
+          "top": 3
+        },
+        {
+          "capability": 3,
+          "estimated": 1,
+          "need": "context",
+          "provisional": true,
+          "state": "covers",
+          "top": 2
+        },
+        {
+          "capability": 3,
+          "estimated": 2,
+          "need": "domain",
+          "provisional": true,
+          "state": "covers",
+          "top": 3
+        },
+        {
+          "capability": 3,
+          "estimated": 2,
+          "need": "reliability",
+          "provisional": true,
+          "state": "covers",
+          "top": 3
+        },
+        {
+          "capability": 3,
+          "estimated": 2,
+          "need": "tools",
+          "provisional": true,
+          "state": "covers",
+          "top": 3
+        }
+      ],
+      "fit": null,
+      "free": false,
+      "gap": 1,
+      "id": "bigger",
+      "illustrative": true,
+      "label": "Illustrative advanced model",
+      "levels_from": null,
+      "local": false,
+      "model": null,
+      "name": "Illustrative advanced model",
+      "provider": null,
+      "shortfalls": [],
+      "status": "covers",
+      "sufficiency": null
+    },
+    {
+      "blended_price": 0.1,
+      "calibrated": false,
+      "capabilities": [
+        "text"
+      ],
+      "capacity": null,
+      "configuration_id": null,
+      "cost_band": "low",
+      "coverage": [
+        {
+          "capability": 1,
+          "estimated": 2,
+          "need": "reasoning",
+          "provisional": true,
+          "state": "short",
+          "top": 3
+        },
+        {
+          "capability": 1,
+          "estimated": 1,
+          "need": "context",
+          "provisional": true,
+          "state": "covers_as_described",
+          "top": 2
+        },
+        {
+          "capability": 1,
+          "estimated": 2,
+          "need": "domain",
+          "provisional": true,
+          "state": "short",
+          "top": 3
+        },
+        {
+          "capability": 1,
+          "estimated": 2,
+          "need": "reliability",
+          "provisional": true,
+          "state": "short",
+          "top": 3
+        },
+        {
+          "capability": 1,
+          "estimated": 2,
+          "need": "tools",
+          "provisional": true,
+          "state": "short",
+          "top": 3
+        }
+      ],
+      "fit": null,
+      "free": false,
+      "gap": -1,
+      "id": "smaller",
+      "illustrative": true,
+      "label": "Illustrative small model",
+      "levels_from": null,
+      "local": false,
+      "model": null,
+      "name": "Illustrative small model",
+      "provider": null,
+      "shortfalls": [
+        "reasoning",
+        "domain",
+        "reliability",
+        "tools"
+      ],
+      "status": "short",
+      "sufficiency": null
+    }
+  ],
+  "assessment_model": null,
+  "catalogue_version": "catalogue-2.1",
+  "changes": [],
+  "clarification_questions": [],
+  "completeness": 6,
+  "confidence_basis": "Uncalibrated heuristic",
+  "configuration_id": "server:demo",
+  "educator_hint": null,
+  "grading": null,
+  "guidance": [],
+  "id": "filled-in-per-task",
+  "latency_ms": 0,
+  "mode": "demonstration",
+  "needs": {
+    "ambiguous": true,
+    "capabilities": [
+      "text"
+    ],
+    "length_tokens": 11,
+    "modalities": [
+      "text"
+    ],
+    "needs": {
+      "context": {
+        "determined": true,
+        "estimated": 1,
+        "top": 2
+      },
+      "domain": {
+        "determined": false,
+        "estimated": 2,
+        "top": 3
+      },
+      "reasoning": {
+        "determined": false,
+        "estimated": 2,
+        "top": 3
+      },
+      "reliability": {
+        "determined": false,
+        "estimated": 2,
+        "top": 3
+      },
+      "tools": {
+        "determined": false,
+        "estimated": 2,
+        "top": 3
+      }
+    }
+  },
+  "notes": [
+    "None of your models is classified yet, so this recommendation uses the illustrative demo models."
+  ],
+  "observed_cost": null,
+  "policy_version": "needs-capabilities-1",
+  "previous_analysis_id": null,
+  "profile": {
+    "ambiguity": {
+      "confidence": "undetermined",
+      "evidence": "Evidence is not retained in history.",
+      "score": null
+    },
+    "context": {
+      "confidence": "low",
+      "evidence": "Evidence is not retained in history.",
+      "score": 1
+    },
+    "domain": {
+      "confidence": "undetermined",
+      "evidence": "Evidence is not retained in history.",
+      "score": null
+    },
+    "explanation": "Only derived profile metadata is retained.",
+    "modality": {
+      "confidence": "undetermined",
+      "evidence": "Evidence is not retained in history.",
+      "required": null
+    },
+    "reasoning": {
+      "confidence": "undetermined",
+      "evidence": "Evidence is not retained in history.",
+      "score": null
+    },
+    "risk": {
+      "confidence": "undetermined",
+      "evidence": "Evidence is not retained in history.",
+      "score": null
+    },
+    "tools": {
+      "confidence": "undetermined",
+      "evidence": "Evidence is not retained in history.",
+      "score": null
+    }
+  },
+  "profile_version": "profile-2",
+  "provider": "demo",
+  "rationale": "Original explanation is not retained in history.",
+  "recommendation": {
+    "blended_price": 1.0,
+    "calibrated": false,
+    "capabilities": [
+      "text",
+      "code"
+    ],
+    "capacity": null,
+    "configuration_id": null,
+    "cost_band": "medium",
+    "coverage": [
+      {
+        "capability": 2,
+        "estimated": 2,
+        "need": "reasoning",
+        "provisional": true,
+        "state": "covers_as_described",
+        "top": 3
+      },
+      {
+        "capability": 2,
+        "estimated": 1,
+        "need": "context",
+        "provisional": true,
+        "state": "covers",
+        "top": 2
+      },
+      {
+        "capability": 2,
+        "estimated": 2,
+        "need": "domain",
+        "provisional": true,
+        "state": "covers_as_described",
+        "top": 3
+      },
+      {
+        "capability": 2,
+        "estimated": 2,
+        "need": "reliability",
+        "provisional": true,
+        "state": "covers_as_described",
+        "top": 3
+      },
+      {
+        "capability": 2,
+        "estimated": 2,
+        "need": "tools",
+        "provisional": true,
+        "state": "covers_as_described",
+        "top": 3
+      }
+    ],
+    "fit": null,
+    "free": false,
+    "gap": 0,
+    "id": "recommended",
+    "illustrative": true,
+    "label": "Illustrative balanced model",
+    "levels_from": null,
+    "local": false,
+    "model": null,
+    "name": "Illustrative balanced model",
+    "provider": null,
+    "shortfalls": [],
+    "status": "covers_as_described",
+    "sufficiency": null
+  },
+  "recommendation_provisional": true,
+  "request_quality_summary": null,
+  "rubric_version": "rubric-2.0",
+  "selection_mode": "manual",
+  "session_id": "filled-in-per-task",
+  "suggestion": null,
+  "suggestion_reason": null,
+  "tips": [],
+  "usage": null,
+  "warnings": [
+    "Model capability levels are provisional until the team calibrates them.",
+    "The assessment has not been calibrated or validated."
+  ]
+}

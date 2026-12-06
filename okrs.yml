@@ -1,19 +1,25 @@
 # OKR Pulse — single source of truth for the team's OKRs.
-# Source: 01 Process Charter v0.11 (4 Nov 2026), section "OKRs".
+# Source: 01 Process Charter v0.17 (18 Nov 2026), section 7 "OKRs". Values measured on 18 Nov 2026
+# from GitHub and ClickUp; owners are the people named in the charter.
 # Schema: okr-pulse/schema/okrs.schema.json  ·  Validate: cd okr-pulse && npm run validate
 #
-# Objectives and targets live here (and in the charter). Measured values of manual KRs
-# are copied here by the KR owner at the weekly replenishment, from the
-# "OKRs & Improvement (GCI)" tab of the DA spreadsheet; never invent a value.
-# A KR without a measured value keeps `value: null` and shows as "sem dados".
+# How each KR is measured (collected daily by .github/workflows/okr-pulse.yml):
+#   automatic   ai_disclosure, review_findings (GitHub), junit (backend tests), json_file (a
+#               committed result file, e.g. the blind-review score.json)
+#   reported    the KR owner opens an "OKR measurement" issue (New issue → OKR measurement) with
+#               the value and the evidence; the newest one by a collaborator wins
+# `value`/`note`/`updated` below are only the fallback until an automatic or reported value
+# exists; never invent a value. A KR with no value shows as "sem dados".
 
 version: 1
 repo: FranciscoNunessss/Project-Software-Team2
 branch: develop
+clickup_workspace: "90122128368"
 
 semester:
-  # Monday of week 1. Derived from the charter ("4 November 2026, in week 8").
-  start_date: 2026-09-14
+  # Monday of week 1. Corrected on 2 Dec 2026: the team counts Mon 30 Nov – Sun 6 Dec as
+  # week 13, so week 1 began Mon 7 Sep (the earlier 14 Sep put every week one behind).
+  start_date: 2026-09-07
   weeks: 15
   milestones:
     - { name: First Interview, week: 2 }
@@ -56,8 +62,14 @@ key_results:
   - id: KR1.1
     objective_id: T1
     title: At least 16 of 20 recommendations judged correct in a blind review by people outside the team
-    owner: PO
-    type: manual
+    owner: Ricardo Rodrigues
+    # Automatic once the outside reviewers' answers are scored (scripts/blind_review.py score)
+    # and backend/eval/review/<date>/score.json is committed.
+    type: json_file
+    glob: backend/eval/review/**/score.json
+    json_path: result.correct
+    require: { path: result.status, equals: measured }
+    provisional: { kind: quality_eval_agreement }
     unit: "/20"
     start_week: 7
     checkpoints:
@@ -65,9 +77,9 @@ key_results:
       - { milestone: Final Delivery, target: 16 }
     value: null
     note: >-
-      Not measured. Labelled task set v1 (OI-8) closed on ClickUp on 1 Nov; evaluation
-      protocol and the 2–3 outside reviewers not chosen yet.
-    updated: 2026-11-04
+      Not measured: the 20-task set has no human labels and no outside reviewers yet. A team
+      study gave 83% of levels right on 24 tasks (288 analyses, 15 Nov); it is not an outside review.
+    updated: 2026-11-18
     evidence:
       - title: "PR #22 — graded recommendation with fit per tier"
         url: https://github.com/FranciscoNunessss/Project-Software-Team2/pull/22
@@ -75,9 +87,12 @@ key_results:
   - id: KR1.2
     objective_id: T1
     title: Following the recommendations costs at most half of always using the top tier
-    owner: AO
-    proposed: true
-    type: manual
+    owner: José Moura
+    # Automatic once scripts/savings.py writes backend/eval/quality/reports/*-savings.json.
+    type: json_file
+    glob: backend/eval/quality/reports/*-savings.json
+    json_path: ratio_percent
+    provisional: { kind: quality_eval_savings }
     unit: "% of top-tier cost"
     direction: lower
     baseline: 100
@@ -85,22 +100,32 @@ key_results:
     target: 50
     due: MVP
     value: null
-    note: Not measurable — the catalogue tiers are illustrative, with no real prices (AA-004).
-    updated: 2026-11-04
+    note: Not measured. Measurable since ADR-014 (real, dated OpenRouter prices); ClickUp card "KR1.2 · First measurement".
+    updated: 2026-11-18
 
   - id: KR1.3
     objective_id: T1
     title: A non-developer gets a first explained recommendation unaided, with no setup step
-    owner: PO
-    type: manual
+    owner: Ricardo Rodrigues
+    # Automatic count: one JSON record per usability session in docs/usability/sessions/
+    # (see the README there). A session counts when the participant is not a developer and got
+    # a first explained recommendation unaided, with no setup step.
+    type: json_file
+    glob: docs/usability/sessions/*.json
+    count: true
+    require:
+      - { path: participant.developer, equals: false }
+      - { path: result.first_explained_recommendation, equals: true }
+      - { path: result.unaided, equals: true }
+      - { path: result.setup_steps, equals: 0 }
     unit: people
     start_week: 7
     checkpoints:
       - { milestone: MVP, target: 1 }
       - { milestone: Final Delivery, target: 3 }
     value: null
-    note: No usability session yet (AA-015, planned for week 10).
-    updated: 2026-11-04
+    note: 0 sessions. One session with a non-developer before the MVP review (card AA-015).
+    updated: 2026-11-18
     evidence:
       - title: "PR #18 — Prompt Coach (helps a new user describe the task)"
         url: https://github.com/FranciscoNunessss/Project-Software-Team2/pull/18
@@ -109,29 +134,42 @@ key_results:
   - id: KR2.1
     objective_id: T2
     title: The three patterns are detected in simulated histories, with no detection in control histories
-    owner: AO
-    type: manual
+    owner: Francisco Velhinho
+    # Automatic: the workflow runs backend/tests/test_usage_histories.py and counts the patterns
+    # whose synthetic histories all pass, only if every control history passes too.
+    type: junit
+    file: okr-pulse/out/junit-educator.xml
+    groups:
+      - { name: Over-provisioning, pattern: '\[over_provisioning' }
+      - { name: Under-provisioning, pattern: '\[under_provisioning' }
+      - { name: Inflated prompting, pattern: '\[inflated_prompting' }
+    controls: '\[control_'
     unit: "of 3 patterns"
     start_week: 7
     checkpoints:
       - { milestone: MVP, target: 1 }
       - { milestone: Final Delivery, target: 3 }
-    value: 0
-    note: 0 of 3. AA-012 (over-provisioning) and the synthetic usage histories are in Backlog, unassigned.
-    updated: 2026-11-04
+    evidence:
+      - title: "PR #60 — Educator pattern rule with synthetic histories"
+        url: https://github.com/FranciscoNunessss/Project-Software-Team2/pull/60
 
   - id: KR2.2
     objective_id: T2
     title: For at least two simulated profiles, the user's own choice matches the recommended tier more often over time
-    owner: PO
-    type: manual
+    owner: Francisco Velhinho
+    # Automatic: backend/tests/test_simulated_profiles.py. Each simulated user keeps a habit until
+    # My progress shows its pattern as detected, then follows the advice; a profile counts when
+    # its agreement rises after that, and only while the control profile is never told about a pattern.
+    type: junit
+    file: okr-pulse/out/junit-educator.xml
+    groups:
+      - { name: Over-provisioning profile, pattern: '\[profile_over_provisioner' }
+      - { name: Under-provisioning profile, pattern: '\[profile_under_provisioner' }
+    controls: 'already_follows_the_recommendation'
     unit: profiles
     start_week: 7
     target: 2
     due: Final Delivery
-    value: null
-    note: "Not measured on simulated profiles. My progress shows agreement on saved sessions (PR #12)."
-    updated: 2026-11-04
     evidence:
       - title: "PR #12 — recommendation agreement in My progress"
         url: https://github.com/FranciscoNunessss/Project-Software-Team2/pull/12
@@ -139,60 +177,73 @@ key_results:
   - id: KR2.3
     objective_id: T2
     title: Every detected pattern produces a specific suggestion that the client judges specific rather than generic
-    owner: To assign
-    type: manual
+    owner: Ricardo Rodrigues
+    # Automatic once ClickUp is connected: one task per built pattern tagged "client-review";
+    # the client's verdict is the tag "specific" or "generic" (added from the client's answer).
+    type: clickup
+    tag: client-review
+    measure: share_with_tag
+    with_tag: specific
+    judged: [specific, generic]
+    provisional: { kind: educator_specificity }
     unit: "% of patterns built"
     start_week: 7
     checkpoints:
       - { milestone: MVP, target: 100 }
       - { milestone: Final Delivery, target: 100 }
     value: null
-    note: Not started. AA-013 in Backlog, unassigned; KR owner still to assign (OI-9).
-    updated: 2026-11-04
+    note: Not judged by the client. On 17 Nov the client asked for much better personal guidance (card "Educator · Personalised guidance").
+    updated: 2026-11-18
 
   # ---------------- T3 ----------------
   - id: KR3.1
     objective_id: T3
     title: Every significant AI-assisted contribution is disclosed where the Learning Agreement requires it
-    owner: AO
-    type: manual
+    owner: José Moura
+    # Automatic: merged pull requests into develop since week 7 with an AI co-author trailer, or
+    # a description that names the AI tool or says none was used.
+    type: ai_disclosure
+    base: develop
     unit: "% disclosed"
     start_week: 7
     pace: constant          # 100% every week from week 7, not a ramp
     target: 100
     due: Final Delivery
-    value: null
-    note: Weekly spot check not recorded yet. 47 of the 51 commits since 26 Oct carry an AI co-author trailer.
-    updated: 2026-11-04
 
   - id: KR3.2
     objective_id: T3
-    title: Every week ends with a recorded improvement-review outcome; every experiment reaches adopt/adapt/abandon within two weeks
-    owner: TL
-    proposed: true
-    type: manual
-    unit: "% of weeks"
+    title: Each process change is tried and closed (adopted or dropped) within two weeks
+    owner: Francisco Velhinho
+    # Automatic: every process change is a ClickUp task tagged "process" and named "(PD-xx)" or
+    # "PROC-xx"; it counts when it is closed (adopted or dropped) within 14 days of its start.
+    # Read live with the CLICKUP_TOKEN secret, else from okr-pulse/clickup-export.json.
+    type: clickup
+    tag: process
+    name_pattern: '\(PD-\d+\)|^PROC-\d+'
+    measure: closed_within_days
+    days: 14
+    unit: "% of changes"
     start_week: 7
     pace: constant
     target: 100
     due: Final Delivery
-    value: null
-    note: Not recorded. No improvement-review outcome or PDSA entry found for weeks 7 and 8.
-    updated: 2026-11-04
+    value: 100
+    note: >-
+      Revised on 18 Nov (the one mid-semester revision). Original: "Every week ends with a recorded
+      improvement-review outcome; every experiment reaches adopt/adapt/abandon within two weeks";
+      0 of 4 weeks were recorded. Now: 1 of 1 change closed (PD-43); PD-44, PD-45, PD-47, PD-48 open since 18 Nov.
+    updated: 2026-11-18
 
   - id: KR3.3
     objective_id: T3
-    title: Review changes requested per AI-assisted pull request fall by at least a third (weeks 7–8 → weeks 10–11)
-    owner: CI/CD owner
-    proposed: true
-    type: pr_reviews
-    unit: "% fewer changes requested"
+    title: At least 1 written review finding per AI-assisted pull request
+    owner: José Moura
+    # Automatic: share of AI-assisted pull requests merged into develop since week 11 with at least
+    # one written finding (review body or comment) by someone other than the author (PD-44).
+    type: review_findings
     base: develop
-    match:
-      label: AI-assisted    # the label named in the charter (create it on GitHub)
-      ai_trailer: true      # also count PRs whose commits carry an AI Co-Authored-By trailer
-    baseline_weeks: [7, 8]
-    window_weeks: 2
-    start_week: 9
-    target: 33.3
-    due: MVP
+    unit: "% of pull requests"
+    start_week: 11
+    pace: constant
+    target: 100
+    due: Final Delivery

@@ -21,7 +21,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
 from app.calibration import levels_from_reviews  # noqa: E402
-from app.providers import Settings, chat_model  # noqa: E402
+from app.eval_settings import evaluation_settings  # noqa: E402
+from app.providers import chat_model  # noqa: E402
+from app.quality_eval import NoDevKey  # noqa: E402
 
 SET = ROOT / "backend/eval/calibration/calibration-set-1.json"
 RUNS = ROOT / "backend/eval/calibration/runs"
@@ -37,7 +39,7 @@ async def answer(llm, task: str) -> str:
 
 
 def run(args) -> int:
-    settings = Settings()
+    settings = evaluation_settings(args.provider)
     field = f"{args.provider}_model"
     settings = settings.model_copy(update={field: args.model})
     llm = chat_model(args.provider, settings, 1024)
@@ -92,4 +94,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except NoDevKey as missing:
+        print(f"NOT RUN: {missing}", file=sys.stderr)
+        raise SystemExit(3) from None

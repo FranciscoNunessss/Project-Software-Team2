@@ -12,12 +12,22 @@ const { Backend, ApiError } = require('../dist/backend.js')
 const { Analyser } = require('../dist/analyse.js')
 const { ChatService } = require('../dist/chat.js')
 const { ProgressReport } = require('../dist/profile.js')
+const { loadTeam, teamGoals } = require('../dist/team.js')
 
 const email = `ide-${Date.now()}@example.com`
 const password = 'test-password-123'
 const store = secretStore()
 let backend
 let analyser
+
+// Current develop gates tokens/data behind browser-session policy acceptance.
+// Exercise that public route for synthetic accounts; never bypass the gate.
+async function acceptPolicy(client) {
+  const state = await client.api('/api/account/privacy')
+  const accepted = await client.api('/api/account/policy-acceptance', 'POST', { version: state.current_version })
+  assert.equal(accepted.needs_acceptance, false)
+  assert.equal(accepted.accepted_version, state.current_version)
+}
 
 const sink = () => {
   const out = { text: '', buttons: [] }
@@ -29,6 +39,11 @@ test('a user registers and signs in with the password: the extension keeps only 
   await backend.load()
   const register = await backend.call({ path: '/api/auth/register', method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password }) }, AbortSignal.timeout(10_000))
   assert.equal(register.status, 201)
+  await backend.signOut()
+  const beforeAcceptance = await backend.signInWithPassword(email, password)
+  assert.equal(beforeAcceptance.auth, 'cookie')
+  assert.equal(beforeAcceptance.policy, true, 'fix_16: the reason is known, so the panel can say what to do')
+  await acceptPolicy(backend)
   await backend.signOut()
   const result = await backend.signInWithPassword(email, password)
   assert.equal(result.auth, 'token')
@@ -66,17 +81,45 @@ test('Analyse (demonstration) goes through the real API and opens as a document 
   global.result = result
 })
 
-test('the Prompt Coach answers on that analysis, and the outcome is recorded once', { skip }, async () => {
+test('the Prompt Coach answers, and feedback can be saved again or changed without counting the task twice', { skip }, async () => {
   const result = global.result
   await backend.api('/api/prompt-coach/settings', 'PUT', { enabled: true })
   await analyser.coach(result, 'rewrite', true)
   assert.equal(result.error, undefined, result.error)
   assert.ok(result.coach)
+  const errorsBefore = log.error.length
+  const outcomePath = `/api/analyses/${result.analysis.id}/outcome`
   ui.quickPick = items => items.find(item => item.outcome === 'resolved')
   await analyser.taskOutcome(result.analysis.id)
   assert.match(log.info.at(-1), /saved/)
   await analyser.taskOutcome(result.analysis.id)
-  assert.match(log.error.at(-1), /409|already/i)
+  assert.match(log.info.at(-1), /saved/)
+  const repeated = await backend.api(outcomePath)
+  assert.equal(repeated.outcome, 'resolved')
+  assert.equal(repeated.changes, 0, 'a repeated save is not a change of answer')
+
+  ui.quickPick = items => items.find(item => item.outcome === 'resolved_with_refinement')
+  await analyser.taskOutcome(result.analysis.id)
+  const changed = await backend.api(outcomePath)
+  assert.equal(changed.outcome, 'resolved_with_refinement')
+  assert.equal(changed.changes, 1)
+  const summary = await backend.api('/api/progress/outcomes')
+  assert.equal(summary.tasks, 1, 'saving or changing feedback must not duplicate the task')
+  assert.equal(summary.resolved, 0)
+  assert.equal(summary.resolved_with_refinement, 1, 'only the latest answer counts')
+  assert.equal(log.error.length, errorsBefore, 'valid feedback saves show no error')
+})
+
+test('acc_04 Apply and Dismiss are recorded by a backend that has E0b: repeated, no warning, 404 without a Coach use', { skip }, async () => {
+  const id = global.result.analysis.id
+  const warnings = log.warning.length
+  await analyser.reportCoach(global.result, true)
+  await analyser.reportCoach(global.result, false)
+  await analyser.reportCoach(global.result, true)
+  assert.equal(log.warning.length, warnings, 'a recorded answer shows no warning')
+  assert.deepEqual(await backend.api(`/api/prompt-coach/${id}/accepted`, 'PUT', { accepted: false }), { accepted: false })
+  const missing = await backend.api('/api/prompt-coach/no-such-analysis/accepted', 'PUT', { accepted: true }).catch(error => error)
+  assert.ok(missing instanceof ApiError && missing.status === 404, 'an analysis without a Coach use is not found')
 })
 
 test('the chat streams a real answer, keeps the chat on the backend, lists it and renames it', { skip }, async () => {
@@ -157,7 +200,11 @@ test('registering from the extension signs in, and a password session manages to
   await other.load()
   const mail = `reg-${Date.now()}@example.com`
   const made = await other.register(mail, 'registered-password-1')
-  assert.equal(made.auth, 'token')
+  assert.equal(made.auth, 'cookie', 'registration needs browser-session policy acceptance before issuing a token')
+  assert.equal(made.policy, true)
+  await acceptPolicy(other)
+  await other.signOut()
+  assert.equal((await other.signInWithPassword(mail, 'registered-password-1')).auth, 'token')
   assert.equal(other.managing, false)
   await assert.rejects(() => other.tokenApi('/api/tokens'), error => error instanceof ApiError && error.status === 401)
   await other.startManaging(mail, 'registered-password-1')
@@ -172,3 +219,79 @@ test('registering from the extension signs in, and a password session manages to
   await other.signOut()
   assert.equal(other.managing, false)
 })
+
+// Team Scope: the set-up is done with browser sessions, as the web app does it; the extension only reads.
+test('team_07 the Team tab reads a real group with a token, and the token changes nothing', { skip }, async () => {
+  const browser = async address => {
+    let cookie = ''
+    const send = async (path, method = 'GET', body) => {
+      const answer = await fetch(URL_ + path, { method, headers: { 'content-type': 'application/json', cookie }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(10_000) })
+      const set = answer.headers.getSetCookie().map(item => item.split(';')[0])
+      if (set.length) cookie = set.join('; ')
+      assert.ok(answer.ok, `${method} ${path}: ${answer.status}`)
+      return answer.status === 204 ? undefined : answer.json()
+    }
+    await send('/api/auth/register', 'POST', { email: address, password })
+    const state = await send('/api/account/privacy')
+    const accepted = await send('/api/account/policy-acceptance', 'POST', { version: state.current_version })
+    assert.equal(accepted.needs_acceptance, false)
+    return send
+  }
+  const boss = await browser(`team-boss-${Date.now()}@example.com`)
+  const memberEmail = `team-member-${Date.now()}@example.com`
+  const member = await browser(memberEmail)
+  const organisation = await boss('/api/organisations', 'POST', { name: 'IDE integration' })
+  const group = await boss(`/api/organisations/${organisation.id}/groups`, 'POST', { name: 'Readers' })
+  const second = await boss(`/api/organisations/${organisation.id}/groups`, 'POST', { name: 'Writers' })
+  const invite = await boss(`/api/groups/${group.id}/invites`, 'POST', { role: 'member' })
+  await member('/api/invites/accept', 'POST', { token: invite.token })
+  await boss(`/api/groups/${group.id}/goal`, 'PUT', { code: 'follow_recommendation' })
+
+  const asExtension = async address => {
+    const client = new Backend(secretStore())
+    await client.load()
+    await client.signInWithPassword(address, password)
+    assert.equal(client.auth, 'token')
+    return client
+  }
+  const managerEmail = (await boss('/api/auth/me')).email
+  const manager = await asExtension(managerEmail)
+  const get = client => path => client.api(path)
+  const list = await loadTeam({ view: 'list', weeks: 4 }, get(manager))
+  assert.deepEqual(list.organisations.map(o => [o.name, o.tag]), [['IDE integration', 'Admin']])
+  assert.deepEqual(list.organisations[0].groups.map(g => [g.name, g.dashboard, g.sharing]), [['Readers', true, false], ['Writers', true, false]])
+  assert.equal(list.compare, true)
+  const page = await loadTeam({ view: 'dashboard', id: group.id, weeks: 4 }, get(manager))
+  assert.equal(page.error, '')
+  assert.match(page.notEnough, /Not enough members yet/)
+  assert.equal(page.learningNote, '')
+  assert.equal(page.learning.goal.text, 'Use the recommended model in 3 tasks')
+  const compare = await loadTeam({ view: 'compare', weeks: 4 }, get(manager))
+  assert.equal(compare.error, '')
+  assert.deepEqual(compare.groups.map(g => g.name).sort(), ['Readers', 'Writers'])
+
+  const reader = await asExtension(memberEmail)
+  const own = await loadTeam({ view: 'sharing', id: group.id, weeks: 4 }, get(reader))
+  assert.equal(own.error, '')
+  if (own.off) assert.equal(own.mirror, null)
+  else {
+    assert.equal(own.state, 'Not shared. Managers cannot see you individually.')
+    assert.equal(own.mirror.error, '')
+    assert.match(own.mirror.summary, /^0 counted tasks/)
+  }
+  assert.equal((await loadTeam({ view: 'dashboard', id: group.id, weeks: 4 }, get(reader))).view, 'list')
+  assert.deepEqual(teamGoals(await reader.api('/api/progress/team-goals')).map(g => [g.title, g.text]), [['Readers: team goal', 'Use the recommended model in 3 tasks']])
+
+  // Writes need the browser session: the token the extension keeps is refused.
+  for (const [client, path, method, body] of [
+    [manager, '/api/organisations', 'POST', { name: 'x' }],
+    [manager, `/api/groups/${second.id}/invites`, 'POST', { role: 'member' }],
+    [manager, `/api/groups/${group.id}/goal`, 'PUT', { code: 'one_model_per_chat' }],
+    [manager, `/api/groups/${group.id}/member-views`, 'GET'],
+    [reader, `/api/groups/${group.id}/consent`, 'PUT', { consented: true }],
+  ]) {
+    const error = await client.api(path, method, body).catch(e => e)
+    assert.ok(error instanceof ApiError && error.status === 401, `${method} ${path}`)
+  }
+})
+

@@ -23,6 +23,7 @@ async function backendStub(mode = {}) {
       if (mode.coach) return mode.coach(parsed, send)
       return send({ status: 'ok', fallback: false, dropped: 0, open_questions: [], rewrite: REWRITE, suggestions: [{ dimension: 'context', kind: 'tip', title: 'Say who it is for', rationale: 'r', quote: null, replacement: null }] })
     }
+    if (request.url.endsWith('/accepted') && request.method === 'PUT') return mode.accepted ? mode.accepted(parsed, send) : send({ detail: 'not_found' }, 404)
     if (request.url === '/api/decisions') return mode.decision ? mode.decision(parsed, send) : send({ status: 'recorded' })
     if (request.url.includes('/outcome') && request.method === 'PUT') return mode.outcome ? mode.outcome(parsed, send) : send({ status: 'saved' })
     if (request.url.startsWith('/api/sessions/') && request.method === 'DELETE') return send({ status: 'deleted' })
@@ -292,6 +293,210 @@ test('Improve with "replace" puts the rewrite in the editor; with "diff" it show
   }
 })
 
+test('imp_01: the diff has its own Apply and Dismiss buttons, so a missed notice does not lose the improvement', async () => {
+  reset()
+  const { server, analyser } = await backendStub()
+  try {
+    config.improveApply = 'diff'
+    editor.document.text = 'write something about dogs'
+    log.executed.length = 0
+    await analyser.improveInEditor() // the notice is ignored (ui.info answers nothing)
+    const context = log.executed.filter(call => call[0] === 'setContext' && call[1] === 'adaptai.improving')
+    assert.equal(context.at(-1)[2], true, 'the buttons show while the diff waits')
+    assert.equal(editor.document.text, 'write something about dogs', 'nothing is replaced yet')
+    await analyser.applyImprovement()
+    assert.equal(editor.document.text, REWRITE)
+    assert.equal(log.executed.filter(call => call[0] === 'setContext' && call[1] === 'adaptai.improving').at(-1)[2], false, 'the buttons go away after Apply')
+    await analyser.applyImprovement()
+    assert.equal(editor.document.text, REWRITE, 'a second Apply has nothing to apply')
+    assert.match(log.info.at(-1), /nothing to apply/i)
+    // Dismiss leaves the text alone and hides the buttons
+    editor.document.text = 'write something about cats'
+    await analyser.improveInEditor()
+    await analyser.dismissImprovement()
+    assert.equal(editor.document.text, 'write something about cats')
+    assert.equal(log.executed.filter(call => call[0] === 'setContext' && call[1] === 'adaptai.improving').at(-1)[2], false)
+    await analyser.applyImprovement()
+    assert.equal(editor.document.text, 'write something about cats', 'a dismissed improvement is not applied')
+  } finally {
+    await server.close()
+  }
+})
+
+const accepted = server => server.hits.filter(hit => hit.url.endsWith('/accepted')).map(hit => ({ url: hit.url, method: hit.method, body: JSON.parse(hit.body) }))
+const settle = () => new Promise(resolve => setTimeout(resolve, 150))
+
+test('acc_01 Apply and Dismiss on the Coach diff tell the backend once, with the analysis id and no text', async () => {
+  reset()
+  const { server, analyser } = await backendStub({ accepted: (body, send) => send({ status: 'saved' }) })
+  try {
+    config.improveApply = 'diff'
+    const first = await analyser.improveInEditor()
+    assert.deepEqual(accepted(server), [], 'nothing was pressed yet')
+    await analyser.applyImprovement()
+    await settle()
+    assert.deepEqual(accepted(server), [{ url: `/api/prompt-coach/${first.analysis.id}/accepted`, method: 'PUT', body: { accepted: true } }])
+    await analyser.applyImprovement()
+    await analyser.dismissImprovement()
+    await settle()
+    assert.equal(accepted(server).length, 1, 'one request per proposal')
+    editor.document.text = 'write something about cats'
+    await analyser.improveInEditor()
+    await analyser.dismissImprovement()
+    await settle()
+    assert.deepEqual(accepted(server)[1].body, { accepted: false })
+    assert.equal(accepted(server).length, 2)
+  } finally {
+    await server.close()
+  }
+})
+
+test('acc_01 the Apply button of the notice counts as accepted', async () => {
+  reset()
+  const { server, analyser } = await backendStub({ accepted: (body, send) => send({ status: 'saved' }) })
+  try {
+    config.improveApply = 'diff'
+    ui.info = message => (/apply the improved prompt/i.test(message) ? 'Apply' : undefined)
+    await analyser.improveInEditor()
+    await settle()
+    assert.deepEqual(accepted(server).map(item => item.body), [{ accepted: true }])
+  } finally {
+    await server.close()
+  }
+})
+
+test('acc_01 a proposal that could not replace the text is not reported as accepted', async () => {
+  for (const cause of ['changed', 'refused']) {
+    reset()
+    const { server, analyser } = await backendStub({ accepted: (body, send) => send({ status: 'saved' }) })
+    const applyEdit = vscode.workspace.applyEdit
+    try {
+      config.improveApply = 'diff'
+      await analyser.improveInEditor()
+      if (cause === 'changed') editor.document.text = 'a completely different text'
+      else vscode.workspace.applyEdit = async () => false
+      await analyser.applyImprovement()
+      await settle()
+      assert.deepEqual(accepted(server), [], `reported although the text was ${cause}`)
+    } finally {
+      vscode.workspace.applyEdit = applyEdit
+      await server.close()
+    }
+  }
+})
+
+test('acc_01 Apply after asking the Coach from an analysis is reported; a new file is not', async () => {
+  reset()
+  const { server, analyser } = await backendStub({ accepted: (body, send) => send({ status: 'saved' }) })
+  try {
+    ui.info = message => (/improved text ready/i.test(message) ? 'Apply' : undefined)
+    ui.quickPick = items => items.find(item => item.mode === 'rewrite') ?? items[0]
+    const first = await analyser.fromEditor({ quiet: true })
+    await analyser.coachResult(first.analysis.id)
+    await settle()
+    assert.equal(editor.document.text, REWRITE)
+    assert.deepEqual(accepted(server).map(item => item.body), [{ accepted: true }])
+    // From the clipboard there is no text to replace.
+    ui.info = message => (/improved text ready/i.test(message) ? 'Open as new file' : undefined)
+    vscode.env.clipboard.text = 'write something about birds'
+    const second = await analyser.fromClipboard(false, true)
+    await analyser.coachResult(second.analysis.id)
+    await settle()
+    assert.equal(accepted(server).length, 1)
+  } finally {
+    await server.close()
+  }
+})
+
+test('acc_01 Apply from an analysis closes the waiting diff, so no second answer follows', async () => {
+  reset()
+  const { server, analyser } = await backendStub({ accepted: (body, send) => send({ status: 'saved' }) })
+  try {
+    config.improveApply = 'diff'
+    const result = await analyser.improveInEditor()
+    ui.info = message => (/improved text ready/i.test(message) ? 'Apply' : undefined)
+    ui.quickPick = items => items.find(item => item.mode === 'rewrite') ?? items[0]
+    await analyser.coachResult(result.analysis.id)
+    await analyser.dismissImprovement()
+    await settle()
+    assert.deepEqual(accepted(server).map(item => item.body), [{ accepted: true }])
+  } finally {
+    await server.close()
+  }
+})
+
+test('acc_02 nothing is sent for Not now, for a closed notice, with nothing waiting, or when the text is replaced at once', async () => {
+  reset()
+  const { server, analyser } = await backendStub({ accepted: (body, send) => send({ status: 'saved' }) })
+  try {
+    config.improveApply = 'diff'
+    ui.info = () => 'Not now'
+    await analyser.improveInEditor()
+    config.improveApply = 'replace'
+    editor.document.text = 'write something about birds'
+    await analyser.improveInEditor()
+    const fresh = await backendStub({ accepted: (body, send) => send({ status: 'saved' }) })
+    await fresh.analyser.dismissImprovement()
+    await fresh.analyser.applyImprovement()
+    await settle()
+    assert.deepEqual(accepted(server), [])
+    assert.deepEqual(accepted(fresh.server), [])
+    await fresh.server.close()
+  } finally {
+    await server.close()
+  }
+})
+
+test('acc_03 an older backend (404 or 405) is ignored; another failure warns once and the text is still applied', async () => {
+  for (const status of [404, 405, 500]) {
+    reset()
+    const { server, analyser } = await backendStub({ accepted: (body, send) => send({ detail: status === 500 ? 'boom' : 'not_found' }, status) })
+    try {
+      config.improveApply = 'diff'
+      await analyser.improveInEditor()
+      log.warning.length = 0
+      log.error.length = 0
+      await analyser.applyImprovement()
+      await settle()
+      assert.equal(editor.document.text, REWRITE, `Apply did not apply with ${status}`)
+      assert.equal(accepted(server).length, 1)
+      assert.equal(log.warning.length, status === 500 ? 1 : 0, `warnings with ${status}: ${JSON.stringify(log.warning)}`)
+      assert.equal(log.error.length, 0)
+    } finally {
+      await server.close()
+    }
+  }
+})
+
+test('prj_02 an analysis carries the project context as one short line, the message says so, and the setting turns it off', async () => {
+  reset()
+  const files = { '/work/package.json': JSON.stringify({ dependencies: { react: '18' }, devDependencies: { vitest: '1', typescript: '5' } }), '/work/tsconfig.json': '{}' }
+  vscode.workspace.workspaceFolders = [{ uri: { path: '/work' } }]
+  vscode.Uri = { ...(vscode.Uri ?? {}), joinPath: (base, name) => ({ path: `${base.path}/${name}` }) }
+  vscode.workspace.fs = { readFile: async uri => { if (!(uri.path in files)) throw new Error('not found'); return new TextEncoder().encode(files[uri.path]) } }
+  const { server, analyser } = await backendStub()
+  try {
+    vscode.env.clipboard.text = 'Compare two API designs and recommend one.'
+    log.info.length = 0
+    await analyser.fromClipboard()
+    const [on] = bodies(server, '/api/analyze')
+    assert.equal(on.task_context, 'Project: TypeScript, React, Vitest')
+    assert.ok(log.info.some(message => /Project: TypeScript, React, Vitest/.test(message)), 'the message after the analysis does not say what was sent')
+    config.projectContext = false
+    await analyser.fromClipboard()
+    const second = bodies(server, '/api/analyze')[1]
+    assert.equal(second.task_context, '', 'the setting is off and something was sent')
+    config.projectContext = true
+    vscode.workspace.workspaceFolders = undefined
+    await analyser.fromClipboard()
+    assert.equal(bodies(server, '/api/analyze')[2].task_context, '', 'no folder open and something was sent')
+  } finally {
+    delete config.projectContext
+    vscode.workspace.workspaceFolders = undefined
+    await server.close()
+  }
+})
+
 test('Apply does not overwrite text that changed after the analysis; it opens a new file instead', async () => {
   reset()
   const { server, analyser } = await backendStub()
@@ -362,14 +567,14 @@ test('Task solved sends the outcome, and a reason only when it was not solved', 
   }
 })
 
-test('a second answer is explained (the outcome is recorded once per task)', async () => {
+test('an answer the server refuses is explained (it can be changed later, ADR-014 revision)', async () => {
   reset()
-  const { server, analyser } = await backendStub({ outcome: (body, send) => send({ detail: 'outcome_already_recorded' }, 409) })
+  const { server, analyser } = await backendStub({ outcome: (body, send) => send({ detail: 'analysis_not_found' }, 404) })
   try {
     vscode.env.clipboard.text = 'write something about dogs'
     const result = await analyser.fromClipboard()
     await analyser.taskOutcome(result.analysis.id)
-    assert.match(log.error.join(' '), /409|outcome_already_recorded/)
+    assert.match(log.error.join(' '), /no longer stored|404|analysis_not_found/)
   } finally {
     await server.close()
   }
@@ -443,6 +648,489 @@ test('an empty clipboard and an empty file say so', async () => {
     editor.document.text = '   '
     assert.equal(await analyser.fromEditor(), undefined)
     assert.match(log.info.at(-1), /is empty/)
+  } finally {
+    await server.close()
+  }
+})
+
+test('imp_02 Improve asks for the Coach mode first, the configured one on top, and a cancel sends nothing', async () => {
+  reset()
+  const { server, analyser } = await backendStub()
+  try {
+    config.coachMode = 'edits'
+    ui.quickPick = () => undefined
+    await analyser.improveInEditor()
+    assert.equal(log.quickPicks.length, 1, 'no question about the mode')
+    assert.deepEqual(log.quickPicks[0].items.map(item => item.mode), ['edits', 'rewrite', 'tips'], 'the configured mode comes first')
+    assert.equal(bodies(server, '/api/analyze').length + bodies(server, '/api/prompt-coach').length, 0, 'a cancelled question still sent something')
+    ui.quickPick = items => items.find(item => item.mode === 'rewrite')
+    await analyser.improveInEditor()
+    assert.equal(bodies(server, '/api/prompt-coach').at(-1).mode, 'rewrite', 'the chosen mode is the one sent, not the setting')
+    assert.equal(editor.document.text, REWRITE)
+    log.quickPicks.length = 0
+    ui.quickPick = items => items[0]
+    editor.document.text = 'write something about dogs'
+    await analyser.improveInEditor()
+    assert.equal(log.quickPicks[0].items[0].mode, 'rewrite', 'the last mode used comes first next time')
+  } finally {
+    await server.close()
+  }
+})
+
+test('imp_03 Improve in Tips mode changes nothing in the file and shows the tips in the analysis', async () => {
+  reset()
+  const { server, analyser } = await backendStub()
+  try {
+    ui.quickPick = items => items.find(item => item.mode === 'tips')
+    const before = editor.document.text
+    const result = await analyser.improveInEditor()
+    assert.equal(bodies(server, '/api/prompt-coach').at(-1).mode, 'tips')
+    assert.equal(editor.document.text, before)
+    assert.ok(!log.executed.some(call => call[0] === 'vscode.diff'), 'a diff was opened for tips')
+    assert.ok(log.executed.some(call => call[0] === 'markdown.showPreviewToSide'), 'the tips were not shown')
+    assert.match(rendered(analyser, result), /Say who it is for/)
+  } finally {
+    await server.close()
+  }
+})
+
+test('imp_04 the same text is analysed once: a second Improve reuses it and asks the Coach again with its own consent', async () => {
+  reset()
+  const { server, analyser } = await backendStub()
+  try {
+    await analyser.improveInEditor()
+    const asked = log.warning.length
+    assert.equal(bodies(server, '/api/analyze').length, 1)
+    editor.document.text = 'write something about dogs'
+    await analyser.improveInEditor()
+    assert.equal(bodies(server, '/api/analyze').length, 1, 'the text was analysed again')
+    assert.equal(bodies(server, '/api/prompt-coach').length, 2)
+    assert.equal(bodies(server, '/api/prompt-coach')[1].analysis_id, bodies(server, '/api/prompt-coach')[0].analysis_id)
+    assert.equal(log.warning.length, asked + 1, 'the Coach request, now alone, was not confirmed')
+    assert.match(log.warning.at(-1).message, /outside your machine/)
+    editor.document.text = 'write something about cats'
+    await analyser.improveInEditor()
+    assert.equal(bodies(server, '/api/analyze').length, 2, 'a different text must be analysed')
+  } finally {
+    await server.close()
+  }
+})
+
+// A second Improve of the same text is the one where the Coach decides alone whether to ask.
+async function coachTwice(provider, { selected = true, confirmExternal = true } = {}) {
+  reset()
+  config.confirmExternal = confirmExternal
+  if (selected) {
+    editor.selection.isEmpty = false
+    editor.selectedText = 'write something about dogs'
+  }
+  const lm = OPTIONS.options[1]
+  const { server, analyser } = await backendStub({
+    options: { ...OPTIONS, assessment: lm, assessment_chain: [lm.id] },
+    analyze: (_body, send) => send(fixture({ provider, configuration_id: `server:${provider}` })),
+  })
+  try {
+    await analyser.improveInEditor()
+    const first = log.warning.length
+    editor.document.text = 'write something about dogs'
+    await analyser.improveInEditor()
+    const messages = log.warning.map(item => item.message)
+    return { asked: messages, again: messages.slice(first), consent: bodies(server, '/api/prompt-coach').map(body => body.allow_external) }
+  } finally {
+    editor.selection.isEmpty = true
+    await server.close()
+  }
+}
+
+test('res_02 with a model that is not external the Coach asks nothing about a selection and sends no consent', async () => {
+  for (const provider of ['lmstudio', 'ollama', 'demo']) {
+    const { asked, consent } = await coachTwice(provider)
+    assert.deepEqual(asked, [], `${provider}: a question was asked`)
+    assert.deepEqual(consent, [false, false], `${provider}: consent was sent`)
+  }
+})
+
+test('res_02 a provider the extension does not know still asks before the Coach', async () => {
+  const { again, consent } = await coachTwice('somebody-else')
+  assert.equal(again.length, 1)
+  assert.match(again[0], /outside your machine/)
+  assert.deepEqual(consent, [true, true])
+})
+
+test('res_02 a whole file still asks when its analysis is used again for the Coach', async () => {
+  const local = await coachTwice('lmstudio', { selected: false })
+  assert.equal(local.again.length, 1)
+  assert.match(local.again[0], /whole content of prompt\.md/)
+  assert.doesNotMatch(local.again[0], /outside your machine/)
+  const external = await coachTwice('somebody-else', { selected: false, confirmExternal: false })
+  assert.equal(external.again.length, 1)
+  assert.match(external.again[0], /whole content of prompt\.md.*outside your machine/s)
+})
+
+// The text is analysed once, as a whole file; then the Coach is asked about the same text by a command that reuses it.
+async function coachReused(provider, command, { confirmExternal = true, cancel = false } = {}) {
+  reset()
+  config.confirmExternal = confirmExternal
+  const lm = OPTIONS.options[1]
+  const { server, analyser } = await backendStub({
+    options: { ...OPTIONS, assessment: lm, assessment_chain: [lm.id] },
+    analyze: (_body, send) => send(fixture({ provider, configuration_id: `server:${provider}` })),
+  })
+  try {
+    await analyser.fromEditor({ wholeFile: true })
+    const first = log.warning.length
+    if (cancel) ui.warning = () => undefined
+    vscode.env.clipboard.text = 'write something about dogs'
+    await command(analyser)
+    return {
+      again: log.warning.slice(first).map(item => item.message),
+      consent: bodies(server, '/api/prompt-coach').map(body => body.allow_external),
+      analyses: bodies(server, '/api/analyze').length,
+      clipboard: vscode.env.clipboard.text,
+    }
+  } finally {
+    await server.close()
+  }
+}
+const fromClipboard = analyser => analyser.coachClipboard()
+
+// The assessor plans one model and another may answer; then the Coach is asked about a whole file.
+async function coachQuestion(planned, answered = planned) {
+  reset()
+  const { server, analyser } = await backendStub({
+    options: { ...OPTIONS, assessment: planned, assessment_chain: [planned.id] },
+    analyze: (_body, send) => send(fixture({ provider: answered.provider, assessment_model: answered.model, configuration_id: answered.id })),
+  })
+  try {
+    const result = await analyser.fromEditor({ wholeFile: true })
+    const first = log.warning.length
+    let buttons
+    ui.warning = (_m, _o, offered) => (buttons = offered)[0]
+    await analyser.coach(result, 'rewrite')
+    return { question: log.warning[first].message, buttons }
+  } finally {
+    await server.close()
+  }
+}
+const [GROQ, LM_STUDIO] = OPTIONS.options
+
+test('res_04 after a handover the question names the model that made the analysis', async () => {
+  const local = await coachQuestion(GROQ, LM_STUDIO)
+  assert.match(local.question, /LM Studio · local-model/)
+  assert.doesNotMatch(local.question, /Groq|outside your machine/)
+  const external = await coachQuestion(GROQ, { id: 'server:openai', provider: 'openai', model: 'gpt-test' })
+  assert.match(external.question, /OpenAI · gpt-test, outside your machine/)
+  assert.doesNotMatch(external.question, /Groq/)
+  const sameProvider = await coachQuestion(GROQ, { ...GROQ, id: 'server:groq:other', model: 'other-test' })
+  assert.match(sameProvider.question, /Groq · other-test/)
+  assert.match((await coachQuestion(GROQ)).question, /Groq · llama-test/)
+})
+
+test('res_04 the question says the text goes to the Prompt Coach and its button is Send', async () => {
+  for (const planned of [GROQ, LM_STUDIO]) {
+    const { question, buttons } = await coachQuestion(planned)
+    assert.match(question, /whole content of prompt\.md \(26 characters\) sent to the Prompt Coach/)
+    assert.doesNotMatch(question, /analysed/)
+    assert.deepEqual(buttons, ['Send'])
+  }
+})
+
+test('res_03 Coach the clipboard asks an external model its own question when the analysis is used again', async () => {
+  const { again, consent, analyses } = await coachReused('somebody-else', fromClipboard)
+  assert.equal(analyses, 1)
+  assert.equal(again.length, 1)
+  assert.match(again[0], /the clipboard text \(26 characters\).*outside your machine/s)
+  assert.deepEqual(consent, [true])
+})
+
+test('res_03 a cancelled question sends nothing to the Coach and leaves the clipboard', async () => {
+  const { consent, clipboard } = await coachReused('somebody-else', fromClipboard, { cancel: true })
+  assert.deepEqual(consent, [])
+  assert.equal(clipboard, 'write something about dogs')
+})
+
+test('res_03 a model that is not external asks nothing about the clipboard text and sends no consent', async () => {
+  for (const provider of ['lmstudio', 'ollama', 'demo']) {
+    const { again, consent } = await coachReused(provider, fromClipboard)
+    assert.deepEqual(again, [], `${provider}: a question was asked`)
+    assert.deepEqual(consent, [false], `${provider}: consent was sent`)
+  }
+})
+
+test('res_03 do not ask again is respected for the clipboard text', async () => {
+  const { again, consent } = await coachReused('somebody-else', fromClipboard, { confirmExternal: false })
+  assert.deepEqual(again, [])
+  assert.deepEqual(consent, [true])
+})
+
+test('res_03 the Coach on typed text asks too when the analysis is used again', async () => {
+  const { again, consent } = await coachReused('somebody-else', analyser => analyser.coachText('write something about dogs', 'rewrite'))
+  assert.equal(again.length, 1)
+  assert.match(again[0], /the text you typed.*outside your machine/s)
+  assert.deepEqual(consent, [true])
+})
+
+// A Coach that answers once and then fails, as a model that stops answering does.
+async function coachThenFails(mode = {}) {
+  const state = { fail: false }
+  const stubbed = await backendStub({
+    ...mode,
+    coach: (_body, send) => (state.fail
+      ? send({ detail: 'provider_unavailable' }, 502)
+      : send({ status: 'ok', fallback: false, dropped: 0, open_questions: [], rewrite: REWRITE, suggestions: [] })),
+  })
+  return { ...stubbed, state }
+}
+const failures = () => log.warning.filter(item => /Prompt Coach failed/.test(item.message))
+
+test('fix_02 a failed Coach request on an analysis used again is said in a warning', async () => {
+  reset()
+  const { server, analyser, state } = await coachThenFails()
+  try {
+    await analyser.improveInEditor('rewrite')
+    state.fail = true
+    editor.document.text = 'write something about dogs'
+    await analyser.improveInEditor('rewrite')
+    assert.equal(failures().length, 1, 'the failure was not said')
+    assert.match(failures()[0].message, /could not be reached or failed/)
+    vscode.env.clipboard.text = 'write something about dogs'
+    await analyser.coachClipboard()
+    assert.equal(failures().length, 2, 'Coach the clipboard failed in silence')
+    assert.equal(vscode.env.clipboard.text, 'write something about dogs')
+  } finally {
+    await server.close()
+  }
+})
+
+test('fix_02 a failed Coach request on an analysis is said; a cancelled question adds no failure', async () => {
+  reset()
+  const { server, analyser, state } = await coachThenFails()
+  try {
+    vscode.env.clipboard.text = 'write something about dogs'
+    const result = await analyser.fromClipboard()
+    ui.quickPick = items => items.find(item => item.mode === 'rewrite')
+    state.fail = true
+    await analyser.coachResult(result.analysis.id)
+    assert.equal(failures().length, 1)
+    ui.warning = () => undefined // the question before sending is answered with Cancel
+    await analyser.coachResult(result.analysis.id)
+    assert.equal(failures().length, 1, 'a cancel is not a failure')
+  } finally {
+    await server.close()
+  }
+})
+
+test('fix_03 a second Improve that fails leaves the waiting proposal, and Apply still applies it', async () => {
+  reset()
+  const { server, analyser, state } = await coachThenFails()
+  try {
+    config.improveApply = 'diff'
+    await analyser.improveInEditor('rewrite') // the notice is ignored, so the diff waits
+    state.fail = true
+    await analyser.improveInEditor('rewrite')
+    assert.equal(editor.document.text, 'write something about dogs')
+    await analyser.applyImprovement()
+    assert.equal(editor.document.text, REWRITE, 'the waiting proposal was lost')
+  } finally {
+    await server.close()
+  }
+})
+
+test('fix_03 Tips asked from the analysis leave the waiting proposal', async () => {
+  reset()
+  const { server, analyser } = await backendStub()
+  try {
+    config.improveApply = 'diff'
+    await analyser.improveInEditor('rewrite') // the notice is ignored, so the diff waits
+    ui.quickPick = items => items.find(item => item.mode === 'tips')
+    await analyser.coachResult()
+    await analyser.applyImprovement()
+    assert.equal(editor.document.text, REWRITE, 'Tips took the waiting proposal away')
+  } finally {
+    await server.close()
+  }
+})
+
+// A waiting proposal, then a newer rewrite asked from the same analysis. The tabs stand for the diffs VS Code holds open.
+async function newerProposal(answer) {
+  reset()
+  const newer = 'Write a one-page report about cats.'
+  let rewrite = REWRITE
+  const stubbed = await backendStub({ coach: (_body, send) => send({ status: 'ok', fallback: false, dropped: 0, open_questions: [], rewrite, suggestions: [] }) })
+  config.improveApply = 'diff'
+  const diffs = () => log.executed.filter(call => call[0] === 'vscode.diff').map(call => ({ input: { original: call[1], modified: call[2] } }))
+  const closed = []
+  vscode.window.tabGroups = {
+    get all() {
+      return [{ tabs: diffs().filter(tab => !closed.includes(tab.input.modified.path)) }]
+    },
+    async close(tabs) {
+      closed.push(...[tabs].flat().map(tab => tab.input.modified.path))
+    },
+  }
+  await stubbed.analyser.improveInEditor('rewrite') // the notice is ignored, so the diff waits
+  rewrite = newer
+  ui.quickPick = items => items.find(item => item.mode === 'rewrite')
+  ui.info = message => (/improved text ready/.test(message) ? answer : undefined)
+  const done = async () => {
+    vscode.window.tabGroups = { all: [], async close() {} }
+    await stubbed.server.close()
+  }
+  return { ...stubbed, newer, closed, diffs, done }
+}
+
+test('fix_03 a new proposal that was not shown leaves the waiting one: Apply writes what the diff shows', async () => {
+  const { analyser, done } = await newerProposal(undefined)
+  try {
+    await analyser.coachResult()
+    await analyser.applyImprovement()
+    assert.equal(editor.document.text, REWRITE, 'Apply wrote a text that no diff showed')
+  } finally {
+    await done()
+  }
+})
+
+test('fix_03 showing a new proposal closes the earlier diff, and Apply writes the new one', async () => {
+  const { analyser, newer, closed, diffs, done } = await newerProposal('Show diff')
+  try {
+    await analyser.coachResult()
+    assert.equal(diffs().length, 2)
+    assert.deepEqual(closed, [diffs()[0].input.modified.path], 'the earlier diff is still open')
+    await analyser.applyImprovement()
+    assert.equal(editor.document.text, newer)
+  } finally {
+    await done()
+  }
+})
+
+test('fix_03 a second Improve closes the earlier diff', async () => {
+  const { analyser, closed, diffs, done } = await newerProposal(undefined)
+  try {
+    await analyser.improveInEditor('rewrite')
+    assert.deepEqual(closed, [diffs()[0].input.modified.path])
+  } finally {
+    await done()
+  }
+})
+
+test('fix_03 Apply and Dismiss show only on a Coach diff', () => {
+  const menu = require('../package.json').contributes.menus['editor/title']
+  for (const command of ['adaptai.applyImprovement', 'adaptai.dismissImprovement']) {
+    assert.match(menu.find(item => item.command === command).when, /resourceScheme == adaptai-coach/, command)
+  }
+})
+
+test('fix_04 after a failed or cancelled Coach request no earlier text is offered', async () => {
+  reset()
+  const { server, analyser, state } = await coachThenFails()
+  try {
+    vscode.env.clipboard.text = 'write something about dogs'
+    const result = await analyser.fromClipboard()
+    ui.quickPick = items => items.find(item => item.mode === 'rewrite')
+    const offered = () => log.info.filter(message => /improved text ready/.test(message)).length
+    await analyser.coachResult(result.analysis.id)
+    assert.equal(offered(), 1)
+    state.fail = true
+    await analyser.coachResult(result.analysis.id)
+    assert.equal(offered(), 1, 'the earlier text was offered after a failure')
+    state.fail = false
+    ui.warning = () => undefined
+    await analyser.coachResult(result.analysis.id)
+    assert.equal(offered(), 1, 'the earlier text was offered after a cancel')
+  } finally {
+    await server.close()
+  }
+})
+
+test('fix_01 Retry after a failed Improve only analyses, so its question announces no Coach request', async () => {
+  reset()
+  let fail = true
+  const { server, analyser } = await backendStub({ analyze: (_body, send) => (fail ? send({ detail: 'provider_unavailable' }, 502) : send(fixture())) })
+  try {
+    await analyser.improveInEditor('rewrite')
+    assert.match(log.warning.at(-1).message, /sent twice/)
+    fail = false
+    const asked = log.warning.length
+    await analyser.retry()
+    assert.equal(log.warning.length, asked + 1)
+    assert.doesNotMatch(log.warning.at(-1).message, /sent twice/)
+    assert.equal(bodies(server, '/api/prompt-coach').length, 0)
+  } finally {
+    await server.close()
+  }
+})
+
+test('imp_02 a mode named by the caller (a key binding or a script) is used without asking', async () => {
+  reset()
+  const { server, analyser } = await backendStub()
+  try {
+    await analyser.improveInEditor('edits')
+    assert.equal(log.quickPicks.length, 0, 'it asked although the mode was given')
+    assert.equal(bodies(server, '/api/prompt-coach').at(-1).mode, 'edits')
+    await analyser.improveInEditor({ scheme: 'file' }) // a menu passes a Uri: not a mode, so it asks
+    assert.equal(log.quickPicks.length, 1)
+  } finally {
+    await server.close()
+  }
+})
+
+test('fix_03 Apply on the notice of a replaced proposal writes nothing and says so', async () => {
+  reset()
+  const { server, analyser } = await backendStub()
+  try {
+    config.improveApply = 'diff'
+    const notices = []
+    ui.info = message => (/apply the improved prompt/.test(message) ? new Promise(resolve => notices.push(resolve)) : undefined)
+    const first = analyser.improveInEditor('rewrite')
+    while (notices.length < 1) await new Promise(resolve => setTimeout(resolve, 10))
+    const second = analyser.improveInEditor('rewrite')
+    while (notices.length < 2) await new Promise(resolve => setTimeout(resolve, 10))
+    notices[0]('Apply')
+    await first
+    assert.equal(editor.document.text, 'write something about dogs')
+    assert.match(log.info.at(-1), /nothing was applied/i)
+    notices[1](undefined)
+    await second
+  } finally {
+    await server.close()
+  }
+})
+
+test('fix_04 after a failed Coach request the panel and the analysis offer no earlier text', async () => {
+  reset()
+  const { server, analyser, state } = await coachThenFails()
+  try {
+    vscode.env.clipboard.text = 'write something about dogs'
+    const result = await analyser.fromClipboard()
+    ui.quickPick = items => items.find(item => item.mode === 'rewrite')
+    await analyser.coachResult(result.analysis.id)
+    state.fail = true
+    await analyser.coachResult(result.analysis.id)
+    const shown = require('../dist/dashboard.js').richResult(result)
+    assert.match(shown.coachError, /Prompt Coach failed/)
+    assert.equal(shown.coachCard, undefined, 'the panel offers the earlier proposal')
+    assert.equal(result.improved, undefined)
+  } finally {
+    await server.close()
+  }
+})
+
+test('fix_04 a notice acts on the proposal it announced, also after a later request failed', async () => {
+  reset()
+  const { server, analyser, state } = await coachThenFails()
+  try {
+    vscode.env.clipboard.text = 'write something about dogs'
+    const result = await analyser.fromClipboard()
+    ui.quickPick = items => items.find(item => item.mode === 'rewrite')
+    let press
+    ui.info = message => (/improved text ready/.test(message) && !press ? new Promise(resolve => (press = resolve)) : undefined)
+    const first = analyser.coachResult(result.analysis.id)
+    while (!press) await new Promise(resolve => setTimeout(resolve, 10))
+    state.fail = true
+    await analyser.coachResult(result.analysis.id)
+    press('Copy')
+    await first
+    assert.equal(vscode.env.clipboard.text, REWRITE)
   } finally {
     await server.close()
   }

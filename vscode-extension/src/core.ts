@@ -82,6 +82,12 @@ export function safeRequest(method: string, headers: Record<string, string>): { 
 
 // ---- what is sent ---------------------------------------------------------------------------------
 
+/** The passage as the request writes it (PRG-05): the page's text box ends lines with \n, a Windows file with \r\n. */
+export function passageIn(task: string, typed: string): string | undefined {
+  const lines = typed.split(/\r\n|\r|\n/).map(line => line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  return new RegExp(lines.join('(?:\\r\\n|\\r|\\n)')).exec(task)?.[0]
+}
+
 /** The text to analyse: the selection, else the whole document. Over the API limit it is cut and flagged. */
 export function taskFrom(selection: string, document: string): { text: string; source: 'selection' | 'file'; truncated: boolean } {
   const picked = selection.trim() ? selection : document
@@ -126,6 +132,12 @@ export function analysisPlan(
     },
   }
 }
+
+/** The providers whose model runs on the backend machine, or that call no model (backend/app/llm_config.py). */
+const LOCAL_PROVIDERS = ['demo', 'ollama', 'lmstudio']
+
+/** True when the text stays with the backend. A provider that is not known here counts as external. */
+export const isLocalProvider = (provider: string): boolean => LOCAL_PROVIDERS.includes(provider)
 
 export function destination(option: LlmOption | undefined): string {
   if (!option) return 'the selected model'
@@ -217,6 +229,8 @@ const LM_STUDIO: Record<string, string> = {
 
 /** A message for an HTTP status and backend `detail` code. `provider` makes LM Studio errors specific. */
 export function describeFailure(status: number, detail: string, provider?: string): string {
+  if (status === 403 && detail === 'policy_acceptance_required')
+    return 'Accept the current Privacy Policy first: open AdaptAI in the browser, sign in and accept it, then try again.'
   if (status === 401) return 'You are signed out, or the token was revoked or expired. Run "AdaptAI: Sign in".'
   if (provider === 'lmstudio' && LM_STUDIO[detail]) return LM_STUDIO[detail]
   if (provider === 'groq' && detail === 'provider_unavailable') return 'Groq could not be reached or failed. Check your connection and the API key, then retry.'

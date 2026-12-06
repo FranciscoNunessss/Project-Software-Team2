@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import logging
 import re
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -11,6 +12,34 @@ from uuid import uuid4
 import psycopg
 from psycopg import sql
 from psycopg_pool import ConnectionPool
+
+log = logging.getLogger(__name__)
+
+# Only fixed application codes may enter the operational ledger. In particular a
+# client relay can supply an arbitrary error string; it is not accounting metadata.
+LLM_ERROR_CODES = frozenset(
+    {
+        "provider_authentication",
+        "provider_insufficient_credits",
+        "provider_rate_limit",
+        "provider_unsupported_request",
+        "provider_model_unavailable",
+        "provider_unavailable",
+        "provider_timeout",
+        "provider_output_truncated",
+        "invalid_provider_output",
+        "unsupported_provider",
+        "model_not_compatible",
+        "relay_unavailable",
+        "relay_busy",
+        "relay_timeout",
+        "relay_bad_response",
+        "relay_path_not_allowed",
+        "relay_request_too_large",
+        "relay_response_too_large",
+        "relay_client_error",
+    }
+)
 
 
 class Record(tuple):
@@ -47,8 +76,14 @@ def history_result(result: dict) -> dict:
     safe["profile"] = {
         key: {**value, "evidence": "Evidence is not retained in history."}
         for key, value in result["profile"].items()
-        if isinstance(value, dict)
+        if isinstance(value, dict) and key != "request_quality"
     }
+    if result["profile"].get("request_quality"):
+        # WS4 L1: the reasons are task-derived text, shown once; only the scores are kept.
+        safe["profile"]["request_quality"] = {
+            name: {"score": item["score"], "reason": "Reason is not retained in history."}
+            for name, item in result["profile"]["request_quality"].items()
+        }
     safe["profile"]["explanation"] = "Only derived profile metadata is retained."
     safe["rationale"] = "Original explanation is not retained in history."
     safe["guidance"] = []
@@ -188,12 +223,126 @@ class Storage:
                     "INSERT INTO schema_migrations(version,checksum) VALUES (%s,%s)",
                     (version, checksum),
                 )
+            self._secure_tables(db)
+
+    def record_llm_call(
+        self,
+        identifier,
+        provider,
+        model,
+        operation,
+        status,
+        wait_ms,
+        duration_ms,
+        usage,
+        error,
+        first_output_ms=None,
+        owner=None,
+    ):
+        """Independent transaction: accounting must survive a caller transaction rollback.
+
+        No public API exposes this anonymous operational ledger. Existing migration
+        hardening enables RLS with no policies for non-owner/Data API roles.
+        """
+        usage_status = "reported" if len(usage) == 3 else "partial" if usage else "missing"
+        if error is not None and (not isinstance(error, str) or error not in LLM_ERROR_CODES):
+            error = "provider_unavailable"
+        # Do not reuse the caller's transaction; failed parsing may still have consumed tokens.
+        with psycopg.connect(self._database_url, **self._connection_options) as db:
+            db.execute("SELECT set_config('search_path', %s, true)", (self.schema,))
+            db.execute(
+                """INSERT INTO llm_calls
+                   (id,provider,model,operation,status,wait_ms,duration_ms,
+                    input_tokens,output_tokens,total_tokens,usage_status,error_code,
+                    first_output_ms,finished_at)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
+                           CASE WHEN %s IN ('queued','running') THEN NULL
+                                ELSE clock_timestamp() END)
+                   ON CONFLICT (id) DO UPDATE SET
+                     status=EXCLUDED.status,wait_ms=EXCLUDED.wait_ms,
+                     duration_ms=EXCLUDED.duration_ms,input_tokens=EXCLUDED.input_tokens,
+                     output_tokens=EXCLUDED.output_tokens,total_tokens=EXCLUDED.total_tokens,
+                     usage_status=EXCLUDED.usage_status,error_code=EXCLUDED.error_code,
+                     first_output_ms=EXCLUDED.first_output_ms,
+                     finished_at=EXCLUDED.finished_at""",
+                (
+                    identifier,
+                    provider,
+                    model,
+                    operation,
+                    status,
+                    wait_ms,
+                    duration_ms,
+                    usage.get("input_tokens"),
+                    usage.get("output_tokens"),
+                    usage.get("total_tokens"),
+                    usage_status,
+                    error,
+                    first_output_ms,
+                    status,
+                ),
+            )
+            if owner is not None:
+                # WS3 T2 (migration 021): who the call was for, ids and codes only. Same
+                # transaction as the ledger row; a user deleted meanwhile simply gets no row.
+                db.execute(
+                    """INSERT INTO llm_call_owners(call_id,user_id,surface,feature)
+                       SELECT %s,%s,%s,%s WHERE EXISTS (SELECT 1 FROM users WHERE id=%s)
+                       ON CONFLICT (call_id) DO NOTHING""",
+                    (
+                        identifier,
+                        owner["user_id"],
+                        owner["surface"],
+                        owner["feature"],
+                        owner["user_id"],
+                    ),
+                )
 
     def install_module(self, statements):
         with self.connect() as db:
             self._lock_schema(db)
             for statement in statements:
                 db.execute(statement)
+            self._secure_tables(db)
+
+    def _secure_tables(self, db):
+        """Turn Row Level Security on for every table of the schema (a second barrier).
+
+        The application is the only intended client and it connects as the owner of the tables
+        (or as a role that bypasses RLS), so nothing changes for it: it still filters by user in
+        every query. With RLS on and no policy, any other role that can reach the schema, such as
+        the Supabase Data API roles ``anon`` and ``authenticated``, sees no rows at all. Tables of
+        optional modules are created at startup, after the migrations, so this runs again after
+        each module. A role that does not own a table cannot change it: that is logged, never
+        fatal, because the application filters by user regardless.
+        """
+        rows = db.execute(
+            """SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+               WHERE n.nspname=%s AND c.relkind IN ('r','p') AND NOT c.relrowsecurity
+               ORDER BY c.relname""",
+            (self.schema,),
+        ).fetchall()
+        for row in rows:
+            try:
+                with db.transaction():
+                    db.execute(
+                        sql.SQL("ALTER TABLE {}.{} ENABLE ROW LEVEL SECURITY").format(
+                            sql.Identifier(self.schema), sql.Identifier(row[0])
+                        )
+                    )
+            except psycopg.errors.InsufficientPrivilege:
+                log.error("Row Level Security NOT enabled on %s: not the table owner", row[0])
+
+    def rls_off_tables(self) -> list[str]:
+        """Tables of the schema that still lack Row Level Security (empty when all are secured)."""
+        with self.connect() as db:
+            rows = db.execute(
+                """SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                   WHERE n.nspname=%s AND c.relkind IN ('r','p') AND NOT c.relrowsecurity
+                   ORDER BY c.relname""",
+                (self.schema,),
+            ).fetchall()
+        return [row[0] for row in rows]
 
     def table_names(self):
         with self.connect() as db:

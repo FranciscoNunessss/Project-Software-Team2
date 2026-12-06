@@ -21,6 +21,9 @@ const backend = {
   tokens: true,
   supportsTokens: async () => backend.tokens,
   signInWithToken: async token => (token === 'adaptai_pat_ok' ? 'a@b.c' : Promise.reject(new Error('bad'))),
+  password: { email: 'a@b.c', auth: 'token' },
+  signInWithPassword: async () => backend.password,
+  register: async () => backend.password,
   onDidChangeSession: () => ({}),
   status: async () => ({ email: 'a@b.c', online: true }),
   api: async (path, method = 'GET', body) => {
@@ -32,7 +35,7 @@ const backend = {
     return typeof value === 'function' ? value(path, body) : value
   },
 }
-const analyser = { onDidAnalyse: () => ({}), results: new Map(), continueFrom: undefined, lastError: undefined, show: async () => undefined }
+const analyser = { onDidAnalyse: () => ({}), results: new Map(), forgetRequest() {}, continueFrom: undefined, lastError: undefined, show: async () => undefined }
 const chat = { current: undefined, list: async () => [], send: async () => undefined, setCurrent: async () => undefined }
 const dash = new Dashboard(backend, analyser, chat, { open: async () => {} })
 const dialogs = []
@@ -54,9 +57,12 @@ const view = {
   onDidChangeVisibility: () => ({}),
   onDidDispose: () => ({}),
 }
+// Keep action fixtures independent from startup background reads.
+dash.preload = () => Promise.resolve()
 dash.resolveWebviewView(view)
 
 const reset = () => {
+  dash.invalidateTabs()
   answers.length = 0
   posted.length = 0
   dialogs.length = 0
@@ -394,6 +400,28 @@ test('the models tab carries where each model runs and the state of the relay', 
   const data = posted.findLast(m => m.type === 'data' && m.tab === 'models')
   assert.deepEqual(data.configs.map(c => [c.provider, c.execution]), [['lmstudio', 'client'], ['groq', 'server']])
   assert.ok(data.relay && typeof data.relay.state === 'string', 'the relay state is part of the page data')
+})
+
+test('fix_16 signing in or registering without an accepted Privacy Policy says what to do, a normal sign-in does not', async () => {
+  reset()
+  backend.password = { email: 'a@b.c', auth: 'token' }
+  answers.push({ email: 'a@b.c', password: 'a-long-password-1' })
+  await dash.signIn()
+  assert.deepEqual([toasts().at(-1).kind, toasts().at(-1).text], ['ok', 'Signed in as a@b.c.'])
+  reset()
+  backend.password = { email: 'a@b.c', auth: 'cookie', policy: true }
+  answers.push({ email: 'a@b.c', password: 'a-long-password-1' })
+  await dash.signIn()
+  assert.equal(toasts().at(-1).kind, 'err', 'it asks for an action, so it is shown as one')
+  assert.match(toasts().at(-1).text, /Signed in as a@b\.c/)
+  assert.match(toasts().at(-1).text, /accept the current Privacy Policy/i)
+  assert.match(toasts().at(-1).text, /sign in again/i)
+  reset()
+  answers.push({ email: 'a@b.c', password: 'a-long-password-1', again: 'a-long-password-1' })
+  await dash.register()
+  assert.match(toasts().at(-1).text, /Account created/)
+  assert.match(toasts().at(-1).text, /accept the current Privacy Policy/i)
+  backend.password = { email: 'a@b.c', auth: 'token' }
 })
 
 test('token sign-in: a backend without the token module is said plainly, and a cloud backend can open the web app', async () => {

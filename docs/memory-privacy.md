@@ -229,7 +229,9 @@ is deleted with the account or the evaluation.
 
 
 
-11 November 2026: the user-facing Privacy Policy (draft v0.1) is `frontend/src/content/privacy-policy.md`, shown in the app from the footer, Profile and the sign-in screen. It describes the behaviour documented in this file; items marked TO CONFIRM need AO/PO decisions, and there is still no self-service account deletion.
+16 November 2026: a user can delete the account in Profile (`DELETE /api/auth/account`, confirmed with the account's email and, for local accounts, the password). Every table that holds a user's data references `users` with `ON DELETE CASCADE`, so the one delete removes everything listed in this document for that account, and all its login sessions; `model_evaluations.requested_by` becomes null. In cloud mode the Supabase Auth user is removed as well when `ADAPTAI_SUPABASE_SERVICE_ROLE_KEY` is set, before the rows are committed; without the key the rows are erased and the user is told the sign-in was kept. Nothing about the deletion is logged. Backups are not erased. The Privacy Policy says the same in sections 7 and 9.
+
+11 November 2026: the user-facing Privacy Policy (draft v0.1, completed as version 1.0 on 17 November 2026) is `frontend/src/content/privacy-policy.md`, shown in the app from the footer, Profile and the sign-in screen. It describes the behaviour documented in this file; items marked TO CONFIRM need AO/PO decisions.
 
 ## Models that run on the user's computer (ADR-015, proposed)
 
@@ -243,3 +245,43 @@ time. The token itself is shown once and never stored. Rows are deleted with the
 is created and revoked only from a browser session, never by another token. It is used by the
 VS Code extension (`vscode-extension/`), which keeps it in the editor's SecretStorage, bound to the
 backend that issued it. No task text is stored because of a token.
+
+## Code sent from the extension
+
+When the **Selection** button of the extension's chat is On, or when the command **Suggest a change to the selection** is used, the selected lines go to the chat model through the backend, with the file path, the language and the line numbers, inside the message. A message is saved in the chat like any other until the user deletes the chat, so the code is saved with it. Before it leaves the machine the code is checked for keys and passwords (the user can cancel), and a model outside the machine asks its usual confirmation. Nothing is sent unless the button is On or the command is used, and a proposed change is written to the file only after the answer arrives and can be rejected before it is saved.
+
+## Privacy Policy acceptance (17 November 2026)
+
+- `users.policy_version` and `users.policy_accepted_at` (migration 016) record which version of
+  the Privacy Policy the user accepted and when (GDPR Art. 7(1)). Nothing else is stored for
+  consent. The version the server asks for is `PRIVACY_POLICY_VERSION` in `backend/app/privacy.py`;
+  a test keeps it equal to the "Version" line of `frontend/src/content/privacy-policy.md`. Raising
+  it makes the app ask every user to accept again before it opens.
+- The acceptance record is deleted with the account (`DELETE /api/auth/account`, see above).
+- The policy is readable without signing in at `/privacy`.
+
+
+## The API enforces the acceptance (29 November 2026)
+
+The acceptance screen is only the first line. `require_accepted_policy` in `accounts.py` runs inside
+`current_user` and `session_user`, so every data route answers `403 policy_acceptance_required` for a
+user whose `users.policy_version` is not the current `PRIVACY_POLICY_VERSION`. This covers browser
+sessions, cloud (Supabase) sign-in and personal tokens (the VS Code extension). A token cannot accept;
+the person accepts in the browser and the token works again. Open to everyone: `/api/auth/*` (sign in,
+who am I, sign out, delete the account) and `/api/account/*` (read the state, accept). Setting:
+`ADAPTAI_REQUIRE_POLICY_ACCEPTANCE` (default true). Tests: `test_privacy_enforcement.py`; the other test
+files run with it off (`conftest.py`).
+
+## Policy 1.0 and the current product (29 November 2026, plan task P1)
+
+`frontend/src/content/privacy-policy.md` (version 1.0, not yet accepted by anyone, so the version
+stays 1.0) now covers what develop stores for learning and teams: request-quality scores and
+reason codes (`request_quality`), the 24-hour request fingerprint (`task_salt`, `task_hash`),
+disputes, goals, hints, exclusions and the pause setting (WS4); organisations, groups, roles,
+hashed invites and the member's consent (`group_consents`, WS3); and what the VS Code extension
+sends (selection, project-context line, secrets never sent). Tests in
+`test_privacy_account.py` keep the policy equal to the limits in code: the 24-hour window, five
+disputes a day and the minimum group of five. Account deletion already removes all of these rows
+(cascade; `test_the_acceptance_record_is_erased_with_the_account` and the per-table checks).
+When token metering (I2) or Coach-use records (E0b) land, the policy must be raised to 1.1 so
+everyone is asked to accept it again.

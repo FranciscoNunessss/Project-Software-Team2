@@ -9,8 +9,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
+from app.eval_settings import evaluation_settings  # noqa: E402
 from app.main import create_app  # noqa: E402
-from app.providers import Settings  # noqa: E402
+from app.quality_eval import NoDevKey  # noqa: E402
 from app.storage import temporary_database  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -26,7 +27,9 @@ def main() -> int:
     with (
         tempfile.TemporaryDirectory() as directory,
         temporary_database(
-            Settings(credentials_key_path=str(Path(directory) / "check.key"))
+            evaluation_settings(
+                args.provider, credentials_key_path=str(Path(directory) / "check.key")
+            )
         ) as settings,
     ):
         client = TestClient(create_app(settings))
@@ -37,6 +40,9 @@ def main() -> int:
                 "password": secrets.token_hex(12),
             },
         )
+        # The API refuses a user who has not accepted the Privacy Policy, as the app asks them to.
+        version = client.get("/api/account/privacy").json()["current_version"]
+        client.post("/api/account/policy-acceptance", json={"version": version})
         return run(client, args.provider)
 
 
@@ -80,4 +86,8 @@ def run(client: TestClient, provider: str) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except NoDevKey as missing:
+        print(f"NOT RUN: {missing}", file=sys.stderr)
+        raise SystemExit(3) from None

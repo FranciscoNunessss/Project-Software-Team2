@@ -145,18 +145,61 @@ with a written reason. Record that in the charter as well.
 | `pr_reviews` | % fewer "changes requested" reviews per PR vs a baseline window | `baseline_weeks: [a, b]` | `base`, `match: {label, ai_trailer}`, `window_weeks` (default 2) |
 | `docs` | each file exists + % of Markdown checkboxes ticked | `files` | |
 | `ci` | a number in a JSON file inside a workflow artifact | `workflow`, `artifact`, `file`, `json_path` | `branch` |
+| `ai_disclosure` | % of merged PRs since `start_week` with an AI co-author trailer, or a description that names the AI tool or says none was used | | `base` |
+| `review_findings` | % of merged AI-assisted PRs since `start_week` with ≥1 written finding (review body or comment, not a bot, not the author, not "LGTM") | | `base` |
+| `junit` | number of test `groups` whose tests all pass in a JUnit XML report; 0 unless the `controls` pass too | `file`, `groups: [{name, pattern}]` | `controls` (regex) |
+| `json_file` | a number in the newest committed JSON file matching `glob` | `glob`, `json_path` | `require: {path, equals}`; `value`/`note`/`updated` as fallback |
+| `reported` | the newest "OKR measurement" issue for the KR by a collaborator | | `value`/`note`/`updated` as fallback |
+| `clickup` | ClickUp tasks with `tag`: `closed_within_days` (% closed within `days` of their start) or `share_with_tag` (% of judged tasks carrying `with_tag`) | `tag`, `measure` | `days`, `with_tag`, `judged`; needs `clickup_workspace` and the `CLICKUP_TOKEN` secret |
+
+`json_file` with `count: true` counts the matching files that meet every `require` condition
+(KR1.3: one record per usability session in `docs/usability/sessions/`).
 
 Fields every KR can have: `owner`, `proposed` (shows a PROPOSTO tag), `unit`,
 `direction` (`higher`/`lower`), `baseline`, `start_week`, `pace` (`linear`/`constant`),
 and `evidence` (a list of `{title, url}` links shown in the KR details).
 
-### Updating manual KRs every week
+### Where each KR comes from
 
-Most KRs are measured outside GitHub: the blind review sheet, usability notes, the
-PDSA log. The charter keeps weekly values in the "OKRs & Improvement (GCI)" tab of the
-DA spreadsheet. Before the weekly replenishment, each KR owner copies the value into
-`value:`, sets `updated:` and adjusts `note:` in a small PR. Leave `value: null` until
-something has really been measured.
+| KR | Source | What a person does |
+|---|---|---|
+| KR1.1 | `backend/eval/review/<date>/score.json` | outside reviewers answer; commit the score |
+| KR1.2 | `backend/eval/quality/reports/*-savings.json` | run `scripts/savings.py`; commit the report |
+| KR1.3 | `docs/usability/sessions/*.json` (count) | run a session; commit one record (format in that folder's README) |
+| KR2.1 | `test_usage_histories.py` run by the workflow | nothing |
+| KR2.2 | `test_simulated_profiles.py` run by the workflow | nothing |
+| KR2.3 | ClickUp tasks tagged `client-review` | tag each pattern's task `specific` or `generic` from the client's answer |
+| KR3.1, KR3.3 | GitHub pull requests | nothing |
+| KR3.2 | ClickUp tasks tagged `process` and named `(PD-xx)` or `PROC-xx` | close the task when the change is adopted or dropped |
+
+**What KR2.2 proves.** The simulated users are scripted to follow the advice once My progress
+shows their pattern. The test proves that each pattern is detected and shown, and that the
+agreement measure rises when a user follows the advice. It does not prove that real users
+change their behaviour.
+
+**ClickUp without the token.** Until the repository owner adds `CLICKUP_TOKEN`, the
+collector reads `okr-pulse/clickup-export.json`, a dated copy of the tagged tasks. It goes
+stale: KR3.2 and KR2.3 then reflect the export date, not today. Refresh it by exporting again
+(for example from a Claude session with the ClickUp connector); never edit the values by hand.
+
+**Provisional indicators.** KR1.1, KR1.2 and KR2.3 also show a dashed "Provisório" line: a real
+measurement that points at the KR but is not its official measure, so it never changes the
+KR's progress or status. KR1.1: task levels matching the team labels in the latest Quality
+evaluation run (production model). KR1.2: the recommended models priced against the top model
+on that run's token counts (catalogue prices, same tokens on both sides). KR2.3: the share of
+the Educator's explanations of a detected pattern that quote the user's own numbers (latest
+report in `backend/eval/educator/reports/`). Each line links to its source.
+
+While a source has nothing yet, the newest **New issue → OKR measurement** report for the KR
+is shown (newest report by someone with write access; close as *not planned* to withdraw),
+else the `value` in `okrs.yml`. The dashboard says what each empty KR is waiting for. The
+ClickUp KRs need a ClickUp personal API token saved as the `CLICKUP_TOKEN` repository secret,
+which only the repository owner can add. Never report an estimate.
+
+### Past weeks
+
+Every run keeps the full snapshot in `data/history/<date>.json` on the `okr-pulse-data`
+branch. Click a past week in the semester timeline to see the last snapshot of that week.
 
 ## Documentation health
 

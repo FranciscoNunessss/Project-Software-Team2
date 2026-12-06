@@ -1,5 +1,11 @@
 # AdaptAI
 
+WS1 latency diagnosis: see the [I1 protocol](docs/ws1/I1-implementation-plan.md)
+and [partial baseline](docs/ws1/I1-baseline-report.md). The bounded runner at
+`scripts/measure_latency.py` defaults to simulation, imports timing-only captures,
+and probes only an explicitly selected application's public health endpoint.
+Simulated and backend-only results do not establish production user-journey latency.
+
 First backend increment: task → complexity profile → capability filtering → explained
 recommendation → user selection or override. Python 3.12, uv, FastAPI, LangChain and
 an explicit LangGraph workflow. The team's React mock retains its design and its
@@ -100,9 +106,10 @@ analysis and demo SSE through Nginx, recreates the app containers and verifies s
 data plus the credential-key fingerprint. The container smoke test uses a disposable
 database and synthetic credentials; it makes no real provider calls.
 
-Cloud hosting is still being planned. See [the hosting proposal](docs/hosting-plan.md)
-for the free-tier recommendation and the planned Supabase Auth integration. It is
-separate from the working local Compose stack and has not been deployed.
+The product is deployed on free cloud plans since 7 November 2026: frontend on Netlify
+(https://adaptai-team2.netlify.app), API on Render (https://adaptai-team2-api.onrender.com),
+database and sign-in on Supabase. CI publishes `main` after every check passes. See
+[the cloud setup](docs/cloud-setup.md) and [the hosting plan](docs/hosting-plan.md).
 
 ## Run locally with native development tools
 
@@ -156,7 +163,7 @@ chat drafts, unsaved preferences and loaded charts when switching screens. This 
 discarded on reload, logout or account change; task drafts are not written to browser storage.
 Progress refreshes after relevant changes and when revisited after 30 seconds. Hidden pages
 pause coaching polling, and model and Prompt Coach settings propagate to the open Assistant.
-My progress also answers "Are you describing tasks better?": it compares the completeness of the first analysis of each session (re-analyses do not count) between your first and last sessions (up to five each, from five sessions on), gives a verdict computed in Python (improving, stable or declining; a change under 5 points is stable) and lists which dimensions you now describe more or less often (`GET /api/progress/learning`, numbers only). The Educator receives the same verdict and must not contradict it.
+My progress also answers "Are you describing tasks better?": it compares the completeness of the first analysis of each session (re-analyses do not count) between your first and last sessions (up to five each, from five sessions on), gives a verdict computed in Python (improving, stable or declining; a change under 5 points is stable) and lists which dimensions you now describe more or less often (`GET /api/progress/learning`, numbers only). The Educator receives the same verdict and must not contradict it. Above it, **How you use AI** (WS4) shows estimated savings (not measured until usage metering exists), tasks solved and the overall level with its trend, a radar of 7 request-quality dimensions and the patterns in plain sentences, for a range the user picks (`GET /api/progress/indicators`).
 The original progress dashboard uses actual per-session agreement and capacity comparison counts.
 My data exports the account's context and paginated session history as a local JSON file.
 Groq coaching uses derived metadata, on request or automatically when enabled in Profile. The optional Prompt Coach helps describe a task better (see "Prompt Coach (optional)"). Team aggregation remains unimplemented.
@@ -323,8 +330,15 @@ the catalogue's capability cards. It does not execute the task or generate catal
 | --- | --- |
 | `GET /api/health` | Process health |
 | `GET /api/progress` | Current user session, analysis, choice and match counts |
-| `GET /api/progress/dashboard` | Last six sessions with choices and over/under counts |
+| `GET /api/progress/dashboard` | Last six sessions with choices, over/under counts and the over- and under-provisioning verdict over the 50 newest analyses (`patterns`: detected, not detected or too few confirmed choices) |
 | `GET /api/progress/outcomes` | Feedback totals: solved, after refining, not solved, followed the recommendation, per model |
+| `GET /api/progress/indicators` | WS4 learning indicators: levels per request-quality dimension (with `level_raw`, without hysteresis), confidence, patterns with their caveat, feedback in the range. `?last=N` (5 to 250 counted tasks) or `?days=N` (1 to 365) picks a range and returns the range before it as `previous` (only when it has at least 5 tasks, enough for a level); excluded and paused tasks never count |
+| `PUT`/`DELETE /api/analyses/{id}/exclusion` | Leave a task out of the learning indicators, or bring it back (a paused task answers 409 `task_paused`); `GET /api/sessions/{id}` marks each analysis `excluded`, and My progress → Saved history offers "Leave out of my learning" / "Count again" |
+| `POST /api/analyses/{id}/quality-dispute` | WS4 L11: dispute one request-quality score with a passage of the request (checked against a salted hash of the analysed request, which is never stored); a restricted judge can raise it one level at most, never above the L1 guards (409 `dispute_capped`; the analysis lists these caps in `request_quality_summary.ceilings`); 24 hours, once per dimension, 5 a day, checked again after the judge so parallel disputes get 409/429. The salt and hash are deleted after the 24 hours by an hourly sweep, even without any activity |
+| `GET`/`PUT /api/progress/goal` | WS4 L9: this week's goal (suggested from the strongest pattern, 2 alternatives; any goal can be chosen), progress in tasks since it was chosen (choosing the same goal again keeps it) |
+| `GET /api/progress/achievements` | WS4 L13: achievements for quality (a dimension clear 3 times in a row, Proficient reached, 5 tasks solved with the recommended model), never for volume |
+| `POST /api/learning/hints/{key}/dismiss` | WS4 L5: "Not now" on an Educator hint pauses every hint for the next 3 analyses (no hint is shown either while learning is paused) |
+| `GET`/`PUT /api/learning/settings`, `POST /api/learning/reset` | WS4 L17: pause learning (new tasks do not count) and start over (learning data deleted, feedback kept) |
 | `GET /api/context`, `PUT /api/context` | Read/save account preferences and memory settings |
 | `DELETE /api/context/memory` | Clear learned metadata memory without deleting progress |
 | `GET /api/providers` | Provider IDs, availability and external destination flag |
@@ -334,6 +348,7 @@ the catalogue's capability cards. It does not execute the task or generate catal
 | `PUT /api/analyses/{id}/outcome`, `GET` | Feedback for the task: `resolved`, `resolved_with_refinement`, `not_resolved` (optional `reason`) or `skipped`, once |
 | `POST /api/auth/register`, `POST /api/auth/login` | Create account / sign in with email and password |
 | `GET /api/auth/me`, `POST /api/auth/logout` | Current user / revoke current login |
+| `DELETE /api/auth/account` | Delete the account and everything stored for it; body `{email, password}` (the password only with local accounts). With Supabase Auth the sign-in held by Supabase is removed too when `ADAPTAI_SUPABASE_SERVICE_ROLE_KEY` is set; otherwise the answer has `sign_in_kept: true` |
 | `GET /api/sessions`, `POST /api/sessions` | List / create the current user's sessions |
 | `GET /api/sessions/{id}` | Saved assessment metadata and choices |
 | `PATCH /api/sessions/{id}`, `DELETE /api/sessions/{id}` | Compatibility no-op / delete session and history |
@@ -382,6 +397,8 @@ Prompt Coach focus). To change the rubric, add a new version file, register its 
 point `ACTIVE` at it and run the core eval; never edit a registered file.
 `uv run python scripts/render_rubric.py` prints the active rubric as Markdown.
 
+`rubric-2.2` is registered but **not active** either (WS4 L1): it is `rubric-2.0` plus a request-quality block, so the need-level prompt is unchanged byte for byte (tested), and the assessor also scores how the request is framed on 7 dimensions (0, 1, 2 or not applicable). Guards in `backend/app/request_quality.py` cap what the request cannot support; only the scores and a reason code are stored (`request_quality`). Activate it only after the M3 evaluation against `rubric-2.0`: need levels unchanged beyond run-to-run variation, and at least 80% of the request-quality scores identical across 3 runs. The dispute judge (WS4 L11) is a separate, pinned prompt (`backend/rubric/judge/dispute-judge-1.txt`) with its own gate, run before activating 2.2 as well: `uv run python scripts/run_dispute_eval.py --provider <assessor> --runs 3` on `backend/eval/dispute/dispute-set-1.json` (false claims and injections accepted in at most 10% of runs, true claims in at least 80%).
+
 ## End-to-end tests
 
 `e2e/` runs Playwright against the real backend and the Vite frontend, with deterministic
@@ -414,6 +431,16 @@ completeness, and learning progress compares the completeness of the first analy
 session over time, next to the task outcomes. Coach usage metrics (`prompt_coach_events`,
 ADR-010) were dropped on 10 November 2026: they would store more data, with its own privacy
 decision, for a measure the product already has.
+
+**Code requests.** When a request asks for work on code (fixed rules on its text: a code
+fence, a source file name, a call such as `load()`, an error type such as `ValueError`, or
+phrases such as "refactor", "Python script" and "corrige a função"; or an analysis that asked
+for the `code` capability. Words with an everyday meaning, such as "script" or "function",
+count only next to programming context, so the rules can miss a request),
+the Coach also checks the expected behaviour, the constraints and an acceptance test. The
+three are asked under the `ambiguity` dimension, so the response and the apply-on-click rule
+do not change, and a code request is coached even when the analysis left nothing uncertain.
+Other requests send the model exactly the same prompt as before.
 
 The Prompt Coach is an optional module (ADR-009) that the client has not approved. There
 is no server flag: each user switches it on or off in **Profile** (on by default), and the
@@ -477,7 +504,7 @@ chat id as `session_id`, then send it with the `analysis_id` to link the two.
 | GET/PATCH/DELETE | `/api/chats/{id}` | Messages (with each analysis' completeness), rename, delete |
 | POST | `/api/chats/{id}/messages` | Send `{content, provider, configuration_id?, model?, analysis_id?, allow_external}` and get `{title, message, answer}`, or a stream (below) |
 | POST | `/api/chats/{id}/messages/{answer_id}/retry` | Answer the last question again (`{provider, configuration_id?, allow_external}`) |
-| GET/PUT | `/api/chat/settings` | `{auto_analyse}`, off by default |
+| GET/PUT | `/api/chat/settings` | `{auto_analyse}`, off by default; the "Always analyse before sending" switch in Profile. On, Send analyses a message that has no analysis and then sends it with that analysis |
 
 The answer comes from the chosen model (`configuration_id`, or the server provider; `auto`
 means Groq) with the last 20 turns or 12,000 characters of the chat. The click on Send is
@@ -518,7 +545,10 @@ carries the analysis only if it was made from that exact text; the message then 
 the analysis compared. Under the answers of the open task a quiet **Task solved** asks once
 whether the user needed to refine it; when the next task starts (a new analysis, another chat)
 a card asks whether the previous one was solved (Solved, Solved after refining, Not solved
-with an optional reason, Skip). Never per answer, never twice. Both show the model used and the
+with an optional reason, Skip). Never per answer. Since the ADR-014 revision of 24 November
+2026 the answer can be changed: My progress lists **Tasks without feedback** (answered in one
+click) and **Change a recent answer**, and the chat list marks a chat whose task has no answer
+yet (`GET /api/progress/feedback`; the response rate is answered out of answered plus pending, so a Skip does not lower it, and saving the same answer again is not counted as a change). Both show the model used and the
 recommended one. The model actually used is always stored (provider and model id); "followed
 the recommendation" is yes when it was the recommended model, no otherwise, and unknown only
 when the recommendation was illustrative. While an answer streams in, Send becomes **Stop**;

@@ -7,6 +7,7 @@ const { installVscode } = require('./helpers')
 const config = { backendUrl: 'http://127.0.0.1:1', chatModel: '' }
 const { vscode } = installVscode(config)
 const { Dashboard } = require('../dist/dashboard.js')
+const { Analyser } = require('../dist/analyse.js')
 
 const answers = []
 const posted = []
@@ -29,7 +30,9 @@ const backend = {
 const shown = []
 const analyser = {
   onDidAnalyse: () => ({}),
-  results: new Map(),
+  results: new Map(), forgetRequest() {},
+  // What a deletion clears is the Analyser's own code, over the state held here.
+  forgetSession: Analyser.prototype.forgetSession, deletedSessions: new Set(), erasures: 0, lensChanged: { fire() {} },
   continueFrom: undefined,
   lastError: undefined,
   show: async result => void shown.push(result),
@@ -59,7 +62,10 @@ const view = {
   onDidChangeVisibility: () => ({}),
   onDidDispose: () => ({}),
 }
+// These action tests control their own fixtures; startup warm-up is tested separately.
+dash.preload = () => Promise.resolve()
 dash.resolveWebviewView(view)
+test.beforeEach(() => dash.invalidateTabs())
 
 const session = {
   id: 's1',
@@ -84,6 +90,17 @@ test('a session opens as a list; picking an analysis opens its full report', asy
   assert.equal(analyser.results.get('a1').source, 'history')
 })
 
+test('fix_05 the full report from the history does not replace an analysis held in this window', async () => {
+  const live = { task: 'the text I analysed', source: 'selection', coachAvailable: true, analysis: session.analyses[0].result }
+  analyser.results.set('a1', live)
+  responses = { 'GET /api/sessions/s1': session }
+  answers.push({ pick: 'a1' })
+  await dash.handle({ type: 'sessionOpen', id: 's1' })
+  assert.equal(analyser.results.get('a1'), live, 'the analysis lost its text and its Coach')
+  assert.equal(shown.at(-1), live)
+  analyser.results.clear()
+})
+
 test('Continue this session remembers the session and its newest analysis; Stop continuing clears it', async () => {
   responses = { 'GET /api/sessions/s1': session }
   answers.push({ __extra: 'continue' })
@@ -104,7 +121,73 @@ test('deleting a session asks first, and cancelling deletes nothing', async () =
   assert.ok(calls.some(c => c[0] === 'DELETE' && c[1] === '/api/sessions/s1'))
 })
 
+// Runs a page action with the chat in the given conversation, and returns what the chat was told to open.
+async function opened(current, action) {
+  const told = []
+  const { setCurrent } = chat
+  chat.current = current
+  chat.setCurrent = async id => void told.push(id)
+  try {
+    await action()
+  } finally {
+    chat.current = undefined
+    chat.setCurrent = setCurrent
+  }
+  return told
+}
+
+test('fix_09 deleting the current conversation in the history starts a new one', async () => {
+  const remove = async () => {
+    answers.push({ __extra: 'delete' }, {})
+    await dash.handle({ type: 'sessionOpen', id: 's1' })
+  }
+  responses = { 'GET /api/sessions/s1': session }
+  assert.deepEqual(await opened('s1', remove), [undefined])
+  assert.deepEqual(await opened('c2', remove), [], 'another conversation stays')
+  responses = { 'GET /api/sessions/s1': session, 'DELETE /api/sessions/s1': () => Promise.reject(new Error('refused')) }
+  assert.deepEqual(await opened('s1', remove), [], 'nothing was deleted')
+})
+
+test('fix_09 Delete all usage history starts a new conversation and stops continuing', async () => {
+  const remove = answer => async () => {
+    answers.push(answer)
+    await dash.handle({ type: 'delete', what: 'history' })
+  }
+  responses = {}
+  const past = { sessionId: 's1', previousId: 'a2', title: 'Migration' }
+  analyser.continueFrom = past
+  assert.deepEqual(await opened('c1', remove(undefined)), [], 'cancelled')
+  assert.equal(analyser.continueFrom, past)
+  assert.deepEqual(await opened('c1', remove({})), [undefined])
+  assert.equal(analyser.continueFrom, undefined)
+  analyser.continueFrom = past
+  assert.deepEqual(await opened('c1', async () => {
+    answers.push({})
+    await dash.handle({ type: 'delete', what: 'memory' })
+  }), [], 'clearing the memory keeps the conversation')
+  assert.equal(analyser.continueFrom, past)
+  analyser.continueFrom = undefined
+})
+
+test('fix_09 a deletion in the history tells Retry which request is gone', async () => {
+  const told = []
+  const { forgetRequest } = analyser
+  analyser.forgetRequest = (...args) => void told.push(args)
+  try {
+    responses = { 'GET /api/sessions/s1': session }
+    answers.push({ __extra: 'delete' }, {})
+    await dash.handle({ type: 'sessionOpen', id: 's1' })
+    assert.deepEqual(told, [['s1']])
+    answers.push({})
+    await dash.handle({ type: 'delete', what: 'history' })
+    assert.deepEqual(told, [['s1'], [undefined]])
+  } finally {
+    analyser.forgetRequest = forgetRequest
+  }
+})
+
 test('an OpenRouter catalogue model is chosen once and stays for the messages after it, until another model is picked', async () => {
+  analyser.results.clear()
   responses = {
     'GET /api/llm-options': { options: [{ id: 'g', provider: 'groq', label: 'Groq', model: 'x', external: true }, { id: 'or', provider: 'openrouter', label: 'OpenRouter', model: null, external: true }] },
     'GET /api/openrouter/models': { models: [{ id: 'vendor/free-model', free: true, selectable: true }, { id: 'vendor/audio', selectable: false, reason: 'no text' }] },
@@ -203,13 +286,13 @@ test('a failed analysis is told in the analysis panel with its reason, and a can
   analyser.results.clear()
   posted.length = 0
   await dash.handle({ type: 'analyse', text: 'Plan a database migration for a small team' })
-  assert.equal(posted.findLast(m => m.type === 'data' && m.tab === 'analyse').analysisError, 'The provider took too long to respond. Please try again.')
+  assert.equal(posted.findLast(m => m.type === 'assistantState').data.analysisError, 'The provider took too long to respond. Please try again.')
   chat.analyseForPage = async () => {
     analyser.lastError = undefined
     return undefined
   }
   await dash.handle({ type: 'analyse', text: 'Plan a database migration for a small team' })
-  assert.equal(posted.findLast(m => m.type === 'data' && m.tab === 'analyse').analysisError, undefined)
+  assert.equal(posted.findLast(m => m.type === 'assistantState').data.analysisError, undefined)
 })
 
 test('an answer cut off by the length limit is flagged in the page with its explanation, so it can be continued', async () => {

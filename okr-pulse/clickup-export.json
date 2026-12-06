@@ -1,0 +1,36 @@
+{
+  "exported_at": "2026-12-02T12:40:00Z",
+  "source": "ClickUp workspace 90122128368, tasks tagged \"process\" whose name is a process change (PD-xx or PROC-xx). Read through the ClickUp connector; used by OKR Pulse only while the CLICKUP_TOKEN secret is not set. Refresh by re-exporting, never by editing values.",
+  "tasks": [
+    {
+      "name": "Plan-first delivery flow (PD-43)",
+      "url": "https://app.clickup.com/t/869fpr9mf",
+      "tags": [{ "name": "process" }],
+      "status": { "status": "done", "type": "done" },
+      "start_date": null,
+      "date_created": "1794394009196",
+      "date_closed": "1794828745968",
+      "date_done": null
+    },
+    {
+      "name": "PROC-10 · Weekly written update to the client (what changed, what we need, next date)",
+      "url": "https://app.clickup.com/t/1an3cktajva",
+      "tags": [{ "name": "process" }],
+      "status": { "status": "ready", "type": "open" },
+      "start_date": null,
+      "date_created": "1794994301522",
+      "date_closed": null,
+      "date_done": null
+    },
+    {
+      "name": "PROC-11 · An approval carries at least one review comment; agent merges recorded",
+      "url": "https://app.clickup.com/t/1an3cktajvd",
+      "tags": [{ "name": "process" }],
+      "status": { "status": "backlog", "type": "open" },
+      "start_date": null,
+      "date_created": "1794994302136",
+      "date_closed": null,
+      "date_done": null
+    }
+  ]
+}

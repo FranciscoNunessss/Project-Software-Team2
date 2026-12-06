@@ -1,5 +1,7 @@
 import json
+import logging
 from time import perf_counter
+from types import SimpleNamespace
 from uuid import uuid4
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request
@@ -12,30 +14,53 @@ from psycopg.errors import ForeignKeyViolation
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app import limits
-from app.accounts import AuthenticatedUser, check_origin
+from app.accounts import AuthenticatedUser, check_origin, surface_of
 from app.accounts import router as accounts_router
 from app.assessment import PROFILE_VERSION, RUBRIC_VERSION, explain_changes
 from app.catalogue import active_catalogue
-from app.coaching import install_coaching
+from app.coaching import install_coaching, recent_usage_patterns
 from app.evaluations import Ratings, install_evaluations, pending_for
 from app.evaluations import _router_snapshot as router_snapshot
 from app.evaluations import label as evaluation_label
 from app.evaluations import statuses as evaluation_statuses
+from app.learning import excluded_ids, install_learning
+from app.learning_experience import (
+    JudgeVerdict,
+    educator_hint,
+    expire_fingerprints,
+    install_learning_experience,
+    judge_prompt,
+    task_fingerprint,
+)
 from app.llm_config import ModelConfigurations, install_routes
+from app.llm_owner import OwnerMiddleware
 from app.models import AnalysisRequest, AnalysisResult, Decision
 from app.openrouter import CatalogueUnavailable, OpenRouterCatalogue, fetch_models
 from app.outcomes import install_outcomes, record_decision
-from app.prompt_builder import active_rubric, public_rubric
+from app.privacy import install_privacy
+from app.prompt_builder import active_rubric, load_rubric, public_rubric
 from app.providers import (
     DemonstrationProvider,
     LangChainProvider,
     ProviderFailure,
     Settings,
+    structured_call,
     with_server_models,
 )
 from app.recommendation import POLICY_VERSION, Option, candidate_gap
 from app.relay import install_relay
+from app.request_quality import DIMENSIONS as QUALITY_DIMENSIONS
+from app.request_quality import demonstration_quality, guard_ceiling
+from app.request_quality import stored_row as quality_row
+from app.request_quality import summary as quality_summary
+from app.retention import install_retention
 from app.storage import Storage, history_result, stored_result
+from app.team_budget import install_team_budget
+from app.team_consent import install_team_consent
+from app.team_dashboard import install_team_dashboard
+from app.team_goals import install_team_goals
+from app.team_policy import is_paused
+from app.teams import install_teams
 from app.tokens import install_tokens
 from app.workflow import build_workflow
 
@@ -116,6 +141,7 @@ def create_app(
             raise ValueError("Supabase Auth requires an HTTPS URL and publishable key")
     app = FastAPI(title="AdaptAI", version="0.1.0", dependencies=[Depends(check_origin)])
     store = Storage(settings.database_url.get_secret_value(), settings.database_schema)
+    settings._usage_store = store
     app.state.storage = store
     app.state.settings = settings
     app.state.supabase_http = None
@@ -144,14 +170,24 @@ def create_app(
             allow_credentials=False,
             allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
             allow_headers=["Authorization", "Content-Type", "Accept"],
+            expose_headers=["Content-Disposition"],  # file names of downloads (T5 CSV)
         )
+    app.add_middleware(OwnerMiddleware)  # WS3 T2: who each model call is for
     app.include_router(accounts_router)
     install_tokens(app, store)
+    install_privacy(app, store)
     install_relay(app)
     schedule_coaching = install_coaching(app, store, settings)
     install_outcomes(
         app, store, ratings_for=lambda user_id: Ratings(store, active_catalogue(), user_id)
     )
+    install_teams(app, store)
+    install_team_dashboard(app, store)
+    install_team_budget(app, store)
+    install_team_goals(app, store)
+    install_team_consent(app, store, settings.team_member_view)
+    install_learning(app, store)
+    install_learning_experience(app, store, lambda *args: quality_judge(*args))
 
     @app.middleware("http")
     async def private_responses(request: Request, call_next):
@@ -171,6 +207,7 @@ def create_app(
                 "/api/prompt-coach",
                 "/api/chat",
                 "/api/tokens",
+                "/api/account",
             )
         ):
             response.headers["Cache-Control"] = "no-store"
@@ -210,6 +247,34 @@ def create_app(
         "lmstudio": settings.lmstudio_model,
     }
     external_providers = {"openai", "claude", "groq", "openrouter"}
+
+    async def quality_judge(user_id, result, dimension, task, passage, allow_external):
+        """WS4 L11: the restricted dispute judge, on the model that analysed the task."""
+        name = result.get("provider")
+        if name == "demo" or name in (overrides or {}):
+            # The demonstration and test doubles use the same keyword heuristic as demo L1.
+            return demonstration_quality(passage).model_dump()[dimension]["score"] or 0
+        provider, provider_settings, _, _ = configurations.resolve(
+            user_id,
+            SimpleNamespace(provider=name, configuration_id=result.get("configuration_id")),
+            enabled,
+        )
+        if provider in external_providers and not allow_external:
+            raise HTTPException(403, "external_processing_requires_consent")
+        definition = active_rubric().request_quality or load_rubric("rubric-2.2").request_quality
+        try:
+            parsed, _ = await structured_call(
+                provider,
+                provider_settings,
+                JudgeVerdict,
+                judge_prompt(dimension, definition.dimensions[dimension]),
+                f"{task}\n\nPASSAGE:\n{passage}",
+                "assessment",
+            )
+        except ProviderFailure as exc:
+            raise HTTPException(502, exc.code) from None
+        return JudgeVerdict.model_validate(parsed).level
+
     router_models = openrouter_catalogue or OpenRouterCatalogue(
         lambda: fetch_models(settings.timeout_seconds)
     )
@@ -224,6 +289,7 @@ def create_app(
         router=router_models,
         **({"worker": settings.evaluations_worker} | (evaluation_options or {})),
     )
+    install_retention(app, store, settings.retention_days)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(_request: Request, _exc: RequestValidationError):
@@ -383,6 +449,8 @@ def create_app(
         with store.connect(user_id=user["id"]) as db:
             db.execute("DELETE FROM sessions WHERE user_id=%s", (user["id"],))
             db.execute("DELETE FROM coaching_reports WHERE user_id=%s", (user["id"],))
+            # WS3 T2: the link from the user to their model calls; the anonymous ledger stays.
+            db.execute("DELETE FROM llm_call_owners WHERE user_id=%s", (user["id"],))
         return {"status": "deleted"}
 
     def context_for(user_id: str):
@@ -535,7 +603,13 @@ def create_app(
                     "mean_gap": round(sum(gaps) / len(gaps), 2),
                 }
             )
-        return {"over": over, "under": under, "series": series}
+        return {
+            "over": over,
+            "under": under,
+            "series": series,
+            # Over the 50 newest analyses, like the Educator; over and under count every choice.
+            "patterns": recent_usage_patterns(store, user["id"]),
+        }
 
     @app.get("/api/sessions/{identifier}")
     def session_detail(
@@ -545,7 +619,12 @@ def create_app(
         offset: int = Query(default=0, ge=0),
     ):
         session = owned_session(user, identifier)
-        return {**session, "analyses": store.history(user["id"], identifier, limit, offset)}
+        analyses = store.history(user["id"], identifier, limit, offset)
+        # WS4 L17: the history says which tasks are left out, so they can be counted again.
+        left_out = excluded_ids(store, user["id"], [item["result"]["id"] for item in analyses])
+        for item in analyses:
+            item["excluded"] = item["result"]["id"] in left_out
+        return {**session, "analyses": analyses}
 
     @app.patch("/api/sessions/{identifier}")
     def update_session(identifier: str, body: SessionInput, user: AuthenticatedUser):
@@ -585,7 +664,12 @@ def create_app(
         return previous["profile"]
 
     @app.post("/api/analyze", response_model=AnalysisResult)
-    async def analyse(body: AnalysisRequest, user: AuthenticatedUser, background: BackgroundTasks):
+    async def analyse(
+        body: AnalysisRequest,
+        user: AuthenticatedUser,
+        background: BackgroundTasks,
+        request: Request,
+    ):
         if body.previous_analysis_id and not body.session_id:
             raise HTTPException(422, "previous_analysis_requires_session")
         session = (
@@ -595,7 +679,7 @@ def create_app(
         )
         created_session = body.session_id is None
         try:
-            return await run_analysis(body, user, background, session)
+            return await run_analysis(body, user, background, session, surface_of(request))
         except BaseException:
             if created_session:
                 with store.connect() as db:
@@ -611,6 +695,7 @@ def create_app(
         user: AuthenticatedUser,
         background: BackgroundTasks,
         session: dict[str, object],
+        surface: str = "web",
     ):
         previous = previous_profile(user, body, session)
         # ADR-014 A11: "auto" without a configuration is the project's assessor; if it hits a
@@ -827,6 +912,27 @@ def create_app(
                 else None,
                 "previous_analysis_id": body.previous_analysis_id,
                 "completeness": state["completeness"],
+                "request_quality_summary": {
+                    **quality_summary(state["profile"].request_quality),
+                    # The highest score each dimension can reach for this request (L1 guards):
+                    # the panel offers a dispute only below it, and says why otherwise.
+                    "ceilings": {
+                        name: guard_ceiling(name, body.task) for name in QUALITY_DIMENSIONS
+                    },
+                }
+                if state["profile"].request_quality is not None
+                else None,
+                # WS4 L5: one Educator hint when this request repeats an active pattern.
+                "educator_hint": educator_hint(
+                    store,
+                    user["id"],
+                    {
+                        name: getattr(state["profile"].request_quality, name).score
+                        for name in QUALITY_DIMENSIONS
+                    },
+                )
+                if state["profile"].request_quality is not None
+                else None,
                 "changes": explain_changes(previous, state["profile"])
                 if previous is not None
                 else [],
@@ -835,15 +941,43 @@ def create_app(
         try:
             with store.connect(user_id=user["id"]) as db:
                 db.execute(
-                    "INSERT INTO analyses(id,session_id,request_json,result_json) "
-                    "VALUES (%s,%s,%s,%s)",
+                    "INSERT INTO analyses(id,session_id,request_json,result_json,surface) "
+                    "VALUES (%s,%s,%s,%s,%s)",
                     (
                         identifier,
                         session["id"],
                         "{}",
                         json.dumps(history_result(result.model_dump())),
+                        surface,
                     ),
                 )
+                if result.profile.request_quality is not None:
+                    row = quality_row(result.profile.request_quality)
+                    salt, digest = task_fingerprint(body.task)
+                    db.execute(
+                        "INSERT INTO request_quality(analysis_id,user_id,objective,context,"
+                        "constraints,risks,ambiguity,success_criteria,audience_format,"
+                        "reason_codes,prompt_version,task_salt,task_hash) "
+                        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                        (
+                            identifier,
+                            user["id"],
+                            *(row[name] for name in QUALITY_DIMENSIONS),
+                            json.dumps(row["reason_codes"]),
+                            RUBRIC_VERSION,
+                            salt,
+                            digest,
+                        ),
+                    )
+                # WS4 L11: fingerprints older than the dispute window are forgotten.
+                expire_fingerprints(db)
+                # WS4 L17: while learning is paused, new tasks do not count.
+                if is_paused(db, user["id"]):
+                    db.execute(
+                        "INSERT INTO learning_exclusions(analysis_id,user_id,kind) "
+                        "VALUES (%s,%s,'paused')",
+                        (identifier, user["id"]),
+                    )
                 # Re-read opt-in after the provider call, so disabling during a request wins.
                 memory_settings = db.execute(
                     "SELECT save_enabled,conversation_memory_enabled FROM user_context "
@@ -927,6 +1061,16 @@ def create_app(
             openrouter_catalogue=router_models,
             **(chat_options or {}),
         )
+
+    # RLS is a second barrier and a silent one: say whether it is on; optionally refuse to start.
+    unsecured = store.rls_off_tables()
+    if unsecured:
+        message = f"Row Level Security is OFF on {len(unsecured)} table(s): {unsecured}"
+        if settings.require_rls:
+            raise RuntimeError(message + " (ADAPTAI_REQUIRE_RLS is set)")
+        logging.getLogger(__name__).error(message)
+    else:
+        logging.getLogger(__name__).info("Row Level Security is on for every table of the schema")
 
     return app
 

@@ -1,0 +1,87 @@
+name: Quality evaluation
+# A quality eval with a real model, not a contract test: it scores the task profile against the
+# expected levels of the labelled task set and compares the result with the last baseline
+# (backend/eval/quality/baselines). A drop of more than 5 percentage points fails the job unless
+# the Architecture Owner accepted it in an ADR (backend/eval/quality/accepted.json).
+# If there is no key the job ends neutral with a warning annotation; if there IS a key and nothing
+# could be measured (provider down) the job fails, so a green check always means "measured".
+# The key is EVAL_GROQ_API_KEY: a separate Groq account from production, so that CI never spends
+# the quota of the users (8000 tokens a minute).
+# Docs: docs/quality-eval.md
+on:
+  pull_request:
+    paths:
+      - "backend/app/assessment.py"
+      - "backend/app/prompt_builder.py"
+      - "backend/app/recommendation.py"
+      - "backend/app/workflow.py"
+      - "backend/rubric/**"
+      - "backend/data/catalogue/**"
+      - "backend/eval/quality/**"
+      - "scripts/run_quality_eval.py"
+  workflow_dispatch:
+    inputs:
+      full:
+        description: "Run the full set with 3 repeats (before a milestone)"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: quality-eval-shared-evaluation-key
+  cancel-in-progress: false
+jobs:
+  quality-eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.full && 120 || 30 }}
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_DB: adaptai
+          POSTGRES_USER: adaptai
+          POSTGRES_PASSWORD: adaptai
+        ports: ["55432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U adaptai -d adaptai"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      ADAPTAI_DATABASE_URL: postgresql://adaptai:adaptai@127.0.0.1:55432/adaptai
+      EVAL_PROVIDER: groq
+      EVAL_MODEL: openai/gpt-oss-20b  # the model production assesses with
+      # The runner reads only this name for Groq, so it can never pick up a production key.
+      EVAL_GROQ_API_KEY: ${{ secrets.EVAL_GROQ_API_KEY }}
+      HAS_EVAL_KEY: ${{ secrets.EVAL_GROQ_API_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - name: Run the evaluation
+        run: |
+          mode="--subset"
+          if [ "${{ inputs.full }}" = "true" ]; then mode="--repeats 3"; fi
+          set +e
+          uv run python scripts/run_quality_eval.py run --provider "$EVAL_PROVIDER" --model "$EVAL_MODEL" $mode --pause 65 --rate-limit-retries 2 --rate-limit-wait 65
+          code=$?
+          # 3 is NOT RUN. Without the secret: a warning and a neutral end (forks cannot read it).
+          # With the secret: a failure, because a check that measured nothing must not look green.
+          if [ "$code" -eq 3 ]; then
+            if [ "$HAS_EVAL_KEY" != "true" ]; then
+              echo "::warning title=Quality eval NOT RUN::EVAL_GROQ_API_KEY is not set; nothing was measured."
+              exit 0
+            fi
+            echo "::error title=Quality eval NOT RUN::The key is set but the run could not measure (provider outage or more than 10% failed)."
+          fi
+          exit "$code"
+      - name: Export anonymous model-call accounting
+        if: always()
+        run: uv run python scripts/export_llm_usage.py --output backend/eval/quality/reports/llm-call-usage.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quality-eval-report
+          path: backend/eval/quality/reports/
+          if-no-files-found: ignore
+          retention-days: 30

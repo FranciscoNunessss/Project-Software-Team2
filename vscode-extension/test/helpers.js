@@ -88,6 +88,7 @@ function installVscode(config) {
         return ui.quickPick(items)
       },
       showTextDocument: async () => undefined,
+      tabGroups: { all: [], async close() {} },
       showInputBox: async () => undefined,
       withProgress: async (_options, task) =>
         task({}, { onCancellationRequested: callback => void (progress.cancelAfterMs !== undefined && setTimeout(callback, progress.cancelAfterMs)) }),

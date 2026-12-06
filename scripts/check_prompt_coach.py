@@ -11,6 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
+from app.eval_settings import evaluation_settings  # noqa: E402
 from app.prompt_builder import active_rubric  # noqa: E402
 from app.prompt_coach import (  # noqa: E402
     CoachLLMOutput,
@@ -19,7 +20,8 @@ from app.prompt_coach import (  # noqa: E402
     ground,
     select_targets,
 )
-from app.providers import ProviderFailure, Settings, structured_call  # noqa: E402
+from app.providers import ProviderFailure, structured_call  # noqa: E402
+from app.quality_eval import NoDevKey  # noqa: E402
 
 TASK = "Write a summary of the report for the team."
 PROFILE = {
@@ -47,7 +49,7 @@ async def main() -> int:
     )
     parser.add_argument("--mode", choices=["tips", "edits", "rewrite"], default="edits")
     args = parser.parse_args()
-    settings = Settings()
+    settings = evaluation_settings(args.provider)
     model = getattr(settings, MODEL_FIELDS[args.provider])
     # Ollama runs locally and has no key field.
     key_field = KEY_FIELDS.get(args.provider)
@@ -92,4 +94,8 @@ async def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(asyncio.run(main()))
+    try:
+        raise SystemExit(asyncio.run(main()))
+    except NoDevKey as missing:
+        print(f"NOT RUN: {missing}", file=sys.stderr)
+        raise SystemExit(3) from None

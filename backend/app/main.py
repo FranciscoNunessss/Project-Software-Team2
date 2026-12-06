@@ -169,6 +169,7 @@ def create_app(
             allow_credentials=False,
             allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
             allow_headers=["Authorization", "Content-Type", "Accept"],
+            expose_headers=["Content-Disposition"],  # file names of downloads (T5 CSV)
         )
     app.add_middleware(OwnerMiddleware)  # WS3 T2: who each model call is for
     app.include_router(accounts_router)

@@ -10,6 +10,7 @@
 .team-group-line > div:first-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .team-group-line .muted { font-size: 12px; }
 .team-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.team-dashboard-actions { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
 .team-inline-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
 .team-inline-form input { flex: 1 1 200px; min-width: 0; }
 .team-inline-form label { display: flex; gap: 6px; align-items: center; font-size: 13px; }

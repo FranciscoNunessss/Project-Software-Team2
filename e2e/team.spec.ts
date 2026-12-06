@@ -1,7 +1,9 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 import { signUp } from './helpers'
 
-// WS3 T1b, T3 and T4: the policy, the member view with consent and the comparison of groups.
+// WS3 T1b, T3, T4 and T5: the policy, the member view with consent, the comparison of groups
+// and the CSV export.
 // e2e/server.py switches the member view on (it is off by default, ADR-016).
 
 const HEADERS = { Origin: 'http://127.0.0.1:8543' }
@@ -28,6 +30,16 @@ test('A member opts in, the admin sees them, and opting out hides them again', a
   const engineering = page.locator('.team-groups > li', { hasText: 'Engineering' })
   await engineering.getByRole('button', { name: 'Dashboard' }).click()
   await expect(page.locator('[data-shared-members]')).toContainText('Nobody has opted in')
+
+  // T5: the admin exports the dashboard as CSV; the group is below 5, so no week has numbers.
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export CSV' }).click()])
+  expect(download.suggestedFilename()).toMatch(/^adaptai-engineering-\d{4}-\d{2}-\d{2}-to-\d{4}-\d{2}-\d{2}\.csv$/)
+  const lines = (await readFile((await download.path())!, 'utf8')).trim().split(/\r?\n/)
+  expect(lines[0]).toMatch(/^week_start,week_end,row,enough_members,calls,tokens_in,/)
+  expect(lines).toHaveLength(5) // header and 4 weeks, no total
+  for (const line of lines.slice(1)) expect(line).toContain(',false,,,')
+  expect(lines.join('\n')).not.toContain(email)
+  expect((await member.request.get(`/api/groups/${groups[0].id}/dashboard.csv`)).status()).toBe(403)
 
   // The member opts in and sees what the manager will see.
   await member.reload()

@@ -203,14 +203,27 @@ export async function api<T>(path: string, body?: unknown, signal?: AbortSignal,
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: signal ?? AbortSignal.timeout(120000),
   })
-  if (!response.ok) {
-    const failure = await response.json().catch(() => ({}))
-    const detail = typeof failure.detail === 'string' ? failure.detail : undefined
-    // A newer policy version arrived while the app was open: reload to show the acceptance screen.
-    if (detail === 'policy_acceptance_required') window.location.reload()
-    throw new ApiError(detail ? errorMessages[detail] ?? detail.replace(/_/g, ' ') : 'Request failed', response.status, detail)
-  }
+  if (!response.ok) throw await failureOf(response)
   return response.json()
+}
+async function failureOf(response: Response): Promise<ApiError> {
+  const failure = await response.json().catch(() => ({}))
+  const detail = typeof failure.detail === 'string' ? failure.detail : undefined
+  // A newer policy version arrived while the app was open: reload to show the acceptance screen.
+  if (detail === 'policy_acceptance_required') window.location.reload()
+  return new ApiError(detail ? errorMessages[detail] ?? detail.replace(/_/g, ' ') : 'Request failed', response.status, detail)
+}
+// Saves a file the API sends (e.g. a CSV export) under the name the server gives it.
+export async function downloadFile(path: string, fallbackName: string): Promise<void> {
+  const response = await fetch(apiUrl(path), { credentials: apiCredentials, headers: await authHeaders(), signal: AbortSignal.timeout(120000) })
+  if (!response.ok) throw await failureOf(response)
+  const name = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? fallbackName
+  const url = URL.createObjectURL(await response.blob())
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 export function getFeatures(signal?: AbortSignal): Promise<Features> {

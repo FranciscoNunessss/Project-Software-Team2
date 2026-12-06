@@ -38,3 +38,17 @@
 .team-learning-body { display: grid; gap: 16px; min-width: 0; }
 .team-learning-body .learning-radar { justify-self: center; max-width: 26rem; }
 .team-learning-table { overflow-x: auto; }
+/* WS3 T6: monthly budget and its alerts. */
+.team-budget-state { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--well-line); color: var(--color-muted); }
+.team-budget-state.team-budget-ok { color: var(--color-success); }
+.team-budget-state.team-budget-warning, .team-budget-alert.team-budget-warning { background: var(--status-warn-bg); border-color: var(--status-warn-line); color: var(--status-warn-ink); }
+.team-budget-state.team-budget-over, .team-budget-alert.team-budget-over { background: var(--status-warn-bg); border-color: var(--color-danger-line); color: var(--color-danger); }
+.team-budget-alert { padding: 10px 12px; border: 1px solid var(--well-line); border-radius: 8px; font-size: 13px; margin: 0 0 8px; }
+.team-budget-bars { display: grid; gap: 12px; margin: 8px 0; }
+.team-budget-meter-line { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 13px; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
+.team-budget-track { position: relative; height: 8px; border-radius: 999px; background: var(--well-bg); border: 1px solid var(--well-line); overflow: hidden; }
+.team-budget-track > span { display: block; height: 100%; background: var(--color-success); }
+.team-budget-track.team-budget-warning > span { background: var(--status-warn-ink); }
+.team-budget-track.team-budget-over > span { background: var(--color-danger); }
+.team-budget-track > i { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--color-muted); }
+.team-inline-form label input[type="number"] { width: 8rem; flex: 0 1 8rem; }

@@ -140,7 +140,7 @@ subtracted from each other. ADR-016 does not cover overlapping groups; to be dec
 ## Not done yet
 
 T2 on stored data, TL1 to TL5 and the web/IDE split: see the next section.
-M5 to M7 run after the AI freeze. T5 (Plus) is done, see its section below; T6 (Plus) is not started.
+M5 to M7 run after the AI freeze. T5 (Plus) is done and T6 (Plus) is described, see their sections below.
 
 # WS3: T2 on stored data, TL1 to TL5 and the web/IDE split
 
@@ -219,3 +219,56 @@ organisations stay synthetic. Weeks before this change have no owners, so they s
 Before merging: the Architecture Owner accepts the new stored data (it links calls to users, which
 I2 avoided), and the privacy policy (P1, ADR-005) mentions that usage is counted per person for the
 group figures. Tests: `backend/tests/test_team_usage.py`.
+
+# WS3 T6 (Plus): group budget alerts
+
+Prepared with AI assistance (Claude, Anthropic); human review pending.
+
+**Objective.** A manager keeps a group's monthly AI spend in check and is told on the Team page when
+it gets close to the limit or goes over.
+
+**Requirements.** A manager of the group or an admin of its organisation sets a monthly budget in
+estimated cost (EUR, the dashboard's currency) and/or tokens, with a warning threshold (80% by
+default, 1 to 100) (`PUT /api/groups/{id}/budget`, browser session only; `DELETE` removes it). The
+group dashboard shows the calendar month's spend against each limit and a state: within budget, near
+the budget (at or past the threshold), over budget (past the limit). The month resets on the 1st
+(UTC). `GET /api/teams/budget-alerts` lists the groups the caller runs that are near or over; the
+Team page shows them as notices. No email: AdaptAI has no notification channel.
+
+**Privacy (ADR-016).** Group totals only, and nothing at all, not even the state, unless at least
+k = 5 members used AdaptAI that month. A member's records count from the first full week after they
+joined; removed members leave the spend. Members and outsiders cannot read or set a budget (403/404).
+The table `group_budgets` (migration `020_group_budgets.sql`) holds the group id and numbers only;
+the spend is not stored.
+
+**Data source.** Spend is read from the same usage sources as the dashboard
+(`app.state.team_usage_sources`, set by `install_team_dashboard`), chosen per organisation: a demo
+organisation reads the synthetic `MockSource`; any other reads the stored C1 records
+(`app.team_usage.StoredUsage`, T2, migration 021), so a real group never gets a state or an alert
+from synthetic numbers. A real group with no owned calls this month shows no spend. Code: `backend/app/team_budget.py`,
+`frontend/src/TeamBudget.tsx`.
+
+**Scenarios and tests** (`backend/tests/test_team_budget.py`):
+
+| Given / When / Then | Test |
+|---|---|
+| 79.99% ok, 80% warning, 100% warning, past 100% over | `test_the_state_is_ok_below_the_threshold_warning_from_it_and_over_past_the_budget` |
+| Cost and token limits: the worst decides; custom threshold | `test_the_worst_of_the_cost_and_token_limits_decides_and_the_threshold_is_configurable` |
+| Month boundaries: 1st at 00:00, last month, future, new year | `test_the_month_starts_on_the_first_and_ignores_last_month_and_the_future`, `test_a_new_month_starts_from_zero` |
+| Late joiner counts from the first full week | `test_a_member_counts_only_from_the_first_full_week_after_joining` |
+| Fewer than 5 contributors: no spend, no state, no alert (privacy) | `test_fewer_than_k_contributors_in_the_month_give_no_figure`, `test_with_fewer_than_five_people_using_adaptai_nothing_is_shown_not_even_the_alert` |
+| No budget set: state "none", no alert | `test_without_a_budget_there_is_no_state_and_no_alert` |
+| Manager sets a budget and sees spend; default 80% | `test_a_manager_sets_a_budget_and_sees_spend_against_it`, `test_the_default_threshold_is_80_percent` |
+| Alert appears at the threshold and when over | `test_managers_get_an_alert_on_the_team_page_when_the_threshold_or_budget_is_crossed` |
+| Removed member leaves the spend | `test_a_removed_member_leaves_the_spend` |
+| Roles: manager/admin yes, member 403, outsider 404 | `test_only_managers_and_admins_read_or_set_a_budget` |
+| API token cannot change a budget (abuse) | `test_a_budget_change_needs_the_browser_session_not_an_api_token` |
+| Invalid values and extra text fields refused (error) | `test_invalid_budgets_are_refused` |
+| Numbers only in the table; cascade on group deletion | `test_the_budget_table_holds_numbers_only`, `test_deleting_the_group_deletes_its_budget` |
+| In the browser: set, over-budget state and meters, Team page notice, remove; Interns shows no spend | `e2e/team-budget.spec.ts` |
+
+Quota exhausted: not applicable (no LLM call).
+
+**Open points.** The plan says USD; the dashboard and the usage records give estimated cost in EUR,
+so the budget is in EUR to compare like with like. Two groups that differ by one person can still be
+subtracted from each other (same known limit as T4).

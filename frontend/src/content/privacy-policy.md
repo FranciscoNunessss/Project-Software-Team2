@@ -69,6 +69,7 @@ An organisation has admins. A group has managers and members. You join a group t
 - **You, individually.** A manager sees your levels, radar and patterns only if you opt in for that group, on the Team page, with the switch **Share my learning with the managers of** your group. It is off until you turn it on. The individual view exists only where the project has switched it on; until then managers see group totals only. You can withdraw at any time, and the data is hidden from the next request. You always see exactly what your managers see about you.
 - **Never shown to managers:** the text of tasks, prompts, files, code or chats, or your Coach rewrites.
 - **Admins** can also switch pausing learning and starting over on or off for the groups of their organisation.
+- **Budgets.** Managers and admins can set a monthly budget for a group, in euros, tokens or both. The group's page then shows this month's spend against it, and its managers see a notice when the spend nears or passes the budget. The spend is a group total under the same five-member rule; the budget stores numbers only, nothing about any one person.
 - Deleting your account removes your memberships, consents and invites.
 
 ### 4.3 The VS Code extension

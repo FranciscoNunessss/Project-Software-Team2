@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, downloadFile } from './api'
 import { Button, Card } from './ui'
+import { BudgetAlerts, TeamBudget } from './TeamBudget'
 import { TeamLearning } from './TeamLearning'
 import { TeamOverview } from './TeamOverview'
 import { SharedMembers, SharingScreen } from './TeamSharing'
@@ -8,7 +9,7 @@ import { euros, percent, tokens, type Figures } from './teamFigures'
 import './Team.css'
 
 // Team Scope (WS3, ADR-016): organisations, groups, invites, the group dashboard, the comparison
-// of groups (T4), the member view with consent (T3) and the learning policy (T1b).
+// of groups (T4), the member view with consent (T3), the learning policy (T1b) and budgets (T6).
 // Managers and admins see group aggregates, and individually only the members who opted in.
 
 type Role = 'admin' | 'manager' | 'member'
@@ -93,6 +94,7 @@ export function TeamScreen() {
     </div>
     {error && <p className="api-error" role="alert">{error}</p>}
     {notice && <p className="team-notice" role="status">{notice}</p>}
+    {!loading && managed.length > 0 && <BudgetAlerts />}
     {loading ? <div className="spinner" aria-label="Loading" /> : <>
       {organisations.map(organisation => <OrganisationCard key={organisation.id} organisation={organisation}
         onChanged={() => load().catch(failure => setError(message(failure, 'Could not reload')))}
@@ -300,6 +302,7 @@ function GroupDashboard({ group, onBack }: { group: Group; onBack: () => void })
         </table>
       </Card>
     </>}
+    <TeamBudget groupId={group.id} />
     <TeamLearning groupId={group.id} weeks={weeks} />
     <SharedMembers groupId={group.id} />
   </main>

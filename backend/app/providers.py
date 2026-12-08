@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     anthropic_api_key: SecretStr = SecretStr("")
     groq_model: str = "openai/gpt-oss-20b"
     groq_api_key: SecretStr = SecretStr("")
+    # IAedu is a server-configured agent, selectable only in the chat. The channel
+    # chooses its underlying model; no token quota or usage is reported by the API.
+    iaedu_model: str = "gpt-5.5"
+    iaedu_endpoint: str = ""
+    iaedu_channel_id: str = ""
+    iaedu_api_key: SecretStr = SecretStr("")
     # OpenRouter is never a project model: these fields only carry a user's personal
     # configuration (their own key and model) into the adapter.
     openrouter_model: str = ""
@@ -90,6 +96,8 @@ SERVER_MODEL_PROVIDERS = ("openai", "claude", "groq", "ollama", "lmstudio")
 
 def server_models(settings: Settings, provider: str) -> list[str]:
     """The server's models for a provider: ``*_models`` when set, else the single ``*_model``."""
+    if provider == "iaedu":
+        return [settings.iaedu_model] if settings.iaedu_model else []
     if provider not in SERVER_MODEL_PROVIDERS:
         return []
     listed = [item.strip() for item in getattr(settings, f"{provider}_models").split(",")]
@@ -245,6 +253,7 @@ def _model_id(provider: str, settings: Settings) -> str:
         "claude": settings.claude_model,
         "ollama": settings.ollama_model,
         "lmstudio": settings.lmstudio_model,
+        "iaedu": settings.iaedu_model,
     }[provider]
 
 
@@ -341,8 +350,14 @@ def chat_model(provider: str, settings: Settings, max_tokens: int):
     """A plain chat model for free-text answers (optional chat module, ADR-011)."""
     from app.llm_runtime import MeteredModel
 
+    if provider == "iaedu":
+        from app.iaedu import IAeduChat
+
+        model = IAeduChat(settings)
+    else:
+        model = _build_model(provider, settings, max_tokens, None)
     return MeteredModel(
-        _build_model(provider, settings, max_tokens, None),
+        model,
         settings,
         provider,
         _model_id(provider, settings),

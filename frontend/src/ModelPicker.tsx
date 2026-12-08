@@ -5,6 +5,8 @@ import type { LLMOption } from './api'
 import { Popover, usePopover } from './ui'
 import './ModelPicker.css'
 
+export const IAEDU_CHAT_NOTICE = 'GPT-5.5 via IAedu may respond more slowly than Groq. The free account has limited credits; the remaining number of messages is unknown. Analyse still uses the project Groq model.'
+
 type Props = {
   options: LLMOption[]
   /** ADR-014 A12: the evaluation state of each model, keyed by statusKey(provider, model). */
@@ -41,7 +43,7 @@ export function ModelPicker({ options, value, autoId, loading, disabled, onChang
       {(['personal', 'server'] as const).map(source => {
         const items = options.filter(option => option.source === source)
         return items.length > 0 && <div className="model-picker-group" key={source}><p>{source === 'personal' ? 'Your models' : 'Project models'}</p>{items.map(option => <button type="button" className="model-picker-option" key={option.id} aria-pressed={value === option.id} disabled={disabled} onClick={() => choose(option.id)}>
-          <span className="model-picker-symbol" aria-hidden="true">{option.provider === 'demo' ? 'D' : option.provider === 'openrouter' ? 'R' : option.provider === 'lmstudio' ? 'S' : option.provider.slice(0, 1).toUpperCase()}</span><span><strong>{option.model || option.label} {option.model && <StatusBadge status={statuses?.[statusKey(option.provider, option.model)]} />}</strong><small>{option.provider === 'demo' ? 'Local demonstration · illustrative results' : `${option.label} · ${option.external ? 'Cloud' : 'Local'}`}</small></span><span className="model-picker-check" aria-hidden="true">{value === option.id ? '✓' : ''}</span>
+          <span className="model-picker-symbol" aria-hidden="true">{option.provider === 'demo' ? 'D' : option.provider === 'openrouter' ? 'R' : option.provider === 'lmstudio' ? 'S' : option.provider.slice(0, 1).toUpperCase()}</span><span><strong>{option.model || option.label} {option.model && <StatusBadge status={statuses?.[statusKey(option.provider, option.model)]} />}</strong><small>{option.provider === 'demo' ? 'Local demonstration · illustrative results' : `${option.label} · ${option.external ? 'Cloud' : 'Local'}`}</small>{option.provider === 'iaedu' && <small>{IAEDU_CHAT_NOTICE}</small>}</span><span className="model-picker-check" aria-hidden="true">{value === option.id ? '✓' : ''}</span>
         </button>)}</div>
       })}
       <div className="model-picker-footer"><button type="button" disabled={disabled} onClick={() => { close(); onConfigure() }}>Manage models <span aria-hidden="true">↗</span></button><p>Add your own providers in LLM config.</p></div>

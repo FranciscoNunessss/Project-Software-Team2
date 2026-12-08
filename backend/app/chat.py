@@ -80,7 +80,9 @@ TABLES = (
     "DROP TABLE IF EXISTS chat_model_tiers",
 )
 
-Provider = Literal["auto", "demo", "openai", "claude", "groq", "openrouter", "ollama", "lmstudio"]
+Provider = Literal[
+    "auto", "demo", "openai", "claude", "groq", "openrouter", "ollama", "lmstudio", "iaedu"
+]
 # OpenRouter only (ADR-012): the exact catalogue id; it is never replaced silently.
 ModelId = Field(
     default=None, min_length=1, max_length=200, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/@+\-]*$"

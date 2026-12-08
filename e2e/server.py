@@ -153,6 +153,10 @@ class FakeChat:
 
     async def stream(self, messages):
         question = messages[-1][1]
+        if self.provider == "iaedu" and question == "IAedu quota test":
+            error = RuntimeError("Synthetic IAedu quota")
+            error.status_code = 429
+            raise error
         if "limited" in str(self.model):
             # A free model at its daily limit (ADR-014 A11): OpenRouter answers HTTP 429.
             error = RuntimeError("Rate limit exceeded: free-models-per-day")
@@ -235,6 +239,9 @@ def build():
     settings = Settings(
         _env_file=None,
         groq_api_key="e2e-fake-key",
+        iaedu_endpoint="https://agent.example.invalid/messages",
+        iaedu_channel_id="synthetic-channel",
+        iaedu_api_key="synthetic-iaedu-key",
         team_member_view=True,  # WS3 T3: off by default (ADR-016)
         browser_origin=os.environ.get("E2E_WEB_ORIGIN", "http://127.0.0.1:8543"),
     )

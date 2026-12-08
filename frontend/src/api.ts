@@ -177,7 +177,7 @@ const errorMessages: Record<string, string> = {
   invalid_provider_output: 'The provider returned an invalid assessment. No recommendation was generated.',
   provider_model_unavailable: 'The configured model is unavailable. Check the model ID and account access.',
   provider_unsupported_request: 'The configured model does not support this request. Check structured output compatibility.',
-  provider_insufficient_credits: 'This model is paid and the OpenRouter API key has no credit or spending limit for it. Choose a free model, or raise the limit in your OpenRouter account.',
+  provider_insufficient_credits: 'This provider has insufficient credits for this model. Choose another model or check the provider account.',
   openrouter_catalogue_unavailable: 'The OpenRouter model catalogue could not be loaded. Check the connection and try again.',
   openrouter_catalogue_invalid: 'OpenRouter returned a catalogue the app could not read. Try again later.',
   model_not_found: 'This model is not in the OpenRouter catalogue. Reload the models and choose again.',

@@ -6,7 +6,7 @@ import {
 } from './api'
 import { AnalysisDrawer, type UseRecommended } from './AnalysisDrawer'
 import { ChatMarkdown } from './ChatMarkdown'
-import { ModelPicker } from './ModelPicker'
+import { ModelPicker, IAEDU_CHAT_NOTICE } from './ModelPicker'
 import { OpenRouterModelPicker } from './OpenRouterModelPicker'
 import { statusKey, statusOf, type ModelStatus } from './modelStatus'
 import { PromptCoachBubble } from './PromptCoachBubble'
@@ -407,6 +407,7 @@ export function ChatScreen({ onConfigureModels, initialChatId, onNotAChat, title
             </div>
           </div>
         </section>
+        {selected?.provider === 'iaedu' && <p className="processing-notice" role="status" data-iaedu-notice="">{IAEDU_CHAT_NOTICE}</p>}
         {assessor
           ? (assessor.external || selected?.external) && <p className="processing-notice" data-processing-notice="">Selecting <strong>Analyse</strong> sends your text to <strong>{assessor.provider}</strong> (the project's assessor); <strong>Send</strong> sends it to <strong>{selected?.provider}</strong>. Messages are saved in this chat until you delete it.</p>
           : selected?.external && <p className="processing-notice">Selecting <strong>Analyse</strong> or <strong>Send</strong> sends your text to <strong>{selected.provider}</strong>. Messages are saved in this chat until you delete it.</p>}

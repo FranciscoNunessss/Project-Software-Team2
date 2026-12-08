@@ -2,7 +2,9 @@
 
 Card: [IAEDU/GPT-5.5 optional chat](https://app.clickup.com/t/1an3ckteyh1).
 G1 approved by Francisco Nunes in the development chat, 8 December 2026.
-Architecture Owner José Moura informed on the card. Human review and G2 pending.
+Architecture Owner José Moura informed on the card. Human review pending.
+The developer explicitly delegated the functional preview check to Codex; the agent's
+result is recorded below and is not attributed to a human tester.
 
 ## Behaviour
 
@@ -91,5 +93,10 @@ tested from this worktree. No automatic production activation is part of this ch
   needs to exercise them. Real IAedu inference, model identity, quota and quality
   evaluation remain **NOT RUN**, pending the endpoint/channel and safe key configuration.
 - The local G2 preview uses deterministic fake models on `http://127.0.0.1:8544/`.
-  It does not spend provider credits or validate production model quality. The developer's
-  manual result is pending; no pull request has been opened and no deployment made.
+  It does not spend provider credits or validate production model quality. On the developer's
+  explicit request, Codex checked the UI in a fresh browser account: Auto/Groq was the
+  default; selecting GPT-5.5 displayed the latency/credits notice; Analyse still named
+  Groq; Send produced the synthetic GPT-5.5 answer; a simulated quota failure remained
+  visible until the manual Groq retry, which answered and restored Auto without the
+  IAedu notice. All of these exploratory checks passed. This is agent verification,
+  not a human G2 result or a live IAedu evaluation. No deployment has been made.

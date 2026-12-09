@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-08T18:42:12.218Z",
-  "date": "2026-12-08",
+  "generatedAt": "2026-12-09T21:14:05.003Z",
+  "date": "2026-12-09",
   "repo": "FranciscoNunessss/Project-Software-Team2",
   "branch": "develop",
   "semester": {
@@ -210,7 +210,7 @@
         }
       ],
       "progress": null,
-      "expected": 69,
+      "expected": 71.4,
       "status": "no-data",
       "note": "No record matching docs/usability/sessions/*.json yet",
       "updated": "2026-11-18",
@@ -250,10 +250,10 @@
         }
       ],
       "progress": 66.7,
-      "expected": 69,
+      "expected": 71.4,
       "status": "on-track",
       "note": "Over-provisioning: 5/5 passing; Under-provisioning: 3/3 passing; Inflated prompting: no tests; controls: 20/20 passing",
-      "updated": "2026-12-08",
+      "updated": "2026-12-09",
       "source": "auto",
       "evidence": [
         {
@@ -305,10 +305,10 @@
         }
       ],
       "progress": 100,
-      "expected": 79.4,
+      "expected": 81,
       "status": "done",
       "note": "Over-provisioning profile: 1/1 passing; Under-provisioning profile: 1/1 passing; controls: 1/1 passing",
-      "updated": "2026-12-08",
+      "updated": "2026-12-09",
       "source": "auto",
       "evidence": [
         {
@@ -400,7 +400,7 @@
       "expected": 100,
       "status": "on-track",
       "note": "72 of 76 pull requests merged since week 7 disclose AI use (AI co-author trailer, or the description names the tool or says none was used).",
-      "updated": "2026-12-08",
+      "updated": "2026-12-09",
       "source": "auto",
       "evidence": [
         {
@@ -454,7 +454,7 @@
       "expected": 100,
       "status": "behind",
       "note": "1 of 3 process changes closed within 14 days. Source: the ClickUp export of 2026-12-02.",
-      "updated": "2026-12-08",
+      "updated": "2026-12-09",
       "source": "auto",
       "evidence": [
         {
@@ -502,7 +502,7 @@
       "expected": 100,
       "status": "behind",
       "note": "28 of 48 AI-assisted pull requests merged since week 11 have at least one written finding by someone other than the author (43 findings in all; bots and \"LGTM\" do not count).",
-      "updated": "2026-12-08",
+      "updated": "2026-12-09",
       "source": "auto",
       "evidence": [
         {

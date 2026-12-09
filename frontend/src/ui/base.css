@@ -33,6 +33,15 @@
   :-moz-ui-invalid { box-shadow: none; }
   button, input:where([type='button'], [type='reset'], [type='submit']) { appearance: button; }
   [hidden]:where(:not([hidden='until-found'])) { display: none !important; }
+
+  /* Default look for text fields and selects that no component styles (Team forms, ranges). */
+  input:where(:not([type]), [type='text'], [type='email'], [type='password'], [type='number'], [type='url'], [type='search']), select {
+    min-height: 38px; padding: 7px 12px; border: 1px solid var(--color-line-control); border-radius: var(--radius-control);
+    background-color: var(--color-surface); color: var(--color-ink); font-size: var(--text-md);
+    transition: border-color .15s ease, box-shadow .15s ease;
+  }
+  input:where(:not([type]), [type='text'], [type='email'], [type='password'], [type='number'], [type='url'], [type='search']):hover, select:hover { border-color: var(--color-line-control-hover); }
+  input:where(:not([type]), [type='text'], [type='email'], [type='password'], [type='number'], [type='url'], [type='search']):focus, select:focus { border-color: var(--color-ink-soft); }
 }
 
 :root {
@@ -69,3 +78,22 @@ input[role="switch"]::after { content: ''; position: absolute; width: 18px; heig
 input[role="switch"]:checked { background: var(--switch-on); }
 input[role="switch"]:checked::after { transform: translateX(18px); }
 input[role="switch"]:disabled { opacity: .5; cursor: not-allowed; }
+
+/* Tick boxes: <input type="checkbox"> that is not a switch. Drawn by hand so the tick can animate. */
+input[type="checkbox"]:not([role="switch"]) {
+  appearance: none; flex-shrink: 0; position: relative; display: inline-grid; place-items: center;
+  width: 18px; height: 18px; margin: 0; vertical-align: -3px;
+  border: 1.5px solid var(--color-line-control); border-radius: 5px; background: var(--color-surface);
+  cursor: pointer; transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+input[type="checkbox"]:not([role="switch"]):hover:not(:disabled) { border-color: var(--color-line-control-hover); }
+input[type="checkbox"]:not([role="switch"])::after {
+  content: ''; width: 5px; height: 9px; margin-top: -2px;
+  border: solid var(--color-accent-ink); border-width: 0 2px 2px 0;
+  transform: rotate(45deg) scale(0); opacity: 0;
+  transition: transform .22s cubic-bezier(.34, 1.56, .64, 1), opacity .12s ease;
+}
+input[type="checkbox"]:not([role="switch"]):checked { background: var(--color-accent); border-color: var(--color-accent); animation: check-pop .28s ease; }
+input[type="checkbox"]:not([role="switch"]):checked::after { transform: rotate(45deg) scale(1); opacity: 1; }
+input[type="checkbox"]:not([role="switch"]):disabled { opacity: .5; cursor: not-allowed; }
+@keyframes check-pop { 0% { transform: scale(1); } 40% { transform: scale(.82); } 100% { transform: scale(1); } }

@@ -1,6 +1,18 @@
-.feedback-inbox .feedback-list { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.5rem; }
-.feedback-inbox .feedback-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.5rem 0; border-top: 1px solid var(--color-line); }
-.feedback-inbox .feedback-title { font-weight: 600; overflow-wrap: anywhere; }
-.feedback-inbox .feedback-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
-.feedback-inbox details { margin-top: 0.75rem; }
+.feedback-inbox { padding: 22px 24px; margin-bottom: 18px; }
+.feedback-inbox > .muted { margin-top: 6px; }
+.feedback-inbox .feedback-list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; }
+.feedback-inbox .feedback-list li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--color-line-soft); }
+.feedback-inbox .feedback-title { flex: 1 1 auto; min-width: 0; font-size: var(--text-md); font-weight: var(--weight-medium); color: var(--color-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.feedback-inbox .feedback-actions { display: flex; flex: none; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
+.feedback-inbox .feedback-actions .chat-link { margin-left: 6px; color: var(--color-muted); }
+.feedback-inbox .feedback-actions .api-error { margin: 0; padding: 4px 10px; font-size: var(--text-sm); }
+.feedback-inbox details { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--color-line-soft); }
+.feedback-inbox summary { cursor: pointer; font-size: var(--text-md); font-weight: var(--weight-medium); color: var(--color-ink); }
 .chat-list .chat-feedback-dot { display: inline-block; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--color-accent); margin-left: 0.35rem; flex: none; }
+
+@media (max-width: 700px) {
+  .feedback-inbox { padding: 18px 16px; }
+  .feedback-inbox .feedback-list li { flex-direction: column; align-items: stretch; gap: 8px; }
+  .feedback-inbox .feedback-title { white-space: normal; }
+  .feedback-inbox .feedback-actions { justify-content: flex-start; }
+}

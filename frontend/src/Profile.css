@@ -8,7 +8,7 @@
 .profile-card-settings { padding: 24px; margin: 24px 0; }
 .profile-card-settings > p { margin-top: 14px; color: var(--color-muted); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
 /* The rule above also reaches the card's eyebrow: muted in light, the usual label colour in dark. */
-.profile-card-settings > .eyebrow { color: var(--settings-eyebrow-ink); }
+.profile-card-settings > .eyebrow { margin: 0 0 8px; color: var(--settings-eyebrow-ink); font-size: var(--text-xs); line-height: 1.4; }
 .profile-card-settings h2 { overflow-wrap: anywhere; }
 .settings-switch { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 22px 0; border-top: 1px solid var(--color-line); }
 .settings-switch strong { display: block; font-size: 14px; }

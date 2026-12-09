@@ -72,3 +72,18 @@ test('with tasks but no request-quality assessment it says so instead of the tou
   await expect(section.getByText('of 5 tasks so far')).toHaveCount(0)
   await expect(section.locator('[data-pattern="model_switching"]')).toBeVisible()
 })
+
+test('analysed tasks without enough scores keep the tour instead of an empty radar', async ({ page }) => {
+  const one = { level: null, level_raw: null, tasks: 1, confidence: null, confidence_reasons: ['few_tasks'] }
+  await page.route('**/api/progress/indicators**', route => route.fulfill({ json: {
+    version: 'learning-engine-2', tasks: 8, overall_level: null, overall_level_raw: null,
+    dimensions: Object.fromEntries(['objective', 'context', 'constraints', 'risks', 'ambiguity', 'success_criteria', 'audience_format'].map(name => [name, one])),
+    patterns: [], range: { last: null, days: null }, feedback: { answered: 3, solved: 3 }, assessed_tasks: 1, previous: null,
+  } }))
+  await signUp(page)
+  await goTo(page, 'My progress')
+  const section = page.locator('[data-my-learning]')
+  await expect(section.locator('[data-learning-tour]')).toContainText('You have 1 of 5 assessed tasks so far')
+  await expect(section.locator('[data-learning-radar]')).toHaveCount(0)
+  await expect(section.locator('[data-learning-table]')).toHaveCount(0)
+})

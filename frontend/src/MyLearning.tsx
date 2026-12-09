@@ -139,6 +139,9 @@ export function MyLearning() {
   if (!data) return null
   const { answered, solved } = data.feedback
   const assessed = data.assessed_tasks > 0
+  // Levels need MIN_TASKS scored tasks (the engine's MIN_LEVEL_TASKS), so the radar waits for
+  // assessed tasks, not just analysed ones: 8 analyses with 1 scored would show an empty radar.
+  const ready = data.assessed_tasks >= MIN_TASKS
   const improve = data.patterns.filter(p => p.kind === 'improve')
   const positive = data.patterns.filter(p => p.kind === 'positive')
   return (
@@ -174,7 +177,7 @@ export function MyLearning() {
           <h3>How you describe tasks is not assessed yet</h3>
           <p>The assessment of request quality (objective, context, success criteria…) is not switched on in this version, so there are no levels yet. Your patterns about model choices and chats still appear below.</p>
         </div>
-      ) : data.tasks < MIN_TASKS ? (
+      ) : !ready ? (
         <div className="learning-tour" data-learning-tour="">
           <h3>Your learning profile is on its way</h3>
           <p>After {MIN_TASKS} analysed tasks, this section shows:</p>
@@ -183,7 +186,9 @@ export function MyLearning() {
             <li><strong>Patterns with their evidence</strong>, for example "you left out success criteria in 4 of your last 6 tasks".</li>
             <li><strong>Your level and its trend</strong>, always compared with yourself, never with other people.</li>
           </ol>
-          <p className="muted">You have {data.tasks} of {MIN_TASKS} tasks so far.</p>
+          <p className="muted" data-learning-count="">{data.tasks < MIN_TASKS
+            ? `You have ${data.tasks} of ${MIN_TASKS} tasks so far.`
+            : `You have ${data.assessed_tasks} of ${MIN_TASKS} assessed tasks so far. ${data.tasks - data.assessed_tasks} of your ${data.tasks} tasks have no quality scores yet.`}</p>
         </div>
       ) : (
         <div className="learning-body">
@@ -198,7 +203,7 @@ export function MyLearning() {
                   <tr key={name} data-learning-dimension={name}>
                     <th scope="row">{DIMENSION_LABELS[name]}</th>
                     <td>{item?.level ? `${LEVEL_NAMES[item.level]} ${trend(item.level, data.previous?.dimensions[name])}` : '—'}</td>
-                    <td>{item?.tasks ? `${item.tasks} tasks` : 'Not needed yet'}</td>
+                    <td>{item?.tasks ? `${item.tasks} ${item.tasks === 1 ? 'task' : 'tasks'}` : 'Not needed yet'}</td>
                     <td>{item?.confidence ? `${item.confidence}${item.confidence_reasons.length ? ` (${item.confidence_reasons.map(reason => CONFIDENCE_REASONS[reason] ?? reason).join(', ')})` : ''}` : '—'}</td>
                   </tr>
                 )

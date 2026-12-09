@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**AdaptAI · Version 1.0 · Last updated: 1 December 2026**
+**AdaptAI · Version 1.1 · Last updated: 6 December 2026**
 
 ## 1. Introduction
 
@@ -43,6 +43,7 @@ This policy explains what personal data AdaptAI processes, why, who receives it,
 | Prompt Coach setting | One on/off value | To remember whether you want the Prompt Coach. |
 | Prompt Coach use: for each task you ask it about, the mode (tips, edits or rewrite), how many points it worked on, whether you asked from the web app or VS Code, and whether you applied or dismissed the proposal | You ask the Prompt Coach for tips | To show in My progress, and to managers only as group totals (section 4.2), whether the Coach helps. No text is stored. |
 | Where each task was analysed: the web app or VS Code | Each analysis | To split your progress, and group totals, between the web app and the IDE. Taken from how you signed in (a personal API token means VS Code). |
+| Model calls linked to you: for each call AdaptAI makes to a model while you are signed in, a link to the call's record (model, tokens, timings), whether it came from the web app or VS Code, and which feature made it (analysis, Coach, Educator, chat, dispute, evaluation or other) | Each model call made while you are signed in | To show the managers of your groups the group's real tokens and estimated cost, only as group totals (section 4.2). No text is stored. |
 | Request-quality scores: seven scores (0, 1 or 2) for how you described a task, with a short code for each reason | Each analysis, when the request assessment is switched on | To show how your requests change over time and to give advice (section 4.1). No text is stored. |
 | Learning record: your levels and patterns (calculated from your scores and choices), the Educator hints you dismissed, your weekly goals, achievements, the tasks you removed from learning and whether learning is paused | While you use My progress | To show your progress and coach you. Levels and patterns are calculated when you open the page and are not decisions about you. |
 | Score disputes: the dimension, whether the score was raised, and the score before and after | You dispute a score | To record the outcome. The passage you point to is not stored. |
@@ -64,9 +65,11 @@ When you analyse a task, AdaptAI also scores seven parts of how the request is w
 An organisation has admins. A group has managers and members. You join a group through a single-use invite link that an admin gives you, and you can leave at any time.
 
 - **Totals.** Managers see group totals only: usage, estimated cost, resolved rate, how often recommendations are followed, and trends. A week or a group with fewer than five contributing members shows no numbers, and the groups of a manager are never compared below that size.
+- **Download.** Managers and admins can download the same totals as a CSV file, one row per week. The file holds no member names, emails, ids or text, and a week with fewer than five contributing members has no numbers in it.
 - **You, individually.** A manager sees your levels, radar and patterns only if you opt in for that group, on the Team page, with the switch **Share my learning with the managers of** your group. It is off until you turn it on. The individual view exists only where the project has switched it on; until then managers see group totals only. You can withdraw at any time, and the data is hidden from the next request. You always see exactly what your managers see about you.
 - **Never shown to managers:** the text of tasks, prompts, files, code or chats, or your Coach rewrites.
 - **Admins** can also switch pausing learning and starting over on or off for the groups of their organisation.
+- **Budgets.** Managers and admins can set a monthly budget for a group, in euros, tokens or both. The group's page then shows this month's spend against it, and its managers see a notice when the spend nears or passes the budget. The spend is a group total under the same five-member rule; the budget stores numbers only, nothing about any one person.
 - Deleting your account removes your memberships, consents and invites.
 
 ### 4.3 The VS Code extension
@@ -112,6 +115,7 @@ Some model providers are located outside the European Economic Area, most common
 - **Account and usage data** is kept until you delete it or delete your account. Inactive accounts are not deleted automatically at present. If we introduce automatic deletion of inactive accounts (we expect 24 months without use), we will email you before deleting anything and update this policy first.
 - **Request fingerprints** (section 4) are deleted 24 hours after the analysis. **Invite links** expire after at most 30 days and are shown only once.
 - **Learning data** (scores, disputes, goals, hints) is kept until you press **Start over**, delete the task or delete your account.
+- **Model calls linked to you** are kept until you delete your usage history or your account. The record of the call itself (model, tokens, timings) stays, with nothing that links it to you.
 - **Account deletion** removes your account and all data linked to it from the live database straight away.
 - **Backups and exports.** Deleting data removes it from the live database. Database or provider backups, and copies you have exported yourself, may still contain earlier data until they expire under the provider's schedule. We do not promise erasure from backups.
 

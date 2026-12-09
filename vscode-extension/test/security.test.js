@@ -183,6 +183,26 @@ test('a token saved by version 0.2.0 (no origin) is bound to the address in use'
   }
 })
 
+test('fix_16 a password sign-in answers policy only when the backend refuses the token for the Privacy Policy', async () => {
+  for (const [status, body, policy] of [[403, { detail: 'policy_acceptance_required' }, true], [404, {}, undefined], [403, { detail: 'other' }, undefined], [201, { token: 'adaptai_pat_' + 'n'.repeat(43), id: 't' }, undefined]]) {
+    const server = await stub((request, response) => {
+      if (request.url === '/api/auth/login') return json(response, { id: '1', email: 'a@example.com' })
+      if (request.url === '/api/tokens') return json(response, body, status)
+      json(response, {}, 404)
+    })
+    try {
+      config.backendUrl = server.url
+      const backend = new Backend(secretStore())
+      await backend.load()
+      const result = await backend.signInWithPassword('a@example.com', 'a-long-password-1')
+      assert.equal(result.policy, policy, `${status} ${JSON.stringify(body)}`)
+      assert.equal(result.auth, status === 201 ? 'token' : 'cookie')
+    } finally {
+      await server.close()
+    }
+  }
+})
+
 test('signing in to a new backend drops the credentials of the old one', async () => {
   const a = await stub((request, response) => json(response, { email: 'a@example.com' }))
   const b = await stub((request, response) => {

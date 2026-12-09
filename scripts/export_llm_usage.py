@@ -18,8 +18,8 @@ def export(store, output):
             for row in db.execute(
                 "SELECT id,provider,model,operation,status,created_at,finished_at,"
                 "wait_ms,duration_ms,"
-                "input_tokens,output_tokens,total_tokens,usage_status,error_code FROM llm_calls "
-                "ORDER BY created_at,id"
+                "input_tokens,output_tokens,total_tokens,usage_status,error_code,"
+                "first_output_ms FROM llm_calls ORDER BY created_at,id"
             )
         ]
     for row in rows:
@@ -27,7 +27,7 @@ def export(store, output):
             row[field] = row[field].isoformat() if row[field] is not None else None
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(
-        json.dumps({"format": "llm-calls-1", "calls": rows}, indent=2) + "\n", encoding="utf-8"
+        json.dumps({"format": "llm-calls-2", "calls": rows}, indent=2) + "\n", encoding="utf-8"
     )
     return len(rows)
 

@@ -6,8 +6,9 @@ only if they joined the group before that week started (ADR-016 rule 7). Removed
 the group, so they are in no new aggregate. Totals add up the weeks that are shown, never the
 suppressed ones, so a total cannot be used to recover a hidden week.
 
-Only admins of the organisation and managers of the group can open it. The data comes from a
-source (``app.team_data.MockSource`` until the WS1 gateway and WS4 events exist).
+Only admins of the organisation and managers of the group can open it. Tokens and cost of a real
+organisation come from the I2 ledger and its owners (``app.team_usage.StoredUsage``); a demo
+organisation stays synthetic (``app.team_data.MockSource``).
 """
 
 from __future__ import annotations
@@ -20,7 +21,9 @@ from fastapi import APIRouter, FastAPI, Query, Response
 from app.accounts import AuthenticatedUser
 from app.storage import Storage
 from app.team_data import MockSource
+from app.team_export import csv_response
 from app.team_learning import group_learning, stored_events
+from app.team_usage import StoredUsage
 from app.teams import ADMIN, MANAGER, managed_groups, members_of, require_group
 
 MIN_GROUP_SIZE = 5
@@ -146,10 +149,17 @@ def dashboard(
     }
 
 
-def install_team_dashboard(app: FastAPI, store: Storage, source=None, clock=None) -> None:
-    """``source`` gives the token and cost records (mock until WS1's C1). Real organisations
-    read choices, feedback and request quality from the stored data; demo ones stay all mock."""
+def install_team_dashboard(
+    app: FastAPI, store: Storage, source=None, clock=None, usage_source=None
+) -> None:
+    """``source`` gives the synthetic records of demo organisations; ``usage_source`` the real
+    token and cost records (C1) of the others, which also read choices, feedback and request
+    quality from the stored data."""
     source = source or MockSource()
+    usage_source = usage_source or StoredUsage(store)
+    # T6 budgets read the same sources (app.team_budget): synthetic for demo organisations,
+    # the stored C1 records for the others.
+    app.state.team_usage_sources = {"demo": source, "real": usage_source}
     clock = clock or (lambda: datetime.now(UTC).date())
     router = APIRouter(prefix="/api")
 
@@ -157,12 +167,12 @@ def install_team_dashboard(app: FastAPI, store: Storage, source=None, clock=None
         today = clock()
         starts = week_starts(today, weeks)
         ids = [m["user_id"] for m in members]
-        usage, events = source.records(ids, starts[0], today)
+        usage, events = (source if demo else usage_source).records(ids, starts[0], today)
         if not demo:
             events = stored_events(store, ids, starts[0], today)
         return {
             "source": source.name if demo else "stored",
-            "usage_source": source.name,
+            "usage_source": source.name if demo else usage_source.name,
             **dashboard(members, usage, events, today, weeks, stored=not demo),
         }
 
@@ -223,7 +233,10 @@ def install_team_dashboard(app: FastAPI, store: Storage, source=None, clock=None
                 }
             )
         return {
-            "usage_source": source.name,
+            # Each group carries its own source; this one drives the "synthetic tokens" note.
+            "usage_source": (
+                usage_source.name if any(not demo for _, _, demo in groups) else source.name
+            ),
             "min_group_size": MIN_GROUP_SIZE,
             "weeks": weeks,
             "groups": result,
@@ -245,5 +258,15 @@ def install_team_dashboard(app: FastAPI, store: Storage, source=None, clock=None
             "group": {"id": group["id"], "name": group["name"]},
             **figures_for(members, weeks, demo),
         }
+
+    @router.get("/groups/{group_id}/dashboard.csv")
+    def group_dashboard_csv(
+        group_id: str,
+        response: Response,
+        user: AuthenticatedUser,
+        weeks: int = Query(default=4, ge=1, le=MAX_WEEKS),
+    ):
+        """T5: the dashboard above as a CSV file, same checks and same figures."""
+        return csv_response(group_dashboard(group_id, response, user, weeks))
 
     app.include_router(router)

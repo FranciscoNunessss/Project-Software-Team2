@@ -140,7 +140,7 @@ subtracted from each other. ADR-016 does not cover overlapping groups; to be dec
 ## Not done yet
 
 T2 on stored data, TL1 to TL5 and the web/IDE split: see the next section.
-M5 to M7 run after the AI freeze. T5 and T6 (Plus) are not started.
+M5 to M7 run after the AI freeze. T5 (Plus) is done and T6 (Plus) is described, see their sections below.
 
 # WS3: T2 on stored data, TL1 to TL5 and the web/IDE split
 
@@ -153,7 +153,7 @@ them blocking:
 |---|---|
 | WS4 decides on TL0 and TL0b | Keep `app.team_learning`, or swap `group_learning` and `stored_events` for WS4's |
 | WS4 E0b (migration 014) merges | Nothing: `analyses.surface` and `coach_uses.accepted` are read once they exist; check the names |
-| WS1 I2 (C1 records) merges | Replace `MockSource` as the token and cost source |
+| WS1 I2 (C1 records) merges | Done: see "T2 tokens and cost from the I2 ledger" below |
 | Later | Frozen weekly snapshots (ADR-016 rule 7) |
 
 `017_team_goals.sql` leaves 016 free for the privacy migration (P2).
@@ -166,3 +166,109 @@ Demo: `scripts/seed_demo.py` also stores 12 analysed tasks per synthetic member 
 feedback; no text) over the last 4 closed weeks, so Engineering and Support show the learning panels
 and Interns does not. Tests: `backend/tests/test_team_learning.py`, `backend/tests/test_seed_demo.py`,
 `e2e/team-learning.spec.ts` (seeds the demo into the e2e schema, `E2E_SCHEMA`).
+
+# WS3 T5 (Plus): CSV export of the group dashboard
+
+Prepared with AI assistance (Claude, Anthropic); human review pending.
+
+`GET /api/groups/{id}/dashboard.csv?weeks=4|8|12` returns the dashboard of that group and period as
+`text/csv` (UTF-8, `\r\n` lines, `Cache-Control: no-store`). The **Export CSV** button on the group
+dashboard downloads it. The file name carries the group and the dates, e.g.
+`adaptai-engineering-2026-11-16-to-2026-12-06.csv` (ASCII `filename`, plus the exact name in
+`filename*`).
+
+Same rules as the dashboard, because the route reuses it (`app.team_export` only writes the body):
+
+- Only managers of the group and organisation admins (member 403, outsider 404).
+- One row per week, then one `total` row. A week with fewer than 5 contributors keeps its row with
+  `enough_members` false and empty figures; a figure that needs 5 people of its own is empty too.
+  A group below 5 members gets no number and no total. The total adds only the weeks shown.
+- Aggregates only: no member, email, task or request text. The group name is only in the file name.
+
+Columns: `week_start, week_end, row (week | open week | total), enough_members, calls, tokens_in,
+tokens_out, est_cost_eur, tasks, acceptance_rate, over_sized_rate, under_sized_rate, feedback,
+resolved_rate, partly_rate, clear_rate, web_tasks, ide_tasks, source, usage_source,
+price_catalog_date`. Rates are percentages; `est_cost_eur` is estimated at catalog prices of
+`price_catalog_date`.
+
+Tests: `backend/tests/test_team_export.py` (shape, hidden weeks, group below 5, file name, roles,
+same figures as the dashboard, no text or member in the file, 12-week limit, CORS exposes the file
+name) and `e2e/team.spec.ts` (the button downloads the file; a member gets 403).
+
+# WS3: T2 tokens and cost from the I2 ledger
+
+The I2 ledger (`llm_calls`, migration 018, #114) is anonymous on purpose, so on its own it cannot
+say which group a call belongs to. Migration `021_llm_call_owners.sql` adds a separate table with,
+per call, the user, `web` or `ide` and the feature (`analysis`, `coach`, `educator`, `chat`,
+`dispute`, `evaluation`, `other`). Ids and codes only, never text; the ledger itself is unchanged.
+
+How a call gets its owner: `app.llm_owner.OwnerMiddleware` opens a holder for each HTTP request,
+with the feature taken from the path; `current_user` fills in the user and the surface (a personal
+API token is the IDE, as in E0b); `llm_runtime.Attempt` writes the owner with the ledger's first
+row, in the same transaction. Calls outside a signed-in request (scheduled jobs, evaluation
+scripts) have no owner and count for no group. Clearing the history deletes the user's owner
+rows; deleting the account deletes them through the foreign key. The ledger rows stay, anonymous.
+
+`app.team_usage.StoredUsage` turns owned calls into C1 records for the dashboard: provider-reported
+tokens (a missing count is 0, never estimated, and `usage_status` says so), estimated cost from the
+active catalogue (alias price, else card price; free and local models cost 0; a model not in the
+catalogue costs 0 and is marked `priced: false`), converted at 0.92 EUR per USD as before. Real
+organisations now answer `"usage_source": "stored"` and the "demo numbers" note disappears; demo
+organisations stay synthetic. Weeks before this change have no owners, so they show 0 tokens.
+
+Before merging: the Architecture Owner accepts the new stored data (it links calls to users, which
+I2 avoided), and the privacy policy (P1, ADR-005) mentions that usage is counted per person for the
+group figures. Tests: `backend/tests/test_team_usage.py`.
+
+# WS3 T6 (Plus): group budget alerts
+
+Prepared with AI assistance (Claude, Anthropic); human review pending.
+
+**Objective.** A manager keeps a group's monthly AI spend in check and is told on the Team page when
+it gets close to the limit or goes over.
+
+**Requirements.** A manager of the group or an admin of its organisation sets a monthly budget in
+estimated cost (EUR, the dashboard's currency) and/or tokens, with a warning threshold (80% by
+default, 1 to 100) (`PUT /api/groups/{id}/budget`, browser session only; `DELETE` removes it). The
+group dashboard shows the calendar month's spend against each limit and a state: within budget, near
+the budget (at or past the threshold), over budget (past the limit). The month resets on the 1st
+(UTC). `GET /api/teams/budget-alerts` lists the groups the caller runs that are near or over; the
+Team page shows them as notices. No email: AdaptAI has no notification channel.
+
+**Privacy (ADR-016).** Group totals only, and nothing at all, not even the state, unless at least
+k = 5 members used AdaptAI that month. A member's records count from the first full week after they
+joined; removed members leave the spend. Members and outsiders cannot read or set a budget (403/404).
+The table `group_budgets` (migration `020_group_budgets.sql`) holds the group id and numbers only;
+the spend is not stored.
+
+**Data source.** Spend is read from the same usage sources as the dashboard
+(`app.state.team_usage_sources`, set by `install_team_dashboard`), chosen per organisation: a demo
+organisation reads the synthetic `MockSource`; any other reads the stored C1 records
+(`app.team_usage.StoredUsage`, T2, migration 021), so a real group never gets a state or an alert
+from synthetic numbers. A real group with no owned calls this month shows no spend. Code: `backend/app/team_budget.py`,
+`frontend/src/TeamBudget.tsx`.
+
+**Scenarios and tests** (`backend/tests/test_team_budget.py`):
+
+| Given / When / Then | Test |
+|---|---|
+| 79.99% ok, 80% warning, 100% warning, past 100% over | `test_the_state_is_ok_below_the_threshold_warning_from_it_and_over_past_the_budget` |
+| Cost and token limits: the worst decides; custom threshold | `test_the_worst_of_the_cost_and_token_limits_decides_and_the_threshold_is_configurable` |
+| Month boundaries: 1st at 00:00, last month, future, new year | `test_the_month_starts_on_the_first_and_ignores_last_month_and_the_future`, `test_a_new_month_starts_from_zero` |
+| Late joiner counts from the first full week | `test_a_member_counts_only_from_the_first_full_week_after_joining` |
+| Fewer than 5 contributors: no spend, no state, no alert (privacy) | `test_fewer_than_k_contributors_in_the_month_give_no_figure`, `test_with_fewer_than_five_people_using_adaptai_nothing_is_shown_not_even_the_alert` |
+| No budget set: state "none", no alert | `test_without_a_budget_there_is_no_state_and_no_alert` |
+| Manager sets a budget and sees spend; default 80% | `test_a_manager_sets_a_budget_and_sees_spend_against_it`, `test_the_default_threshold_is_80_percent` |
+| Alert appears at the threshold and when over | `test_managers_get_an_alert_on_the_team_page_when_the_threshold_or_budget_is_crossed` |
+| Removed member leaves the spend | `test_a_removed_member_leaves_the_spend` |
+| Roles: manager/admin yes, member 403, outsider 404 | `test_only_managers_and_admins_read_or_set_a_budget` |
+| API token cannot change a budget (abuse) | `test_a_budget_change_needs_the_browser_session_not_an_api_token` |
+| Invalid values and extra text fields refused (error) | `test_invalid_budgets_are_refused` |
+| Numbers only in the table; cascade on group deletion | `test_the_budget_table_holds_numbers_only`, `test_deleting_the_group_deletes_its_budget` |
+| In the browser: set, over-budget state and meters, Team page notice, remove; Interns shows no spend | `e2e/team-budget.spec.ts` |
+
+Quota exhausted: not applicable (no LLM call).
+
+**Open points.** The plan says USD; the dashboard and the usage records give estimated cost in EUR,
+so the budget is in EUR to compare like with like. Two groups that differ by one person can still be
+subtracted from each other (same known limit as T4).

@@ -32,6 +32,54 @@ function safeRoute(route: string): string {
   return 'other'
 }
 
+/**
+ * I8: the first opening, measured once per activation from the start of activate().
+ * Always on because a capture cannot be started before activation; it stays in memory,
+ * holds only durations, a tab name and an outcome, and is shown by Show latency report.
+ */
+export type Startup = {
+  activatedMs?: number
+  viewResolvedMs?: number
+  pageReadyMs?: number
+  firstDataMs?: number
+  firstDataTab?: string
+  firstDataOutcome?: 'ok' | 'signedOut' | 'error'
+}
+type StartupStep = 'activated' | 'viewResolved' | 'pageReady'
+const stepField: Record<StartupStep, keyof Startup> = { activated: 'activatedMs', viewResolved: 'viewResolvedMs', pageReady: 'pageReadyMs' }
+let startupOrigin: number | undefined
+let startup: Startup = {}
+
+export function beginStartup(now = performance.now()): void {
+  startupOrigin = now
+  startup = {}
+}
+
+function sinceStartup(): number | undefined {
+  return startupOrigin === undefined ? undefined : Math.round((performance.now() - startupOrigin) * 10) / 10
+}
+
+/** Records a step the first time only; later views or reloads never overwrite it. */
+export function markStartup(step: StartupStep): void {
+  const field = stepField[step]
+  const ms = sinceStartup()
+  if (ms === undefined || startup[field] !== undefined) return
+  ;(startup as Record<string, unknown>)[field] = ms
+}
+
+/** The first time the panel receives content (or a signed-out / failure page) after opening. */
+export function markFirstData(tab: string, outcome: NonNullable<Startup['firstDataOutcome']>): void {
+  const ms = sinceStartup()
+  if (ms === undefined || startup.firstDataMs !== undefined || startup.viewResolvedMs === undefined) return
+  startup.firstDataMs = ms
+  startup.firstDataTab = tabs.has(tab) ? tab : 'other'
+  startup.firstDataOutcome = outcome
+}
+
+export function startupTimings(): Startup & { complete: boolean } {
+  return { ...startup, complete: startup.firstDataMs !== undefined }
+}
+
 /** Allocate a timer at entry, so overlapping requests can be reconstructed by sequence. */
 export function beginTiming(phase: Timing['phase'], route: string, method?: string): (outcome?: Timing['outcome'], status?: number) => void {
   if (!enabled) return () => undefined

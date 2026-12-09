@@ -606,7 +606,7 @@ def test_export_preserves_unknown_counts_and_rejects_untrusted_error_text(settin
     text = output.read_text()
     report = json.loads(text)
     saved = report["calls"][0]
-    assert report["format"] == "llm-calls-1"
+    assert report["format"] == "llm-calls-2"
     assert saved["input_tokens"] == 0 and saved["total_tokens"] is None
     assert saved["usage_status"] == "partial"
     assert saved["error_code"] == "provider_unavailable" and "PRIVATE" not in text
@@ -618,7 +618,7 @@ def test_empty_export_is_explicit_not_a_real_measurement(settings, tmp_path):
     module = manual_client("export_llm_usage")
     output = tmp_path / "empty.json"
     assert module.export(settings._usage_store, output) == 0
-    assert json.loads(output.read_text()) == {"format": "llm-calls-1", "calls": []}
+    assert json.loads(output.read_text()) == {"format": "llm-calls-2", "calls": []}
 
 
 def test_export_failure_never_prints_database_credentials(monkeypatch, capsys, tmp_path):

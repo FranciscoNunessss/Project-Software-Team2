@@ -197,6 +197,7 @@ def test_the_policy_covers_each_kind_of_data_the_current_product_stores():
         "Share my learning with the managers",
         "adaptai.projectContext",
         "never offers files that hold secrets",
+        "Model calls linked to you",
     ):
         assert phrase in POLICY, phrase
 

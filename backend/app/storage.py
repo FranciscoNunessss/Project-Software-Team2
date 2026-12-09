@@ -226,7 +226,18 @@ class Storage:
             self._secure_tables(db)
 
     def record_llm_call(
-        self, identifier, provider, model, operation, status, wait_ms, duration_ms, usage, error
+        self,
+        identifier,
+        provider,
+        model,
+        operation,
+        status,
+        wait_ms,
+        duration_ms,
+        usage,
+        error,
+        first_output_ms=None,
+        owner=None,
     ):
         """Independent transaction: accounting must survive a caller transaction rollback.
 
@@ -242,8 +253,9 @@ class Storage:
             db.execute(
                 """INSERT INTO llm_calls
                    (id,provider,model,operation,status,wait_ms,duration_ms,
-                    input_tokens,output_tokens,total_tokens,usage_status,error_code,finished_at)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
+                    input_tokens,output_tokens,total_tokens,usage_status,error_code,
+                    first_output_ms,finished_at)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
                            CASE WHEN %s IN ('queued','running') THEN NULL
                                 ELSE clock_timestamp() END)
                    ON CONFLICT (id) DO UPDATE SET
@@ -251,6 +263,7 @@ class Storage:
                      duration_ms=EXCLUDED.duration_ms,input_tokens=EXCLUDED.input_tokens,
                      output_tokens=EXCLUDED.output_tokens,total_tokens=EXCLUDED.total_tokens,
                      usage_status=EXCLUDED.usage_status,error_code=EXCLUDED.error_code,
+                     first_output_ms=EXCLUDED.first_output_ms,
                      finished_at=EXCLUDED.finished_at""",
                 (
                     identifier,
@@ -265,9 +278,25 @@ class Storage:
                     usage.get("total_tokens"),
                     usage_status,
                     error,
+                    first_output_ms,
                     status,
                 ),
             )
+            if owner is not None:
+                # WS3 T2 (migration 021): who the call was for, ids and codes only. Same
+                # transaction as the ledger row; a user deleted meanwhile simply gets no row.
+                db.execute(
+                    """INSERT INTO llm_call_owners(call_id,user_id,surface,feature)
+                       SELECT %s,%s,%s,%s WHERE EXISTS (SELECT 1 FROM users WHERE id=%s)
+                       ON CONFLICT (call_id) DO NOTHING""",
+                    (
+                        identifier,
+                        owner["user_id"],
+                        owner["surface"],
+                        owner["feature"],
+                        owner["user_id"],
+                    ),
+                )
 
     def install_module(self, statements):
         with self.connect() as db:

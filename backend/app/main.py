@@ -32,6 +32,7 @@ from app.learning_experience import (
     task_fingerprint,
 )
 from app.llm_config import ModelConfigurations, install_routes
+from app.llm_owner import OwnerMiddleware
 from app.models import AnalysisRequest, AnalysisResult, Decision
 from app.openrouter import CatalogueUnavailable, OpenRouterCatalogue, fetch_models
 from app.outcomes import install_outcomes, record_decision
@@ -53,6 +54,7 @@ from app.request_quality import stored_row as quality_row
 from app.request_quality import summary as quality_summary
 from app.retention import install_retention
 from app.storage import Storage, history_result, stored_result
+from app.team_budget import install_team_budget
 from app.team_consent import install_team_consent
 from app.team_dashboard import install_team_dashboard
 from app.team_goals import install_team_goals
@@ -167,7 +169,9 @@ def create_app(
             allow_credentials=False,
             allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
             allow_headers=["Authorization", "Content-Type", "Accept"],
+            expose_headers=["Content-Disposition"],  # file names of downloads (T5 CSV)
         )
+    app.add_middleware(OwnerMiddleware)  # WS3 T2: who each model call is for
     app.include_router(accounts_router)
     install_tokens(app, store)
     install_privacy(app, store)
@@ -178,6 +182,7 @@ def create_app(
     )
     install_teams(app, store)
     install_team_dashboard(app, store)
+    install_team_budget(app, store)
     install_team_goals(app, store)
     install_team_consent(app, store, settings.team_member_view)
     install_learning(app, store)
@@ -444,6 +449,8 @@ def create_app(
         with store.connect(user_id=user["id"]) as db:
             db.execute("DELETE FROM sessions WHERE user_id=%s", (user["id"],))
             db.execute("DELETE FROM coaching_reports WHERE user_id=%s", (user["id"],))
+            # WS3 T2: the link from the user to their model calls; the anonymous ledger stays.
+            db.execute("DELETE FROM llm_call_owners WHERE user_id=%s", (user["id"],))
         return {"status": "deleted"}
 
     def context_for(user_id: str):

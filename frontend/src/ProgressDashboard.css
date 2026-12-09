@@ -46,7 +46,7 @@
 .lesson details p { margin-top: 12px; }
 
 .progress-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.progress-metrics .card { padding: 24px; display: grid; gap: 12px; }
+.progress-metrics .card { padding: 24px; display: grid; gap: 12px; align-content: start; }
 .progress-metrics p { color: var(--color-muted); font-size: 13px; margin: 0; }
 .progress-metrics strong { font-size: 32px; letter-spacing: -.04em; }
 .progress-metrics span { color: var(--color-muted); font-size: 12px; line-height: 1.6; }

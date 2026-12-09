@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-09T21:14:05.003Z",
+  "generatedAt": "2026-12-09T21:30:15.413Z",
   "date": "2026-12-09",
   "repo": "FranciscoNunessss/Project-Software-Team2",
   "branch": "develop",
@@ -131,12 +131,12 @@
       "updated": "2026-11-18",
       "source": "manual",
       "provisional": {
-        "value": 81.5,
+        "value": 77.8,
         "unit": "%",
         "label": "Task levels matching the team labels (not an outside review)",
-        "note": "27 labelled levels in 8 analyses; openai/gpt-oss-20b, task set 1 (subset), 2026-12-06. The outside blind review is still needed for KR1.1.",
-        "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/actions/runs/47710980232",
-        "updated": "2026-12-06"
+        "note": "27 labelled levels in 8 analyses; openai/gpt-oss-20b, task set 1 (subset), 2026-12-09. The outside blind review is still needed for KR1.1.",
+        "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/actions/runs/48404658353",
+        "updated": "2026-12-09"
       },
       "evidence": [
         {
@@ -174,12 +174,12 @@
       "updated": "2026-11-18",
       "source": "manual",
       "provisional": {
-        "value": 89.8,
+        "value": 65,
         "unit": "% of top-tier cost",
         "label": "Recommended vs top model, priced on a real run",
-        "note": "8 tasks; openai/gpt-oss-20b, task set 1 (subset), 2026-12-06; prices from catalogue-2.1, top model claude-sonnet-5-5. Same token counts on both sides, taken from the analysis (the answers were not run), with no review penalty.",
-        "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/actions/runs/47710980232",
-        "updated": "2026-12-06"
+        "note": "8 tasks; openai/gpt-oss-20b, task set 1 (subset), 2026-12-09; prices from catalogue-2.1, top model claude-sonnet-5-5. Same token counts on both sides, taken from the analysis (the answers were not run), with no review penalty.",
+        "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/actions/runs/48404658353",
+        "updated": "2026-12-09"
       },
       "evidence": []
     },
@@ -453,15 +453,15 @@
       "progress": 33.3,
       "expected": 100,
       "status": "behind",
-      "note": "1 of 3 process changes closed within 14 days. Source: the ClickUp export of 2026-12-02.",
+      "note": "1 of 3 process changes closed within 14 days. Source: ClickUp.",
       "updated": "2026-12-09",
       "source": "auto",
       "evidence": [
         {
           "kind": "link",
-          "title": "Plan-first delivery flow (PD-43)",
-          "url": "https://app.clickup.com/t/869fpr9mf",
-          "meta": "closed 2026-11-16 (5 days)"
+          "title": "PROC-11 · An approval carries at least one review comment; agent merges recorded",
+          "url": "https://app.clickup.com/t/1an3cktajvd",
+          "meta": "open since 2026-11-18"
         },
         {
           "kind": "link",
@@ -471,9 +471,9 @@
         },
         {
           "kind": "link",
-          "title": "PROC-11 · An approval carries at least one review comment; agent merges recorded",
-          "url": "https://app.clickup.com/t/1an3cktajvd",
-          "meta": "open since 2026-11-18"
+          "title": "Plan-first delivery flow (PD-43)",
+          "url": "https://app.clickup.com/t/869fpr9mf",
+          "meta": "closed 2026-11-16 (5 days)"
         }
       ]
     },

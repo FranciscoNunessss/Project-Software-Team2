@@ -649,11 +649,13 @@ Requirements for the cards of the plan "What Remains". The tasks that change wha
 
 | Id | Requirement |
 |---|---|
-| PRG-01 | The Progress tab shows three numbers (estimated savings, tasks solved, level with its trend) in the web app's words, the radar of the 7 dimensions with a text table, the weekly goal and the latest pattern with its sentence. Savings say "Not measured yet" until the backend measures them. |
+| PRG-01 | The Progress tab shows three numbers (estimated savings, tasks solved, level with its trend) in the web app's words, the radar of the 7 dimensions with a text table, the weekly goal and the latest pattern with its sentence. Savings say "Not measured yet" until the backend measures them (`GET /api/progress/savings`, see [metrics.md](metrics.md)). |
 | PRG-02 | A filter chooses all tasks or IDE tasks. IDE tasks are shown only when the backend says it filtered (`range.surface` is `ide`); otherwise the page says the server cannot filter yet and shows no number as if it were filtered. |
+| PRG-06 | A solved rate is written as a percentage only from 5 tasks; below that the counts are shown. A saving is written only when the server says it measured one, with the reference model and the price date. |
 | PRG-03 | Tasks without feedback are listed and can be answered there (solved, solved after refining, not solved with a reason, skip). When the list cannot be read, the page says so and shows no count and no "nothing is waiting"; the same holds for the figures, which say whether the server lacks them (404 or 405) or they could not be loaded. |
 | PRG-04 | A link opens the web app. |
 | PRG-05 | In the analysis panel, a dimension scored Missing or Partial can be disputed with a passage of the request, when the request is still in this window and the score is below its ceiling. The page shows the outcome. A passage of several lines is found whatever the line endings of the file, and is sent as the request writes it. An external model asks for consent first. |
+| CHK-01 | **Try it yourself** on a model: nothing is sent before **Start**; each answer is judged before the automatic verdict is shown; closing a dialog stops the check; the result is described as a first impression, not a measurement. |
 
 **One side panel (VIEW, task UX1).**
 
@@ -697,7 +699,8 @@ Requirements for the cards of the plan "What Remains". The tasks that change wha
 * E0: the endpoint it calls (task E0b, WS4) is in `develop` since #110, so Apply and Dismiss are recorded
   there. The Coach's **Use this text** button in the page reports nothing; the card names the diff.
 * E5: the changed Coach prompt has not been evaluated on the production model.
-* L18: the backend ignores `?surface=ide`, so the IDE filter says it cannot filter yet. Dimensions,
+* L18: a backend without the `surface` filter ignores `?surface=ide`, so the IDE says it cannot filter.
+  A task counts as IDE only when it was made with a personal API token. Dimensions,
   levels and disputes stay empty while the active rubric is 2.0. The weekly goal is shown but not changed,
   is hidden under the IDE filter, and patterns carry no date.
 * Team: read only by design (writes need the browser session). The web app opens at its first page, not at

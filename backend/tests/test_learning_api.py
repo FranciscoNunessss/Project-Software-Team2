@@ -221,3 +221,53 @@ def test_range_counts_only_counted_tasks_and_reports_feedback_in_range(app):
     assert body["tasks"] == 5
     assert body["feedback"] == {"answered": 2, "solved": 1}
     assert body["assessed_tasks"] == 0
+
+
+def from_ide(app, analyses):
+    with app.state.storage.connect() as db:
+        for item in analyses:
+            db.execute("UPDATE analyses SET surface='ide' WHERE id=%s", (item["id"],))
+
+
+def test_surface_filter_counts_only_the_tasks_from_there(app):
+    client = account(TestClient(app))
+    web = [analyse(client) for _ in range(3)]
+    ide = [analyse(client) for _ in range(2)]
+    from_ide(app, ide)
+    feedback(client, web[0])
+    feedback(client, ide[0], outcome="not_resolved")
+
+    def indicators(query=""):
+        return client.get(f"/api/progress/indicators{query}").json()
+
+    everything = indicators()
+    assert everything["tasks"] == 5 and "surface" not in everything["range"]
+    only_ide, only_web = indicators("?surface=ide"), indicators("?surface=web")
+    assert only_ide["tasks"] == 2 and only_ide["range"]["surface"] == "ide"
+    assert only_ide["feedback"] == {"answered": 1, "solved": 0}
+    assert only_ide["overall_level"] is None
+    assert only_web["tasks"] == 3 and only_web["feedback"] == {"answered": 1, "solved": 1}
+
+
+def test_surface_filter_applies_before_the_range(app):
+    client = account(TestClient(app))
+    ide = [analyse(client) for _ in range(5)]
+    from_ide(app, ide)
+    for _ in range(5):
+        analyse(client)
+    body = client.get("/api/progress/indicators?surface=ide&last=5").json()
+    assert body["tasks"] == 5 and body["range"] == {"last": 5, "days": None, "surface": "ide"}
+
+
+def test_surface_filter_leaves_out_excluded_tasks_and_other_users(app):
+    alice, bob = account(TestClient(app)), account(TestClient(app), "bob@example.com")
+    mine = [analyse(alice) for _ in range(2)]
+    from_ide(app, mine + [analyse(bob)])
+    assert alice.put(f"/api/analyses/{mine[0]['id']}/exclusion").status_code == 200
+    assert alice.get("/api/progress/indicators?surface=ide").json()["tasks"] == 1
+    assert alice.get("/api/progress/indicators?surface=web").json()["tasks"] == 0
+
+
+def test_surface_filter_rejects_an_unknown_value(app):
+    client = account(TestClient(app))
+    assert client.get("/api/progress/indicators?surface=phone").status_code == 422

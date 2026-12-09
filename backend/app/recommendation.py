@@ -406,6 +406,18 @@ def recommend(
             )
     if chosen.status != "covers":
         provisional = True
+    if chosen.status == "short":
+        tied = sorted(
+            item.card.name
+            for item in eligible
+            if item is not chosen
+            and all(item.card.level(name) == chosen.card.level(name) for name in CAPABILITIES)
+        )
+        if tied:
+            notes.append(
+                f"{chosen.card.name} and {', '.join(tied)} are rated the same, so price decided "
+                "between them. Only measuring them can tell them apart."
+            )
     notes.extend(extra_rules(needs))
     if illustrative:
         notes.append(

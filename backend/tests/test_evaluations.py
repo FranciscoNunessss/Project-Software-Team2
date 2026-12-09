@@ -223,6 +223,21 @@ def test_too_many_failed_calls_discard_the_run(no_arena):
     assert by_model(client)[GROQ]["levels_source"] is None
 
 
+def test_empty_answers_are_errors_of_the_run_not_wrong_answers(no_arena):
+    class Silent(FakeModel):
+        async def ainvoke(self, messages):
+            return Reply("")
+
+    app = make_app()
+    client = account(app)
+    by_model(client)
+    finished = drain(app, Silent())
+    # Not a provider refusal, and no level 1 for a model that never answered.
+    assert finished[0]["status"] == "failed" and finished[0]["failure"] == "too_many_failed_calls"
+    assert finished[0]["errors"] == finished[0]["progress"]
+    assert by_model(client)[GROQ]["levels_source"] is None
+
+
 # 8. rate limits are retried
 def test_rate_limits_are_retried_and_the_run_finishes():
     class Limited(FakeModel):

@@ -31,7 +31,7 @@ test('prg_01 three numbers, the radar with its table, the weekly goal and the la
   const view = learningView('all', INDICATORS, GOAL, INBOX)
   assert.deepEqual(view.numbers.map(n => [n.label, n.value]), [
     ['Estimated savings', 'Not measured yet'],
-    ['Tasks solved', '75%'],
+    ['Tasks solved', '3 of 4'],
     ['Level', 'Proficient ↑'],
   ])
   assert.match(view.numbers[1].sub, /3 of 4 tasks with feedback/)
@@ -298,4 +298,17 @@ test('prg_05 the backend refusals are said in words', async () => {
   await dash.handle({ type: 'dispute', id: 'a4', dimension: 'context' })
   assert.match(posted.findLast(m => m.type === 'toast').text, /limit of disputes for today/)
   assert.equal(analyser.results.get('a4').disputes, undefined)
+})
+
+test('prg_06 a saving is written only when the server measured it, and a rate only from 5 tasks', () => {
+  const numbers = (savings, feedback = INDICATORS.feedback) =>
+    learningView('all', { ...INDICATORS, feedback }, GOAL, INBOX, {}, savings).numbers
+  assert.equal(numbers(undefined)[0].value, 'Not measured yet')
+  assert.equal(numbers({ status: 'off' })[0].value, 'Not measured yet')
+  assert.match(numbers({ status: 'incomplete', unpriced: 1, calls: 6 })[0].sub, /1 of 6 calls/)
+  const measured = numbers({ status: 'measured', calls: 6, ratio_percent: 12.5, cost_usd: 0.01, top_cost_usd: 0.08, reference_model: 'top', prices_observed_on: '2026-11-06' })[0]
+  assert.equal(measured.value, '87.5%')
+  assert.match(measured.sub, /catalogue prices of 2026-11-06, not what you paid/)
+  assert.equal(numbers({ status: 'measured', calls: 6, ratio_percent: 110, cost_usd: 1, top_cost_usd: 0.9 })[0].value, 'None: 10% dearer')
+  assert.equal(numbers(undefined, { answered: 5, solved: 4 })[1].value, '80%')
 })

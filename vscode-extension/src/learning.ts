@@ -104,8 +104,30 @@ function trend(now: Level, before: Level | undefined): string {
 
 const isIndicators = (value: Partial<Indicators> | undefined): value is Indicators => Boolean(value && value.dimensions && Array.isArray(value.patterns) && value.feedback)
 
+/** GET /api/progress/savings (FR-30). Absent from a server that does not have it. */
+export type Savings = {
+  status: 'off' | 'unavailable' | 'not_enough' | 'incomplete' | 'measured'
+  calls?: number; unpriced?: number; min_calls?: number; reference_model?: string; prices_observed_on?: string
+  ratio_percent?: number | null; cost_usd?: number | null; top_cost_usd?: number | null
+}
+const MIN_RATE_TASKS = 5
+
+/** The same words as the web app; a figure only when the server measured one. */
+export function savingsNumber(data: Savings | undefined): { label: string; value: string; sub: string } {
+  const label = 'Estimated savings'
+  const none = (sub: string) => ({ label, value: 'Not measured yet', sub })
+  if (data?.status === 'unavailable') return none('The price reference does not match the catalogue, so nothing is claimed.')
+  if (data?.status === 'not_enough') return none(`After ${data.min_calls} model calls with token counts. You have ${data.calls}.`)
+  if (data?.status === 'incomplete') return none(`${data.unpriced} of ${data.calls} calls have no token count or no price, so no figure is shown.`)
+  if (data?.status === 'measured' && typeof data.ratio_percent === 'number') {
+    const saved = Math.round((100 - data.ratio_percent) * 10) / 10
+    return { label, value: saved >= 0 ? `${saved}%` : `None: ${-saved}% dearer`, sub: `${data.calls} calls: US$${data.cost_usd?.toFixed(4)} against US$${data.top_cost_usd?.toFixed(4)} on ${data.reference_model} with the same tokens. Estimated at catalogue prices of ${data.prices_observed_on}, not what you paid; answer quality is not checked.` }
+  }
+  return none('Not switched on for this server. Until then no saving is claimed.')
+}
+
 /** What the Progress tab shows (PRG-01 to PRG-03). A figure the backend did not give is never made up. */
-export function learningView(surface: Surface, indicators: Partial<Indicators> | undefined, goal: Partial<WeeklyGoal> | undefined, inbox: Partial<Inbox> | undefined, unread: Unread = {}): LearningView {
+export function learningView(surface: Surface, indicators: Partial<Indicators> | undefined, goal: Partial<WeeklyGoal> | undefined, inbox: Partial<Inbox> | undefined, unread: Unread = {}, savings?: Savings): LearningView {
   const listed = Array.isArray(inbox?.pending)
   const pending = (inbox?.pending ?? []).map(item => ({ id: item.analysis_id, title: item.title || 'Untitled task', when: item.created_at }))
   // PRG-03: a list that was not read is not an empty one.
@@ -124,10 +146,10 @@ export function learningView(surface: Surface, indicators: Partial<Indicators> |
   }
   const { answered, solved } = indicators.feedback
   view.numbers = [
-    { label: 'Estimated savings', value: 'Not measured yet', sub: 'Needs the token counts of each call (usage metering). Until then no saving is claimed.' },
+    savingsNumber(savings),
     {
       label: 'Tasks solved',
-      value: answered > 0 ? `${Math.round((100 * solved) / answered)}%` : '—',
+      value: answered >= MIN_RATE_TASKS ? `${Math.round((100 * solved) / answered)}%` : answered > 0 ? `${solved} of ${answered}` : '—',
       sub: answered > 0 ? `${solved} of ${answered} tasks with feedback` : 'Answer "Did it solve it?" to see this.',
     },
     {

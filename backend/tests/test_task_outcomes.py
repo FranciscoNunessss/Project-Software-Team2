@@ -162,6 +162,10 @@ def test_followed_is_yes_or_no_from_the_model_actually_used(monkeypatch):
     summary = client.get("/api/progress/outcomes").json()
     assert summary["followed"] == 1
     assert summary["solved_rate_following"] == 100 and summary["solved_rate_not_following"] == 50
+    # The sample behind each rate, so a screen can hold back a rate from too few tasks.
+    assert (summary["solved_following"], summary["followed"]) == (1, 1)
+    assert (summary["solved_not_following"], summary["not_followed"]) == (1, 2)
+    assert summary["min_rate_tasks"] == 5
     names = {item["model"] for item in summary["by_model"]}
     assert names == {"large", "small", "openrouter · some/other-model"}
 

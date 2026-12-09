@@ -14,6 +14,13 @@ export function TaskOutcomes() {
   }, [])
   if (!data) return null
   const solved = data.resolved + data.resolved_with_refinement
+  const min = data.min_rate_tasks ?? 5
+  // A rate from one or two tasks says nothing: below the minimum only the count is shown.
+  const rate = (hits: number | undefined, of: number | undefined, percent: number | null) =>
+    hits === undefined || of === undefined ? (percent === null ? 'n/a' : `${percent}%`)
+      : of === 0 ? 'No tasks yet'
+      : of < min ? `${hits} of ${of} (too few for a rate)`
+      : `${percent}% (${hits} of ${of})`
   return (
     <section className="card task-outcomes" aria-labelledby="outcomes-title" data-task-outcomes="">
       <div className="card-heading"><div><p className="eyebrow">Feedback</p><h2 id="outcomes-title">Your solved tasks</h2></div></div>
@@ -25,8 +32,8 @@ export function TaskOutcomes() {
             <div><dt>Solved</dt><dd>{solved} of {data.tasks}</dd></div>
             <div><dt>After refining</dt><dd>{data.resolved_with_refinement}</dd></div>
             <div><dt>Followed the recommendation</dt><dd>{data.followed} of {data.tasks}</dd></div>
-            <div><dt>Solved when following it</dt><dd>{data.solved_rate_following === null ? 'n/a' : `${data.solved_rate_following}%`}</dd></div>
-            <div><dt>Solved with another model</dt><dd>{data.solved_rate_not_following === null ? 'n/a' : `${data.solved_rate_not_following}%`}</dd></div>
+            <div><dt>Solved when following it</dt><dd>{rate(data.solved_following, data.followed, data.solved_rate_following)}</dd></div>
+            <div><dt>Solved with another model</dt><dd>{rate(data.solved_not_following, data.not_followed, data.solved_rate_not_following)}</dd></div>
             <div><dt>Answers per task</dt><dd>{data.mean_turns ?? 'n/a'}</dd></div>
           </dl>
           {data.by_model.length > 0 && (

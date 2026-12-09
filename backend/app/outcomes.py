@@ -218,6 +218,30 @@ def outcome_summary(store: Storage, user_id: str) -> dict:
     }
 
 
+# Below this many answered tasks a rate is not shown, only the count (as for a learning level).
+MIN_RATE_TASKS = 5
+
+
+def outcome_samples(store: Storage, user_id: str) -> dict:
+    """How many tasks are behind each rate of ``outcome_summary``."""
+    with store.connect() as db:
+        rows = db.execute(
+            "SELECT followed_recommendation AS followed,count(*) AS tasks,"
+            "count(*) FILTER (WHERE outcome IN ('resolved','resolved_with_refinement')) AS solved "
+            "FROM task_outcomes WHERE user_id=%s AND outcome<>'skipped' "
+            "GROUP BY followed_recommendation",
+            (user_id,),
+        ).fetchall()
+    counts = {row["followed"]: row for row in rows}
+    following, other = counts.get(1), counts.get(0)
+    return {
+        "solved_following": following["solved"] if following else 0,
+        "not_followed": other["tasks"] if other else 0,
+        "solved_not_following": other["solved"] if other else 0,
+        "min_rate_tasks": MIN_RATE_TASKS,
+    }
+
+
 FEEDBACK_LIST_LIMIT = 20
 # The inbox and the response rate look at the newest tasks only (same horizon as the engine).
 FEEDBACK_SCAN_LIMIT = 500
@@ -377,7 +401,7 @@ def install_outcomes(app: FastAPI, store: Storage, on_change=None, ratings_for=N
 
     @app.get("/api/progress/outcomes")
     def outcomes(user: AuthenticatedUser):
-        return outcome_summary(store, user["id"])
+        return outcome_summary(store, user["id"]) | outcome_samples(store, user["id"])
 
     @app.get("/api/progress/feedback")
     def feedback(user: AuthenticatedUser):

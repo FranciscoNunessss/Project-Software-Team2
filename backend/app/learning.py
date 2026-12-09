@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query
 
@@ -125,12 +126,18 @@ def reset_at(store: Storage, user_id: str) -> str | None:
 
 
 def user_indicators(
-    store: Storage, user_id: str, last: int | None = None, days: int | None = None
+    store: Storage,
+    user_id: str,
+    last: int | None = None,
+    days: int | None = None,
+    surface: Literal["web", "ide"] | None = None,
 ) -> dict:
     """Indicators for a range of the user's tasks, with the range before it for the trend.
 
     last: the newest N tasks against the N before them. days: the last N days against the N
     days before. Neither: all tasks, no trend. The user is only ever compared with themselves.
+    surface: only the tasks made from the web app or from the IDE, chosen before the range, so
+    "the last 10" means 10 tasks from there. It looks at the same newest HISTORY_LIMIT tasks.
     """
     # Excluded and paused tasks never count, so "the last 10 tasks" means 10 counted tasks;
     # neither do tasks from before the user started over (L17).
@@ -138,7 +145,10 @@ def user_indicators(
     dated = [
         (at, task)
         for at, task in dated_tasks(store, user_id)
-        if not task.excluded and not task.paused and (since is None or at > since)
+        if not task.excluded
+        and not task.paused
+        and (since is None or at > since)
+        and (surface is None or task.surface == surface)
     ]
     if last is not None:
         current = [task for _, task in dated[-last:]]
@@ -156,6 +166,9 @@ def user_indicators(
     # 10 would show a trend that means nothing.
     earlier = compute(previous).as_dict() if len(previous) >= MIN_LEVEL_TASKS else None
     result["range"] = {"last": last, "days": days}
+    # Present only when the figures were filtered: a client must not assume it (PRG-02).
+    if surface is not None:
+        result["range"]["surface"] = surface
     # Feedback in the same range, so "tasks solved" follows the range the user picked.
     answered = [task for task in current if task.outcome is not None]
     result["feedback"] = {
@@ -182,10 +195,11 @@ def install_learning(app: FastAPI, store: Storage) -> None:
         # The trend reads 2 * last tasks, and only HISTORY_LIMIT tasks are read.
         last: int | None = Query(default=None, ge=5, le=HISTORY_LIMIT // 2),
         days: int | None = Query(default=None, ge=1, le=365),
+        surface: Literal["web", "ide"] | None = Query(default=None),
     ):
         if last is not None and days is not None:
             raise HTTPException(422, "choose_last_or_days")
-        return user_indicators(store, user["id"], last, days)
+        return user_indicators(store, user["id"], last, days, surface)
 
     @app.put("/api/analyses/{analysis_id}/exclusion")
     def exclude(analysis_id: str, user: AuthenticatedUser):

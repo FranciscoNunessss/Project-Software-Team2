@@ -53,6 +53,12 @@ class Settings(BaseSettings):
     evaluations_worker: bool = True
     # ADR-016 (Proposed): the individual view with consent stays off until the client confirms.
     team_member_view: bool = False
+    # FR-30: each user's own cost against the top model. Off until the Privacy Policy says so.
+    my_savings: bool = False
+    # A second model that judges the open tasks of the quick test (app/judge.py). Both are needed;
+    # the key is for evaluations only, never the production key. Empty: no judge, no quick test.
+    judge_groq_api_key: SecretStr = SecretStr("")
+    judge_model: str = ""
     # Days without activity after which a session is deleted (app/retention.py); 0 = never.
     retention_days: int = Field(default=0, ge=0)
     # The project's own OpenRouter key, only for evaluating models no public source rates

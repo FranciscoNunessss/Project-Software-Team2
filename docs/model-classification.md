@@ -9,6 +9,8 @@ team's measurement scripts, calibration) feed the same levels.
 
 | Step | What happens | Where |
 |---|---|---|
+| Quick automatic test | With a judge configured, a free, local or server model without levels gets provisional ones from nine tasks before its full run (`docs/model-evaluation.md`) | `quick_test.py`, `judge.py` |
+| Quick check | The user may try a model on five tasks and judge the answers. Its levels (1 or 2) are the last source: only for that user, only when no other exists (`docs/metrics.md`) | `model_checks.py` |
 | Inventory | The server models (`ADAPTAI_<PROVIDER>_MODELS`), every enabled personal configuration with a model, and the models a user picked from OpenRouter's catalogue (in the chat on first use, or with "Add an OpenRouter model" in LLM config; table `user_models`). Nothing else is evaluated | `evaluations.inventory` |
 | New model | When a configuration is saved, or on the hourly inventory, a model without a current evaluation gets a run | `evaluations.ensure` |
 | Consent | Free, local and server models start at once. A paid model with a user's key waits: the user sees what is evaluated, how, the estimated cost and a guaranteed maximum, the time, and what declining means. Unknown price: confirm twice | LLM config › "How your models were evaluated" |

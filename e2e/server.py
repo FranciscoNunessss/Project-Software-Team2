@@ -238,7 +238,7 @@ def build():
         team_member_view=True,  # WS3 T3: off by default (ADR-016)
         browser_origin=os.environ.get("E2E_WEB_ORIGIN", "http://127.0.0.1:8543"),
     )
-    return create_app(
+    app = create_app(
         settings,
         overrides={"groq": FakeAssessor(), "openrouter": FakeAssessor()},
         prompt_coach_options={"model_factory": FakeCoach},
@@ -253,6 +253,8 @@ def build():
             "quiet_seconds": 0,
         },
     )
+    app.state.check_model_factory = FakeEvaluated  # quick model check: no real calls
+    return app
 
 
 if __name__ == "__main__":

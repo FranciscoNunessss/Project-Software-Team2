@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api } from './api'
+import { api, type MySavings } from './api'
 import './MyLearning.css'
 import { EDUCATOR_CARDS } from './educatorCards'
 import { Achievements, LearningControls, LevelUp, WeeklyGoalCard } from './LearningExtras'
@@ -18,7 +18,7 @@ export type Indicators = {
   overall_level_raw: Level
   dimensions: Record<string, DimensionIndicator>
   patterns: PatternIndicator[]
-  range: { last: number | null; days: number | null }
+  range: { last: number | null; days: number | null; surface?: 'web' | 'ide' }
   feedback: { answered: number; solved: number }
   assessed_tasks: number
   previous: { tasks: number; overall_level: Level; dimensions: Record<string, Level> } | null
@@ -45,6 +45,11 @@ const RANGES: { label: string; query: string }[] = [
   { label: 'Last 25 tasks', query: 'last=25' },
   { label: 'Last 7 days', query: 'days=7' },
   { label: 'Last 30 days', query: 'days=30' },
+]
+const SOURCES: { label: string; value: string }[] = [
+  { label: 'Web and VS Code', value: '' },
+  { label: 'VS Code only', value: 'ide' },
+  { label: 'Web app only', value: 'web' },
 ]
 const MIN_TASKS = 5
 
@@ -121,20 +126,52 @@ export function Radar({ dimensions }: { dimensions: Record<string, DimensionIndi
   )
 }
 
+/** FR-30: the user's own calls against the same tokens on the top model, never more than that. */
+function Savings({ data }: { data: MySavings | undefined }) {
+  let value = 'Not measured yet'
+  let note = 'Not switched on for this server. Until then no saving is claimed.'
+  if (data?.status === 'unavailable') note = 'The price reference does not match the catalogue, so nothing is claimed.'
+  if (data?.status === 'not_enough') note = `After ${data.min_calls} model calls with token counts. You have ${data.calls}.`
+  if (data?.status === 'incomplete') note = `${data.unpriced} of ${data.calls} calls have no token count or no price, so no figure is shown.`
+  if (data?.status === 'measured' && data.ratio_percent !== null && data.ratio_percent !== undefined) {
+    const saved = Math.round((100 - data.ratio_percent) * 10) / 10
+    value = saved >= 0 ? `${saved}%` : `None: ${-saved}% dearer`
+    note = `${data.calls} calls: US$${data.cost_usd?.toFixed(4)} against US$${data.top_cost_usd?.toFixed(4)} on ${data.reference_model} with the same tokens. Estimated at catalogue prices of ${data.prices_observed_on}, not what you paid; answer quality is not checked.`
+  }
+  return (
+    <div data-top-savings="">
+      <dt>Estimated savings</dt>
+      <dd>{value}</dd>
+      <p className="muted">{note}</p>
+    </div>
+  )
+}
+
 export function MyLearning() {
   const [range, setRange] = useState(RANGES[0].query)
+  const [surface, setSurface] = useState('')
   const [data, setData] = useState<Indicators>()
   const [failed, setFailed] = useState(false)
+  const [savings, setSavings] = useState<MySavings>()
+  // Calls are not tasks: the figure follows the source and a range in days, not "last N tasks".
+  const savingsQuery = [range.startsWith('days=') ? range : '', surface && `surface=${surface}`].filter(Boolean).join('&')
+  useEffect(() => {
+    const controller = new AbortController()
+    setSavings(undefined)
+    api<MySavings>(`progress/savings${savingsQuery ? `?${savingsQuery}` : ''}`, undefined, controller.signal).then(setSavings).catch(() => undefined)
+    return () => controller.abort()
+  }, [savingsQuery])
   useEffect(() => {
     const controller = new AbortController()
     const load = () => {
       setFailed(false)
-      api<Indicators>(`progress/indicators${range ? `?${range}` : ''}`, undefined, controller.signal).then(setData).catch(() => { if (!controller.signal.aborted) setFailed(true) })
+      const query = [range, surface && `surface=${surface}`].filter(Boolean).join('&')
+      api<Indicators>(`progress/indicators${query ? `?${query}` : ''}`, undefined, controller.signal).then(setData).catch(() => { if (!controller.signal.aborted) setFailed(true) })
     }
     load()
     window.addEventListener('adaptai-progress-updated', load)
     return () => { controller.abort(); window.removeEventListener('adaptai-progress-updated', load) }
-  }, [range])
+  }, [range, surface])
   if (failed) return <section className="card my-learning"><p className="api-error" role="alert">Could not load your learning profile.</p></section>
   if (!data) return null
   const { answered, solved } = data.feedback
@@ -148,18 +185,18 @@ export function MyLearning() {
         <label className="my-learning-range">Show <select value={range} onChange={event => setRange(event.target.value)} data-learning-range="">
           {RANGES.map(item => <option key={item.label} value={item.query}>{item.label}</option>)}
         </select></label>
+        <label className="my-learning-range">From <select value={surface} onChange={event => setSurface(event.target.value)} data-learning-surface="">
+          {SOURCES.map(item => <option key={item.label} value={item.value}>{item.label}</option>)}
+        </select></label>
       </div>
 
-      <LevelUp level={data.overall_level} />
+      {/* A filtered level is not the user's level: it never announces a level up. */}
+      {!data.range.surface && <LevelUp level={data.overall_level} />}
       <dl className="learning-top" data-learning-top="">
-        <div data-top-savings="">
-          <dt>Estimated savings</dt>
-          <dd>Not measured yet</dd>
-          <p className="muted">Needs the token counts of each call (usage metering). Until then no saving is claimed.</p>
-        </div>
+        <Savings data={savings} />
         <div data-top-resolved="">
           <dt>Tasks solved</dt>
-          <dd>{answered > 0 ? `${Math.round((100 * solved) / answered)}%` : '—'}</dd>
+          <dd>{answered >= MIN_TASKS ? `${Math.round((100 * solved) / answered)}%` : answered > 0 ? `${solved} of ${answered}` : '—'}</dd>
           <p className="muted">{answered > 0 ? `${solved} of ${answered} tasks with feedback in this range` : 'Answer "Did it solve it?" to see this.'}</p>
         </div>
         <div data-top-maturity="">

@@ -28,7 +28,7 @@ _PATHS = (
     (re.compile(r"^/api/progress/coaching(/|$)"), "educator"),
     (re.compile(r"^/api/chats?(/|$)"), "chat"),
     (re.compile(r"^/api/analyses/[^/]+/quality-dispute(/|$)"), "dispute"),
-    (re.compile(r"^/api/evaluations(/|$)"), "evaluation"),
+    (re.compile(r"^/api/(evaluations|model-checks)(/|$)"), "evaluation"),
 )
 
 

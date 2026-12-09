@@ -9,8 +9,8 @@
 .intro > div > p:last-child { max-width: 680px; margin-bottom: 0; color: var(--color-muted); font-size: 16px; line-height: 1.65; }
 
 .section-heading { display: flex; justify-content: space-between; align-items: end; gap: 24px; margin: 40px 0 15px; }
-.section-heading h2 { margin: 0; color: var(--color-heading); font-size: 20px; letter-spacing: -.025em; }
-.section-heading > p { margin: 0; color: var(--color-caption); font-size: 10px; }
+.section-heading h2 { margin: 0; color: var(--color-heading); font-size: 22px; font-weight: var(--weight-semibold); letter-spacing: -.025em; }
+.section-heading > p { margin: 0; color: var(--color-caption); font-size: var(--text-xs); }
 
 /* A grey advice card (legacy Assistant, analysis panel, Prompt Coach tips). */
 .assessment-advice { padding: 20px 22px; margin-bottom: 14px; }

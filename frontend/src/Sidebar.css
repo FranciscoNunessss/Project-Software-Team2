@@ -44,9 +44,10 @@
 .sidebar-signout:hover { background: var(--color-hover-strong); color: var(--color-ink-max); }
 .sidebar-signout:disabled { opacity: .5; cursor: default; }
 
-.status { margin-top: 18px; padding: 12px 10px 2px; display: flex; align-items: center; gap: 8px; border: 0; border-top: 1px solid var(--color-line); border-radius: 0; background: transparent; color: var(--color-ink-soft); font-size: var(--text-xs); font-weight: var(--weight-semibold); }
-.status::before { content: 'STATUS'; position: absolute; margin-top: -40px; color: var(--status-label); font-size: 9px; letter-spacing: .12em; }
-.status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--status-dot); box-shadow: 0 0 0 3px var(--status-dot-ring); }
+.status { margin-top: 10px; padding: 12px 4px 2px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border: 0; border-top: 1px solid var(--color-line); border-radius: 0; background: transparent; color: var(--color-ink-soft); font-size: var(--text-xs); font-weight: var(--weight-semibold); }
+/* The label sits on its own row under the divider, then the dot and its text. */
+.status::before { content: 'Status'; flex: 0 0 100%; margin-bottom: 2px; color: var(--status-label); font-size: 9px; font-weight: var(--weight-heavy); letter-spacing: .12em; text-transform: uppercase; }
+.status-dot { flex: none; margin-left: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--status-dot); box-shadow: 0 0 0 3px var(--status-dot-ring); }
 .status.degraded { color: var(--status-degraded-ink); background: var(--status-degraded-bg); border-color: var(--status-degraded-line); }
 .status.degraded .status-dot { background: var(--status-degraded-dot); box-shadow: 0 0 0 3px var(--status-degraded-ring); }
 

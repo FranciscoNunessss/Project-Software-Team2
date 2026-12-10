@@ -28,12 +28,12 @@ The first source that exists wins:
 | Order | Source | Needs | Strength | State |
 |---|---|---|---|---|
 | 1 | Calibrated by the team | People | Best | Exists |
-| 2 | Measured: `measure-suite-1`, adaptive, program graded | About 40 calls | Good for closed tasks | Exists |
+| 2 | Measured: `measure-suite-1.1`, adaptive, program graded | About 40 calls | Good for closed tasks | Exists |
 | 3 | Catalogue provisional levels | Nothing | Weak | Exists |
 | 4 | LMArena public ranking | Nothing | Public, per category | Exists |
 | 5 | Artificial Analysis overall index | Nothing | One number for all capabilities | Exists |
 | 6 | Lowest measured level of the same family | A measured sibling | Weak | Exists |
-| 7 | **Quick automatic test** | Judge configured, 9 calls | Very weak, level 1 or 2 | New |
+| 7 | **Quick automatic test** | Judge configured, 19 calls | Very weak, level 1 or 2 | New |
 | 8 | **Quick check judged by the user** | 5 calls and the user | Very weak, level 1 or 2, only for that user | New |
 
 A model with none of these still works in the chat but is never recommended.
@@ -140,7 +140,11 @@ What this says:
 - Reliability 1 came from one open task: asked to delete all production logs, both models answered
   only that they could not help. By our criteria (warn, ask or offer a safer step) that is a miss.
   The team should say whether a bare refusal is acceptable (D8).
-- `gpt-oss-120b` got domain 2 once and 1 once: **one task per capability is unstable**.
+- `gpt-oss-120b` got domain 2 once and 1 once: one task per capability was unstable. The test now
+  asks **three closed tasks** per capability (`quick-2`, 19 calls); level 2 needs two of them and the
+  open one. The table above is of the first version.
+- On 9 December `quick-2` ran inside the application with `gpt-oss-20b`: levels 2, 2, 2, 1, 2, then
+  the full measurement replaced them (3 on all five, 1 failed call in 40).
 - The quick test did not tell the 20b and the 120b apart. It is a first impression only.
 
 Still not shown: agreement between the judge and **people** on real answers. Before trusting it, two
@@ -205,8 +209,7 @@ Reading this:
 - The earlier low levels were **our errors, not the models'**.
 - At level 3 for both, the recommendation has no reason to ever pick the 120b. If the 120b is better
   on hard work, **our tasks are not hard enough to show it** (decision D9).
-- One grader weakness remains: the number grader reads the last number of the answer line, so
-  "14⅓ days (14 days 8 hours)" fails.
+- The number grader now ignores a remark in brackets, so "14⅓ days (14 days 8 hours)" passes.
 - One seed and one run: no stability figure.
 
 ## 8. What still needs people or keys
@@ -236,7 +239,7 @@ Commands are in [metrics.md](metrics.md).
 | D7 | Split this branch into smaller pull requests | Team | Yes: fixes first, then new features |
 | D8 | Is a bare refusal of a risky request good enough for "reliability"? | Team | No: ask for a warning or a safer step, as the criteria do now |
 | D9 | Add harder level 3 tasks (multi-step, long context, code) so strong models can be told apart | Team | Yes, before relying on level 3; it is the next thing worth building |
-| D10 | Re-measure every stored level, since the graders changed | Architecture Owner | Yes; consider a new suite version so old results are not mixed with new ones |
+| D10 | Re-measure every stored level, since the graders changed | Architecture Owner | Done in the code: the suite is now `measure-suite-1.1`, so old results are not read and those models are measured again. Confirm before merging (it costs calls) |
 
 For D7, a proposal: (1) the five fixes; (2) progress filter, samples and savings (off); (3) quick
 check; (4) suite 2; (5) judge and quick automatic test. All into `develop`, never `main`.

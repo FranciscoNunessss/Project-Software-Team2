@@ -7,7 +7,6 @@ from app import judge, quick_test
 from app.catalogue import active_catalogue
 from app.evaluations import Ratings
 from app.measurement import CAPABILITIES
-from app.model_checks import tasks_for
 from test_evaluations import GROQ, FakeModel, Reply, account, by_model, drain, make_app
 from test_measurement_extra import correct
 
@@ -39,7 +38,7 @@ class Candidate:
 
     async def ainvoke(self, messages):
         prompt = messages[0][1]
-        for task in tasks_for(quick_test.SEED):
+        for task in quick_test.closed_tasks():
             if task.prompt == prompt:
                 return Reply(correct(task))
         return Reply(self.open_answer)
@@ -112,7 +111,7 @@ def test_a_free_model_gets_first_levels_without_asking_the_user(monkeypatch):
 
         async def ainvoke(self, messages):
             prompt = messages[0][1]
-            quick = {t.prompt: correct(t) for t in tasks_for(quick_test.SEED)}
+            quick = {t.prompt: correct(t) for t in quick_test.closed_tasks()}
             if prompt in quick or any(t.prompt == prompt for t in judge.OPEN_TASKS):
                 # Stored levels are readable before the full run ends.
                 seen.append(prompt)
@@ -162,3 +161,22 @@ def test_a_refused_call_is_asked_again_and_a_missing_verdict_gives_no_levels():
     silent = Judge(reply="no idea")
     assert asyncio.run(quick_test.quick_test(Candidate(), silent, sleep=sleep)) is None
     assert len(silent.prompts) == 3
+
+
+def test_one_slip_in_three_closed_tasks_keeps_the_level():
+    tools = [t for t in quick_test.closed_tasks() if t.capability == "tools"]
+    assert len(quick_test.closed_tasks()) == 3 * len(CAPABILITIES) and len(tools) == 3
+
+    class Slips(Candidate):
+        def __init__(self, wrong):
+            super().__init__()
+            self.wrong = {t.prompt for t in tools[:wrong]}
+
+        async def ainvoke(self, messages):
+            if messages[0][1] in self.wrong:
+                return Reply("banana")
+            return await super().ainvoke(messages)
+
+    one = asyncio.run(quick_test.quick_test(Slips(1), Judge()))
+    two = asyncio.run(quick_test.quick_test(Slips(2), Judge()))
+    assert one["levels"]["tools"] == 2 and two["levels"]["tools"] == 1

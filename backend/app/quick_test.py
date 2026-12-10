@@ -1,9 +1,9 @@
 """The quick automatic test: first levels for a free model while its full evaluation runs.
 
-Nothing is asked of the user. One closed task per capability (program graded) and four open ones
-(judged by ``app.judge``): nine calls. A capability gets level 2 when everything asked about it
-passed and 1 otherwise, never 3. The levels are provisional, below every public source, and the
-full measurement replaces them.
+Nothing is asked of the user. Three closed tasks per capability (program graded) and four open
+ones (judged by ``app.judge``): nineteen calls. A capability gets level 2 when two of its three
+closed tasks and its open one (if any) passed, and 1 otherwise, never 3. The levels are
+provisional, below every public source, and the full measurement replaces them.
 
 It runs only when a judge is configured, only in a run that starts without asking anyone (free,
 local or one of the server's models: a user's paid model has no calls before its consent, and its
@@ -13,17 +13,33 @@ estimate does not include these), and only when the model has no levels yet.
 from __future__ import annotations
 
 import asyncio
+import random
 
 from app import judge as judging
-from app.measurement import CAPABILITIES, grade, rejected_generation
-from app.model_checks import tasks_for
+from app.measurement import CAPABILITIES, build_suite, grade, rejected_generation
+from app.measurement_extra import extra_tasks
 
-QUICK_VERSION = "quick-1"
+QUICK_VERSION = "quick-2"
+# One task per capability gave different levels from one run to the next.
+CLOSED_PER_CAPABILITY = 3
 SEED = 1
 # Waits before asking again: free tiers limit calls per minute.
 RETRY_WAITS = (10.0, 30.0)
 # One calibration per judge model and process.
 _CALIBRATED: dict[str, dict] = {}
+
+
+def closed_tasks() -> list:
+    """Three level-2 tasks per capability, the same every time."""
+    rng = random.Random(QUICK_VERSION)
+    pool = build_suite(SEED) + extra_tasks(SEED)
+    return [
+        task
+        for name in CAPABILITIES
+        for task in rng.sample(
+            [t for t in pool if t.capability == name and t.level == 2], CLOSED_PER_CAPABILITY
+        )
+    ]
 
 
 def judge_settings(settings):
@@ -66,12 +82,13 @@ async def quick_test(
         return None
 
     passes: dict[str, list[bool]] = {name: [] for name in CAPABILITIES}
-    for task in tasks_for(SEED):
+    for task in closed_tasks():
         answer = await ask(task.prompt)
         if answer is None:
             return None
         passes[task.capability].append(bool(grade(task, answer)))
     judged = 0
+    open_failed: set[str] = set()
     if judge_llm is not None:
         for task in judging.OPEN_TASKS:
             answer = await ask(task.prompt)
@@ -85,10 +102,15 @@ async def quick_test(
             if verdicts is None:
                 return None
             judged += 1
-            passes[task.capability].append(judging.passed(verdicts))
+            if not judging.passed(verdicts):
+                open_failed.add(task.capability)
     return {
         "version": QUICK_VERSION,
-        "levels": {name: 2 if all(passes[name]) else 1 for name in CAPABILITIES},
+        # Two of three closed tasks, and the open one where there is one.
+        "levels": {
+            name: 2 if sum(passes[name]) >= 2 and name not in open_failed else 1
+            for name in CAPABILITIES
+        },
         "judge": {"open_answers_judged": judged, "note": judge_note},
     }
 

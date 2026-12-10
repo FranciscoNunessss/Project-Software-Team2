@@ -100,7 +100,9 @@ and adds 4 tasks of another kind per cell (120). It runs only in the script, for
 uv run python scripts/measure_models.py --lmstudio <model id> --suite 2 --max-tokens 8192
 ```
 
-The app and the catalogue still use `measure-suite-1`. Moving them is a team decision (every model
+The app uses `measure-suite-1.1`: the 60 tasks of suite 1 with the fixed graders. Levels measured
+under the old name are not read any more, and `scripts/apply_measurements.py` refuses old runs.
+Moving to suite 2 is a team decision (every model
 would be measured again, and ADR-014 D11 asks for an evaluation).
 
 ## What still needs people or keys (nothing here was run)

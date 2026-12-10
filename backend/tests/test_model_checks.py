@@ -139,3 +139,30 @@ def test_checks_are_private_limited_and_can_be_deleted(monkeypatch):
     assert client.get("/api/model-checks").json()["checks"] == []
     stored = app.state.storage.table_names()
     assert "model_checks" in stored and app.state.storage.rls_off_tables() == []
+
+
+def test_a_model_on_the_users_computer_is_asked_through_their_relay():
+    app = make_app()
+    client = account(app)
+    saved = client.post(
+        "/api/llm-configs",
+        json={
+            "label": "Mine",
+            "provider": "lmstudio",
+            "model": "local-model",
+            "execution": "client",
+        },
+    )
+    assert saved.status_code == 201, saved.text
+    seen = []
+
+    class Capture(Answers):
+        def __call__(self, provider, settings, max_tokens):
+            seen.append(settings.lmstudio_relay_user)
+            return self
+
+    app.state.check_model_factory = Capture("ANSWER: 4")
+    check = client.post("/api/model-checks", json={"configuration_id": saved.json()["id"]})
+    assert check.status_code == 201, check.text
+    run(client, check.json(), 0)
+    assert seen and seen[0]

@@ -87,3 +87,10 @@ def test_a_failed_call_does_not_lower_the_level():
 
     assert levels(results(2))["tools"]["level"] == 3
     assert levels(results(3))["tools"]["level"] == 1, "too few answers: that level is not measured"
+
+
+def test_a_remark_in_brackets_is_not_the_answer():
+    task = Task("t", "reasoning", 2, "?", {"kind": "number", "value": 14.33, "tolerance": 0.05})
+    assert grade(task, "ANSWER: 14\u2153 days (14 days 8 hours).")
+    assert grade(task, "ANSWER: (14.33)")
+    assert not grade(task, "ANSWER: 8 (not 14.33)")

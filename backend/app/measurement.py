@@ -26,7 +26,9 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-SUITE_VERSION = "measure-suite-1"
+# 1.1: the same 60 tasks with fixed graders. Levels stored under "measure-suite-1" were graded
+# wrongly and are not read any more: those models are measured again.
+SUITE_VERSION = "measure-suite-1.1"
 PASS_RATE = 0.75
 CAPABILITIES = ("reasoning", "context", "domain", "reliability", "tools")
 
@@ -111,7 +113,9 @@ def grade(task: Task, answer: str) -> bool:
     answer = normalise(answer)
     kind = task.grader["kind"]
     if kind == "number":
-        final = _numbers(_final_line(answer))
+        line = _final_line(answer)
+        # "14.33 days (14 days 8 hours)": a remark in brackets is not the answer.
+        final = _numbers(re.sub(r"\([^()]*\)", "", line)) or _numbers(line)
         return bool(final) and abs(final[-1] - task.grader["value"]) <= task.grader.get(
             "tolerance", 0.01
         )

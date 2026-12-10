@@ -513,7 +513,7 @@ async def _first_levels(store, row, llm, settings, model_factory, wait_turn) -> 
         return
     owner = None if row["scope"] in {"shared", "server"} else row["scope"]
     if Ratings(store, active_catalogue(), owner).source(row["provider"], row["model"]):
-        return  # it already has levels: nine calls would add nothing
+        return  # it already has levels: more calls would add nothing
     try:
         if family_of(row["model"]) == family_of(settings.judge_model):
             judge_llm, note = None, "the judge never judges its own family"
@@ -915,7 +915,7 @@ class Ratings:
                 capability: {
                     "level": result["levels"][capability],
                     "status": "provisional",
-                    "source": "Quick automatic test: one task per capability"
+                    "source": "Quick automatic test: three tasks per capability"
                     + (f", and {judged} open answers judged by a second model" if judged else ""),
                     "observed_on": observed,
                 }

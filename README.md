@@ -635,7 +635,7 @@ level changes from it (at least 10 tasks, completeness >= 75); it never changes 
 ## Automatic model evaluation (ADR-014 A8 to A12)
 
 Every model someone configured, and only those, is evaluated once by a background worker with
-the synthetic suite `measure-suite-1` (adaptive: level 2 first, then 3 or 1; at most 40 calls,
+the synthetic suite `measure-suite-1.1` (adaptive: level 2 first, then 3 or 1; at most 40 calls,
 1,024 output tokens each). Results of official cloud endpoints are shared by every user; local
 models are evaluated per user. A paid model with a user's key waits for consent that shows
 what, how, the estimated cost and a guaranteed maximum. LLM config › "How your models were

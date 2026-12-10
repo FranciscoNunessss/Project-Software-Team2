@@ -1,0 +1,669 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-10T22:57:32.401Z",
+  "date": "2026-12-10",
+  "repo": "FranciscoNunessss/Project-Software-Team2",
+  "branch": "develop",
+  "semester": {
+    "startDate": "2026-09-07",
+    "weeks": 15,
+    "currentWeek": 14,
+    "milestones": [
+      {
+        "name": "First Interview",
+        "week": 2
+      },
+      {
+        "name": "Kick-off",
+        "week": 6
+      },
+      {
+        "name": "Walking skeleton",
+        "week": 7
+      },
+      {
+        "name": "Proven Architecture",
+        "week": 8
+      },
+      {
+        "name": "Continued Viability",
+        "week": 9
+      },
+      {
+        "name": "Sufficient Functionality",
+        "week": 10
+      },
+      {
+        "name": "MVP",
+        "week": 11
+      },
+      {
+        "name": "Final Delivery",
+        "week": 15
+      }
+    ]
+  },
+  "settings": {
+    "atRiskGap": 10,
+    "behindGap": 25,
+    "docsStaleDays": 14
+  },
+  "objectives": [
+    {
+      "id": "T1",
+      "title": "The Assistant right-sizes each user's model choice from the first task",
+      "description": "Supports O1; verified through the O3 practices.",
+      "supports": [
+        "O1",
+        "O3"
+      ],
+      "progress": null,
+      "status": "no-data",
+      "keyResultIds": [
+        "KR1.1",
+        "KR1.2",
+        "KR1.3"
+      ]
+    },
+    {
+      "id": "T2",
+      "title": "The Educator makes users measurably more independent",
+      "description": "Supports O1.",
+      "supports": [
+        "O1"
+      ],
+      "progress": 83.4,
+      "status": "on-track",
+      "keyResultIds": [
+        "KR2.1",
+        "KR2.2",
+        "KR2.3"
+      ]
+    },
+    {
+      "id": "T3",
+      "title": "Our AI-assisted way of working is disciplined, evidenced and improving",
+      "description": "Supports O2 and O3.",
+      "supports": [
+        "O2",
+        "O3"
+      ],
+      "progress": 62.1,
+      "status": "behind",
+      "keyResultIds": [
+        "KR3.1",
+        "KR3.2",
+        "KR3.3"
+      ]
+    }
+  ],
+  "keyResults": [
+    {
+      "id": "KR1.1",
+      "objectiveId": "T1",
+      "title": "At least 16 of 20 recommendations judged correct in a blind review by people outside the team",
+      "type": "json_file",
+      "owner": "Ricardo Rodrigues",
+      "proposed": false,
+      "unit": "/20",
+      "direction": "higher",
+      "baseline": 0,
+      "current": null,
+      "target": 16,
+      "dueMilestone": "Final Delivery",
+      "dueWeek": 15,
+      "checkpoints": [
+        {
+          "milestone": "MVP",
+          "week": 11,
+          "target": 16
+        },
+        {
+          "milestone": "Final Delivery",
+          "week": 15,
+          "target": 16
+        }
+      ],
+      "progress": null,
+      "expected": 100,
+      "status": "no-data",
+      "note": "No measured result file matching backend/eval/review/**/score.json yet",
+      "updated": "2026-11-18",
+      "source": "manual",
+      "provisional": {
+        "value": 77.8,
+        "unit": "%",
+        "label": "Task levels matching the team labels (not an outside review)",
+        "note": "27 labelled levels in 8 analyses; openai/gpt-oss-20b, task set 1 (subset), 2026-12-09. The outside blind review is still needed for KR1.1.",
+        "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/actions/runs/48404658353",
+        "updated": "2026-12-09"
+      },
+      "evidence": [
+        {
+          "kind": "link",
+          "title": "PR #22 — graded recommendation with fit per tier",
+          "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/22"
+        }
+      ]
+    },
+    {
+      "id": "KR1.2",
+      "objectiveId": "T1",
+      "title": "Following the recommendations costs at most half of always using the top tier",
+      "type": "json_file",
+      "owner": "José Moura",
+      "proposed": false,
+      "unit": "% of top-tier cost",
+      "direction": "lower",
+      "baseline": 100,
+      "current": null,
+      "target": 50,
+      "dueMilestone": "MVP",
+      "dueWeek": 11,
+      "checkpoints": [
+        {
+          "milestone": "MVP",
+          "week": 11,
+          "target": 50
+        }
+      ],
+      "progress": null,
+      "expected": 100,
+      "status": "no-data",
+      "note": "No measured result file matching backend/eval/quality/reports/*-savings.json yet",
+      "updated": "2026-11-18",
+      "source": "manual",
+      "provisional": {
+        "value": 65,
+        "unit": "% of top-tier cost",
+        "label": "Recommended vs top model, priced on a real run",
+        "note": "8 tasks; openai/gpt-oss-20b, task set 1 (subset), 2026-12-09; prices from catalogue-2.1, top model claude-sonnet-5-5. Same token counts on both sides, taken from the analysis (the answers were not run), with no review penalty.",
+        "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/actions/runs/48404658353",
+        "updated": "2026-12-09"
+      },
+      "evidence": []
+    },
+    {
+      "id": "KR1.3",
+      "objectiveId": "T1",
+      "title": "A non-developer gets a first explained recommendation unaided, with no setup step",
+      "type": "json_file",
+      "owner": "Ricardo Rodrigues",
+      "proposed": false,
+      "unit": "people",
+      "direction": "higher",
+      "baseline": 0,
+      "current": null,
+      "target": 3,
+      "dueMilestone": "Final Delivery",
+      "dueWeek": 15,
+      "checkpoints": [
+        {
+          "milestone": "MVP",
+          "week": 11,
+          "target": 1
+        },
+        {
+          "milestone": "Final Delivery",
+          "week": 15,
+          "target": 3
+        }
+      ],
+      "progress": null,
+      "expected": 73.8,
+      "status": "no-data",
+      "note": "No record matching docs/usability/sessions/*.json yet",
+      "updated": "2026-11-18",
+      "source": "manual",
+      "evidence": [
+        {
+          "kind": "link",
+          "title": "PR #18 — Prompt Coach (helps a new user describe the task)",
+          "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/18"
+        }
+      ]
+    },
+    {
+      "id": "KR2.1",
+      "objectiveId": "T2",
+      "title": "The three patterns are detected in simulated histories, with no detection in control histories",
+      "type": "junit",
+      "owner": "Francisco Velhinho",
+      "proposed": false,
+      "unit": "of 3 patterns",
+      "direction": "higher",
+      "baseline": 0,
+      "current": 2,
+      "target": 3,
+      "dueMilestone": "Final Delivery",
+      "dueWeek": 15,
+      "checkpoints": [
+        {
+          "milestone": "MVP",
+          "week": 11,
+          "target": 1
+        },
+        {
+          "milestone": "Final Delivery",
+          "week": 15,
+          "target": 3
+        }
+      ],
+      "progress": 66.7,
+      "expected": 73.8,
+      "status": "on-track",
+      "note": "Over-provisioning: 5/5 passing; Under-provisioning: 3/3 passing; Inflated prompting: no tests; controls: 20/20 passing",
+      "updated": "2026-12-10",
+      "source": "auto",
+      "evidence": [
+        {
+          "kind": "ci",
+          "title": "Over-provisioning",
+          "meta": "5/5 passing"
+        },
+        {
+          "kind": "ci",
+          "title": "Under-provisioning",
+          "meta": "3/3 passing"
+        },
+        {
+          "kind": "ci",
+          "title": "Inflated prompting",
+          "meta": "no tests yet"
+        },
+        {
+          "kind": "ci",
+          "title": "controls",
+          "meta": "20/20 passing"
+        },
+        {
+          "kind": "link",
+          "title": "PR #60 — Educator pattern rule with synthetic histories",
+          "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/60"
+        }
+      ]
+    },
+    {
+      "id": "KR2.2",
+      "objectiveId": "T2",
+      "title": "For at least two simulated profiles, the user's own choice matches the recommended tier more often over time",
+      "type": "junit",
+      "owner": "Francisco Velhinho",
+      "proposed": false,
+      "unit": "profiles",
+      "direction": "higher",
+      "baseline": 0,
+      "current": 2,
+      "target": 2,
+      "dueMilestone": "Final Delivery",
+      "dueWeek": 15,
+      "checkpoints": [
+        {
+          "milestone": "Final Delivery",
+          "week": 15,
+          "target": 2
+        }
+      ],
+      "progress": 100,
+      "expected": 82.5,
+      "status": "done",
+      "note": "Over-provisioning profile: 1/1 passing; Under-provisioning profile: 1/1 passing; controls: 1/1 passing",
+      "updated": "2026-12-10",
+      "source": "auto",
+      "evidence": [
+        {
+          "kind": "ci",
+          "title": "Over-provisioning profile",
+          "meta": "1/1 passing"
+        },
+        {
+          "kind": "ci",
+          "title": "Under-provisioning profile",
+          "meta": "1/1 passing"
+        },
+        {
+          "kind": "ci",
+          "title": "controls",
+          "meta": "1/1 passing"
+        },
+        {
+          "kind": "link",
+          "title": "PR #12 — recommendation agreement in My progress",
+          "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/12"
+        }
+      ]
+    },
+    {
+      "id": "KR2.3",
+      "objectiveId": "T2",
+      "title": "Every detected pattern produces a specific suggestion that the client judges specific rather than generic",
+      "type": "clickup",
+      "owner": "Ricardo Rodrigues",
+      "proposed": false,
+      "unit": "% of patterns built",
+      "direction": "higher",
+      "baseline": 0,
+      "current": null,
+      "target": 100,
+      "dueMilestone": "Final Delivery",
+      "dueWeek": 15,
+      "checkpoints": [
+        {
+          "milestone": "MVP",
+          "week": 11,
+          "target": 100
+        },
+        {
+          "milestone": "Final Delivery",
+          "week": 15,
+          "target": 100
+        }
+      ],
+      "progress": null,
+      "expected": 100,
+      "status": "no-data",
+      "note": "No ClickUp task tagged \"client-review\" yet",
+      "updated": "2026-11-18",
+      "source": "manual",
+      "provisional": {
+        "value": 100,
+        "unit": "%",
+        "label": "Automatic specificity check (not the client)",
+        "note": "6 of 6 explanations of a detected pattern quote the user's own numbers (Educator evaluation, gemma4-12b-qat-uncensored-hauhaucs-balanced, 2026-11-17).",
+        "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/blob/develop/backend/eval/educator/reports/lmstudio_gemma4-12b-qat-uncensored-hauhaucs-balanced-2026-11-17.json",
+        "updated": "2026-11-17"
+      },
+      "evidence": []
+    },
+    {
+      "id": "KR3.1",
+      "objectiveId": "T3",
+      "title": "Every significant AI-assisted contribution is disclosed where the Learning Agreement requires it",
+      "type": "ai_disclosure",
+      "owner": "José Moura",
+      "proposed": false,
+      "unit": "% disclosed",
+      "direction": "higher",
+      "baseline": 0,
+      "current": 94.7,
+      "target": 100,
+      "dueMilestone": "Final Delivery",
+      "dueWeek": 15,
+      "checkpoints": [
+        {
+          "milestone": "Final Delivery",
+          "week": 15,
+          "target": 100
+        }
+      ],
+      "progress": 94.7,
+      "expected": 100,
+      "status": "on-track",
+      "note": "72 of 76 pull requests merged since week 7 disclose AI use (AI co-author trailer, or the description names the tool or says none was used).",
+      "updated": "2026-12-10",
+      "source": "auto",
+      "evidence": [
+        {
+          "kind": "pr",
+          "title": "#44 feat: enhance navigation state management and page persistence during…",
+          "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/44",
+          "meta": "no AI trailer and no AI statement in the description"
+        },
+        {
+          "kind": "pr",
+          "title": "#40 fix: accept Windows migration checksums on Linux",
+          "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/40",
+          "meta": "no AI trailer and no AI statement in the description"
+        },
+        {
+          "kind": "pr",
+          "title": "#39 feat: integrate Supabase for authentication and enhance API error han…",
+          "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/39",
+          "meta": "no AI trailer and no AI statement in the description"
+        },
+        {
+          "kind": "pr",
+          "title": "#12 feat: Enhance conversation memory features and coaching insights",
+          "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/12",
+          "meta": "no AI trailer and no AI statement in the description"
+        }
+      ]
+    },
+    {
+      "id": "KR3.2",
+      "objectiveId": "T3",
+      "title": "Each process change is tried and closed (adopted or dropped) within two weeks",
+      "type": "clickup",
+      "owner": "Francisco Velhinho",
+      "proposed": false,
+      "unit": "% of changes",
+      "direction": "higher",
+      "baseline": 0,
+      "current": 33.3,
+      "target": 100,
+      "dueMilestone": "Final Delivery",
+      "dueWeek": 15,
+      "checkpoints": [
+        {
+          "milestone": "Final Delivery",
+          "week": 15,
+          "target": 100
+        }
+      ],
+      "progress": 33.3,
+      "expected": 100,
+      "status": "behind",
+      "note": "1 of 3 process changes closed within 14 days. Source: ClickUp.",
+      "updated": "2026-12-10",
+      "source": "auto",
+      "evidence": [
+        {
+          "kind": "link",
+          "title": "PROC-11 · An approval carries at least one review comment; agent merges recorded",
+          "url": "https://app.clickup.com/t/1an3cktajvd",
+          "meta": "open since 2026-11-18"
+        },
+        {
+          "kind": "link",
+          "title": "PROC-10 · Weekly written update to the client (what changed, what we need, next date)",
+          "url": "https://app.clickup.com/t/1an3cktajva",
+          "meta": "open since 2026-11-18"
+        },
+        {
+          "kind": "link",
+          "title": "Plan-first delivery flow (PD-43)",
+          "url": "https://app.clickup.com/t/869fpr9mf",
+          "meta": "closed 2026-11-16 (5 days)"
+        }
+      ]
+    },
+    {
+      "id": "KR3.3",
+      "objectiveId": "T3",
+      "title": "At least 1 written review finding per AI-assisted pull request",
+      "type": "review_findings",
+      "owner": "José Moura",
+      "proposed": false,
+      "unit": "% of pull requests",
+      "direction": "higher",
+      "baseline": 0,
+      "current": 58.3,
+      "target": 100,
+      "dueMilestone": "Final Delivery",
+      "dueWeek": 15,
+      "checkpoints": [
+        {
+          "milestone": "Final Delivery",
+          "week": 15,
+          "target": 100
+        }
+      ],
+      "progress": 58.3,
+      "expected": 100,
+      "status": "behind",
+      "note": "28 of 48 AI-assisted pull requests merged since week 11 have at least one written finding by someone other than the author (43 findings in all; bots and \"LGTM\" do not count).",
+      "updated": "2026-12-10",
+      "source": "auto",
+      "evidence": [
+        {
+          "kind": "pr",
+          "title": "#123 fix(vscode): say that the Privacy Policy is needed when a sign-in gives no token; prove Apply/Dismiss on a real backend",
+          "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/123",
+          "meta": "no written finding by a reviewer"
+        },
+        {
+          "kind": "pr",
+          "title": "#116 Bring back the seven themes, with a guard so every screen follows them",
+          "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/116",
+          "meta": "no written finding by a reviewer"
+        },
+        {
+          "kind": "pr",
+          "title": "#115 fix(okr-pulse): collect KRs automatically, show past weeks, correct the week",
+          "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/115",
+          "meta": "no written finding by a reviewer"
+        },
+        {
+          "kind": "pr",
+          "title": "#114 feat(ws1): bound model admission and persist reported token usage",
+          "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/114",
+          "meta": "no written finding by a reviewer"
+        },
+        {
+          "kind": "pr",
+          "title": "#113 feat(ws1): isolate Groq evaluation credentials from production",
+          "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/113",
+          "meta": "no written finding by a reviewer"
+        },
+        {
+          "kind": "pr",
+          "title": "#112 feat(demo): presenter history for demos; demo analyses no longer break My progress",
+          "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/112",
+          "meta": "no written finding by a reviewer"
+        },
+        {
+          "kind": "pr",
+          "title": "#111 ci(ws1): mitigate idle cold starts with bounded health probes",
+          "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/111",
+          "meta": "no written finding by a reviewer"
+        },
+        {
+          "kind": "pr",
+          "title": "#110 feat(learning): WS4 E0b, web or IDE per analysis and what the user did with the Coach",
+          "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/110",
+          "meta": "no written finding by a reviewer"
+        },
+        {
+          "kind": "pr",
+          "title": "#109 chore: record main in develop's history so main can fast-forward",
+          "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/109",
+          "meta": "no written finding by a reviewer"
+        },
+        {
+          "kind": "pr",
+          "title": "#108 fix(vscode): deleted and outdated requests leave the window, and Accept keeps to the selected lines (review of #104 to #107)",
+          "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/108",
+          "meta": "no written finding by a reviewer"
+        },
+        {
+          "kind": "pr",
+          "title": "#103 feat(vscode): one side panel, My progress, Teams (read only) and the 28 Nov Coach tasks (WS2)",
+          "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/103",
+          "meta": "no written finding by a reviewer"
+        },
+        {
+          "kind": "pr",
+          "title": "#101 P1, P2, P3: Privacy Policy 1.0 for the current product, acceptance record and /privacy",
+          "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/101",
+          "meta": "no written finding by a reviewer"
+        },
+        {
+          "kind": "pr",
+          "title": "#99 feat(team): WS3 T2 on stored data, TL1-TL5 group learning, team goal and web/IDE split",
+          "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/99",
+          "meta": "no written finding by a reviewer"
+        },
+        {
+          "kind": "pr",
+          "title": "#98 feat(team): WS3 T1b learning policy, T3 member view with consent, T4 group comparison",
+          "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/98",
+          "meta": "no written finding by a reviewer"
+        },
+        {
+          "kind": "pr",
+          "title": "#97 WS4 follow-up: the dispute evaluation uses only the evaluation key",
+          "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/97",
+          "meta": "no written finding by a reviewer"
+        },
+        {
+          "kind": "pr",
+          "title": "#84 perf(vscode): preload tabs and reduce navigation latency",
+          "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/84",
+          "meta": "no written finding by a reviewer"
+        },
+        {
+          "kind": "pr",
+          "title": "#83 docs: align the repository with the Process Charter v0.17",
+          "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/83",
+          "meta": "no written finding by a reviewer"
+        },
+        {
+          "kind": "pr",
+          "title": "#79 docs: test conventions (criterion to named test, contract tests vs evals)",
+          "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/79",
+          "meta": "no written finding by a reviewer"
+        },
+        {
+          "kind": "pr",
+          "title": "#78 fix: a chat deleted while open no longer receives the next message",
+          "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/78",
+          "meta": "no written finding by a reviewer"
+        },
+        {
+          "kind": "pr",
+          "title": "#77 chore: bring main into develop after #59",
+          "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/77",
+          "meta": "no written finding by a reviewer"
+        }
+      ]
+    }
+  ],
+  "docs": [
+    {
+      "path": "README.md",
+      "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/blob/develop/README.md",
+      "exists": true,
+      "checkboxes": {
+        "total": 0,
+        "checked": 0
+      },
+      "completion": 100,
+      "lastModified": "2026-12-06T14:06:49Z",
+      "stale": false
+    },
+    {
+      "path": "GIT_WORKFLOW.md",
+      "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/blob/develop/GIT_WORKFLOW.md",
+      "exists": true,
+      "checkboxes": {
+        "total": 0,
+        "checked": 0
+      },
+      "completion": 100,
+      "lastModified": "2026-11-20T21:28:24Z",
+      "stale": true
+    },
+    {
+      "path": "docs/memory-privacy.md",
+      "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/blob/develop/docs/memory-privacy.md",
+      "exists": true,
+      "checkboxes": {
+        "total": 0,
+        "checked": 0
+      },
+      "completion": 100,
+      "lastModified": "2026-11-29T23:01:15Z",
+      "stale": false
+    }
+  ]
+}

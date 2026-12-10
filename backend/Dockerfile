@@ -27,6 +27,7 @@ COPY backend/migrations ./backend/migrations
 COPY backend/migration_tools ./backend/migration_tools
 COPY backend/rubric ./backend/rubric
 COPY backend/data/catalogue ./backend/data/catalogue
+COPY backend/eval/quality/reference.json ./backend/eval/quality/reference.json
 COPY scripts/migrate_sqlite_to_postgres.py scripts/migrate_privacy.py ./scripts/
 # I4: the application's own bytecode, compiled once here instead of on every cold start.
 RUN python -m compileall -q backend/app backend/migration_tools

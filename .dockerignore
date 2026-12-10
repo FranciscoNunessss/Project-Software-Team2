@@ -17,6 +17,9 @@
 !backend/data/
 !backend/data/catalogue/
 !backend/data/catalogue/**
+!backend/eval/
+!backend/eval/quality/
+!backend/eval/quality/reference.json
 !scripts/
 !scripts/migrate_sqlite_to_postgres.py
 !scripts/migrate_privacy.py

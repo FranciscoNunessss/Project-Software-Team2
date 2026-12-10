@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from app.catalogue import CAPABILITIES, Card, Catalogue
+from app.measurement import SUITE_VERSION
 from app.models import Profile
 
 POLICY_VERSION = "needs-capabilities-1"
@@ -329,7 +330,7 @@ def levels_from(card: Card) -> str | None:
     if all(rating.status == "calibrated" for rating in ratings):
         return "Calibrated by the team"
     if any(rating.status == "measured" for rating in ratings):
-        return "Measured by AdaptAI (measure-suite-1)"
+        return f"Measured by AdaptAI ({SUITE_VERSION})"
     sources = " ".join(rating.source or "" for rating in ratings)
     dates = sorted({rating.observed_on for rating in ratings if rating.observed_on})
     when = f" of {dates[-1]}" if dates else ""
@@ -406,6 +407,18 @@ def recommend(
             )
     if chosen.status != "covers":
         provisional = True
+    if chosen.status == "short":
+        tied = sorted(
+            item.card.name
+            for item in eligible
+            if item is not chosen
+            and all(item.card.level(name) == chosen.card.level(name) for name in CAPABILITIES)
+        )
+        if tied:
+            notes.append(
+                f"{chosen.card.name} and {', '.join(tied)} are rated the same, so price decided "
+                "between them. Only measuring them can tell them apart."
+            )
     notes.extend(extra_rules(needs))
     if illustrative:
         notes.append(

@@ -56,6 +56,12 @@ def _figures(usage: list[dict], events: list[dict]) -> dict:
         "tokens_in": sum(r["tokens_in"] for r in usage),
         "tokens_out": sum(r["tokens_out"] for r in usage),
         "est_cost_eur": round(sum(r["est_cost_eur"] for r in usage), 4),
+        # Calls the cost cannot include in full (no price, or token counts not reported), so a
+        # low cost is never read as a cheap week.
+        "unpriced_calls": sum(
+            not r.get("priced", True) or r.get("usage_status", "reported") != "reported"
+            for r in usage
+        ),
         "tasks": len(decisions),
         "acceptance_rate": _rate(sum(e["sizing"] == "match" for e in decisions), len(decisions)),
         "over_sized_rate": _rate(sum(e["sizing"] == "over" for e in decisions), len(decisions)),

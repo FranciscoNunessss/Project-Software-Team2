@@ -1,6 +1,6 @@
 // The group figures of the Team Scope and how they are written (dashboard and comparison).
 export type Figures = {
-  calls: number; tokens_in: number; tokens_out: number; est_cost_eur: number; tasks: number
+  calls: number; unpriced_calls?: number; tokens_in: number; tokens_out: number; est_cost_eur: number; tasks: number
   acceptance_rate: number | null; over_sized_rate: number | null; under_sized_rate: number | null
   feedback: number | null; resolved_rate: number | null; partly_rate: number | null
   // Real groups only (stored data); null when fewer than 5 people stand behind a figure.

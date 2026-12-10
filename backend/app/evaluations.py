@@ -34,10 +34,11 @@ from uuid import uuid4
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from app import arena
+from app import arena, quick_test
 from app.accounts import AuthenticatedUser
 from app.catalogue import CAPABILITIES, CATALOGUE_DIR, Card, Catalogue, active_catalogue
-from app.measurement import SUITE_VERSION, Task, build_suite, grade
+from app.measurement import SUITE_VERSION, Task, build_suite, grade, rejected_generation
+from app.model_checks import user_levels
 from app.providers import Settings, chat_model
 from app.recommendation import LOCAL_PROVIDERS, Option
 from app.storage import Storage
@@ -399,6 +400,7 @@ async def ensure(store: Storage, target: Target, router=None, *, force: bool = F
 
 # --- the runner ----------------------------------------------------------------------------
 
+logger = logging.getLogger(__name__)
 ModelFactory = Callable[[str, Settings, int], Any]
 
 
@@ -481,6 +483,9 @@ async def _ask(llm, task: Task, sleep: Callable) -> tuple[str | None, Any]:
             reply = await llm.ainvoke([("human", task.prompt)])
             return _text(reply), reply
         except Exception as exc:  # noqa: BLE001 - provider errors vary; retried, then counted
+            written = rejected_generation(exc)
+            if written:
+                return written, None
             text = f"{type(exc).__name__} {exc}".lower()
             transient = any(word in text for word in ("429", "rate", "limit", "timeout", "50"))
             if not transient or attempt == 4:
@@ -499,6 +504,31 @@ def adaptive_levels(rates: dict[str, dict[int, float]]) -> dict[str, int | None]
         else:
             result[name] = 1 if by_level.get(1, 0) >= PASS else None
     return result
+
+
+async def _first_levels(store, row, llm, settings, model_factory, wait_turn) -> None:
+    """The quick automatic test before a free run: never stops or fails the evaluation."""
+    judge_with = quick_test.judge_settings(settings)
+    if judge_with is None or row.get("quick_json"):
+        return
+    owner = None if row["scope"] in {"shared", "server"} else row["scope"]
+    if Ratings(store, active_catalogue(), owner).source(row["provider"], row["model"]):
+        return  # it already has levels: more calls would add nothing
+    try:
+        if family_of(row["model"]) == family_of(settings.judge_model):
+            judge_llm, note = None, "the judge never judges its own family"
+        else:
+            judge_llm, note = await quick_test.calibrated_judge(model_factory, judge_with)
+        result = await quick_test.quick_test(llm, judge_llm, note, wait_turn)
+    except Exception as exc:  # noqa: BLE001 - optional; the full evaluation goes on
+        logger.warning("quick_test_failed type=%s", type(exc).__name__)
+        return
+    if result:
+        with store.connect() as db:
+            db.execute(
+                "UPDATE model_evaluations SET quick_json=%s WHERE id=%s",
+                (json.dumps(result), row["id"]),
+            )
 
 
 async def run(
@@ -525,22 +555,36 @@ async def run(
         llm = model_factory(row["provider"], _settings_for(row, configurations), OUTPUT_CAP)
     except Exception as exc:  # noqa: BLE001 - recorded on the row
         return _finish(store, row, "failed", failure=type(exc).__name__)
+    # The runs that start without asking anyone (the same ones a restart retries).
+    unasked = (
+        estimate_data.get("free")
+        or (row["configuration_id"] or "").startswith(("server:", "project:"))
+        or row["provider"] in LOCAL_PROVIDERS
+    )
+    if unasked:
+        await _first_levels(store, row, llm, configurations.settings, model_factory, wait_turn)
     tasks = suite()
     results, rates, spent, done, errors, streak = [], {}, 0.0, 0, 0, 0
     last_error = None
+    unmeasured: list[tuple[str, int]] = []
 
     async def level(name: str, level: int) -> float:
         nonlocal spent, done, errors, streak, last_error
         chosen = [t for t in tasks if t.capability == name and t.level == level]
-        passed = 0
+        passed = unanswered = 0
         for task in chosen:
             if wait_turn is not None:
                 await wait_turn()
             answer, reply = await _ask(llm, task, sleep)
             done += 1
             streak = streak + 1 if answer is None else 0
+            # An empty answer (usually the whole output budget spent reasoning) says nothing
+            # about the capability: an error of the run, though not a refusal by the provider.
+            if answer == "":
+                answer, reply = None, "provider_output_truncated"
             if answer is None:
                 errors += 1
+                unanswered += 1
                 last_error = reply if isinstance(reply, str) else "provider_unavailable"
                 results.append(
                     {
@@ -577,7 +621,12 @@ async def run(
                 raise _OverBudget()
             if streak >= REFUSED_STREAK:
                 raise _Refused()
-        return passed / len(chosen)
+        # A failed call says nothing about the model: the share is over the answered tasks.
+        answered = len(chosen) - unanswered
+        if 2 * answered < len(chosen):
+            # No level rather than a wrong one; decided at the end, after any refusal.
+            unmeasured.append((name, level))
+        return passed / answered if answered else 0.0
 
     try:
         for name in CAPABILITIES:
@@ -591,7 +640,7 @@ async def run(
         # The provider's own reason (rate limit, credit, model or data policy) helps the team.
         reason = f"provider_refused:{last_error}" if last_error else "provider_refused"
         return _finish(store, row, "failed", failure=reason, results=results)
-    if errors > MAX_ERROR_SHARE * done:
+    if unmeasured or errors > MAX_ERROR_SHARE * done:
         return _finish(store, row, "failed", failure="too_many_failed_calls", results=results)
     levels = adaptive_levels(rates)
     summary = {
@@ -754,6 +803,9 @@ class Ratings:
     def __init__(self, store: Storage | None, catalogue: Catalogue, user_id: str | None = None):
         self.catalogue = catalogue
         self.measured: dict[tuple[str, str], dict] = {}
+        # The user's own quick checks: the weakest source, used when nothing else exists.
+        self.checked = user_levels(store, user_id) if store is not None and user_id else {}
+        self.quick: dict[tuple[str, str], tuple[dict, str]] = {}
         if store is not None:
             with store.connect() as db:
                 rows = db.execute(
@@ -765,6 +817,18 @@ class Ratings:
                 ).fetchall()
             for row in rows:
                 self.measured[(row["provider"], row["model"])] = dict(row)
+            with store.connect() as db:
+                quick = db.execute(
+                    "SELECT provider,model,quick_json,updated_at FROM model_evaluations WHERE "
+                    "quick_json IS NOT NULL AND (scope='shared' OR scope=%s OR scope='server') "
+                    "ORDER BY sequence_id",
+                    (user_id or "",),
+                ).fetchall()
+            for row in quick:
+                self.quick[(row["provider"], row["model"])] = (
+                    json.loads(row["quick_json"]),
+                    row["updated_at"][:10],
+                )
 
     def source(self, provider: str, model: str | None) -> tuple[str, dict[str, dict]] | None:
         """(source name, {capability: rating}) for one model, best source first."""
@@ -841,6 +905,30 @@ class Ratings:
                     "status": "provisional",
                     "source": f"Lowest level measured in the {family} family",
                     "observed_on": time.strftime("%Y-%m-%d"),
+                }
+                for capability in CAPABILITIES
+            }
+        if (provider, model) in self.quick:
+            result, observed = self.quick[(provider, model)]
+            judged = result["judge"]["open_answers_judged"]
+            return "provisional", {
+                capability: {
+                    "level": result["levels"][capability],
+                    "status": "provisional",
+                    "source": "Quick automatic test: three tasks per capability"
+                    + (f", and {judged} open answers judged by a second model" if judged else ""),
+                    "observed_on": observed,
+                }
+                for capability in CAPABILITIES
+            }
+        if (provider, model) in self.checked:
+            levels, observed = self.checked[(provider, model)]
+            return "provisional", {
+                capability: {
+                    "level": levels[capability],
+                    "status": "provisional",
+                    "source": "Your quick check: one task per capability, judged by you",
+                    "observed_on": observed,
                 }
                 for capability in CAPABILITIES
             }

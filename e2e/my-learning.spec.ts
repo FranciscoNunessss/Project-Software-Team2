@@ -48,12 +48,35 @@ test('levels, trend, confidence and patterns with what the evidence can claim', 
   await expect(section.locator('[data-pattern="improving_dimension"]')).toContainText('Context you gave improved from Developing to Proficient')
 })
 
+test('a measured saving is shown with what it was compared with', async ({ page }) => {
+  await page.route('**/api/progress/savings**', route => route.fulfill({ json: {
+    status: 'measured', calls: 6, unpriced: 0, min_calls: 5, reference_model: 'claude-sonnet-5-5', prices_observed_on: '2026-11-06',
+    ratio_percent: 12.5, cost_usd: 0.01, top_cost_usd: 0.08,
+  } }))
+  await signUp(page)
+  await goTo(page, 'My progress')
+  const savings = page.locator('[data-top-savings]')
+  await expect(savings).toContainText('87.5%')
+  await expect(savings).toContainText('not what you paid')
+})
+
 test('the range picker asks for the chosen range', async ({ page }) => {
   await signUp(page)
   await goTo(page, 'My progress')
   const asked = page.waitForRequest(request => request.url().includes('/api/progress/indicators?last=10'))
   await page.locator('[data-learning-range]').selectOption({ label: 'Last 10 tasks' })
   await asked
+})
+
+test('the source picker asks for the tasks of one surface, together with the range', async ({ page }) => {
+  await signUp(page)
+  await goTo(page, 'My progress')
+  const asked = page.waitForRequest(request => request.url().includes('/api/progress/indicators?surface=ide'))
+  await page.locator('[data-learning-surface]').selectOption({ label: 'VS Code only' })
+  await asked
+  const both = page.waitForRequest(request => request.url().includes('/api/progress/indicators?last=10&surface=ide'))
+  await page.locator('[data-learning-range]').selectOption({ label: 'Last 10 tasks' })
+  await both
 })
 
 test('with tasks but no request-quality assessment it says so instead of the tour', async ({ page }) => {

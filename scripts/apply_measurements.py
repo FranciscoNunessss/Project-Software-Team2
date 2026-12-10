@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
 from app.catalogue import CATALOGUE_DIR, Catalogue, load_catalogue  # noqa: E402
+from app.measurement import SUITE_VERSION  # noqa: E402
 
 MAX_ERRORS = 6
 
@@ -51,6 +52,11 @@ def main() -> int:
     by_id = {card["id"]: card for card in data["cards"]}
     for path in args.runs:
         run = json.loads(path.read_text(encoding="utf-8"))
+        if run["suite"] != SUITE_VERSION:
+            print(
+                f"{path.name}: {run['suite']}, measure again with {SUITE_VERSION}", file=sys.stderr
+            )
+            return 1
         if run["errors"] > MAX_ERRORS:
             print(f"{path.name}: {run['errors']} failed calls, measure again", file=sys.stderr)
             return 1
@@ -60,7 +66,7 @@ def main() -> int:
         by_id[run["card"]]["capabilities"] = ratings(run, path)
     data["version"] = args.version
     data["source"] = (
-        current.source + " Measured levels: measure-suite-1 (backend/eval/measure/runs)."
+        current.source + f" Measured levels: {SUITE_VERSION} (backend/eval/measure/runs)."
     )
     catalogue = Catalogue.model_validate(data)
     path = CATALOGUE_DIR / "versions" / f"{args.version}.json"

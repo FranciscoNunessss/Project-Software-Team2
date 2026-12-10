@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, ApiError, NEED_LABELS, type NeedName } from './api'
+import { ModelCheck } from './ModelCheck'
 import './AnalysisResult.css'
 import './ModelEvaluations.css'
 
@@ -71,7 +72,11 @@ function Consent({ entry, onDone }: { entry: ModelEntry; onDone: () => void }) {
 function Entry({ entry, reload }: { entry: ModelEntry; reload: () => void }) {
   const evaluation = entry.evaluation
   const [open, setOpen] = useState(false)
+  const [trying, setTrying] = useState(false)
   const [note, setNote] = useState('')
+  const checked = Object.values(entry.levels ?? {}).some(rating => rating.source?.startsWith('Your quick check'))
+  const quick = Object.values(entry.levels ?? {}).some(rating => rating.source?.startsWith('Quick automatic test'))
+  const origin = checked ? 'Provisional (your quick check)' : quick ? 'Provisional (quick automatic test)' : entry.levels_source ? SOURCE[entry.levels_source] : undefined
   const reevaluate = async () => { await api('evaluations/reevaluate', { configuration_id: entry.configuration_id, model: entry.model }); reload() }
   const disagree = async (capability: NeedName) => {
     if (!evaluation) return
@@ -88,7 +93,7 @@ function Entry({ entry, reload }: { entry: ModelEntry; reload: () => void }) {
             : status === 'awaiting_consent' ? (entry.levels_source ? `Waiting for your consent · ${SOURCE[entry.levels_source]}` : 'Waiting for your consent')
             : status === 'declined' ? (entry.levels_source ? `Not measured · ${SOURCE[entry.levels_source]}` : 'Not evaluated')
             : status === 'failed' ? 'Evaluation failed'
-            : entry.levels_source ? SOURCE[entry.levels_source] : 'Not evaluated'}
+            : origin ?? 'Not evaluated'}
         </span>
       </div>
       {(status === 'awaiting_consent' || status === 'declined') && <Consent entry={entry} onDone={reload} />}
@@ -109,10 +114,12 @@ function Entry({ entry, reload }: { entry: ModelEntry; reload: () => void }) {
       )}
       {note && <p role="status" className="muted">{note}</p>}
       <div className="history-actions">
+        {entry.configuration_id && <button type="button" className="button button-secondary" onClick={() => setTrying(!trying)} data-model-check-open="">{trying ? 'Close the quick check' : 'Try it yourself'}</button>}
         {evaluation?.examples?.length ? <button type="button" className="button button-secondary" onClick={() => setOpen(!open)}>{open ? 'Hide examples' : 'Show examples'}</button> : null}
         {(status === 'done' || status === 'failed') && <button type="button" className="button button-secondary" onClick={() => void reevaluate()}>Re-evaluate</button>}
         {entry.picked && <button type="button" className="button button-secondary" onClick={() => void api(`evaluations/models?configuration_id=${encodeURIComponent(entry.configuration_id)}&model=${encodeURIComponent(entry.model)}`, undefined, undefined, 'DELETE').then(reload)}>Remove from my models</button>}
       </div>
+      {trying && <ModelCheck configurationId={entry.configuration_id} provider={entry.provider} model={entry.model} onDone={reload} />}
       {open && evaluation && (
         <ul className="evaluation-examples">{evaluation.examples.map(item => (
           <li key={item.id}><strong>{item.passed ? '✓' : '✗'} {NEED_LABELS[item.capability as NeedName]} {item.level}</strong><pre>{item.answer}</pre></li>

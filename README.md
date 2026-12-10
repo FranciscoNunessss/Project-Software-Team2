@@ -163,7 +163,7 @@ chat drafts, unsaved preferences and loaded charts when switching screens. This 
 discarded on reload, logout or account change; task drafts are not written to browser storage.
 Progress refreshes after relevant changes and when revisited after 30 seconds. Hidden pages
 pause coaching polling, and model and Prompt Coach settings propagate to the open Assistant.
-My progress also answers "Are you describing tasks better?": it compares the completeness of the first analysis of each session (re-analyses do not count) between your first and last sessions (up to five each, from five sessions on), gives a verdict computed in Python (improving, stable or declining; a change under 5 points is stable) and lists which dimensions you now describe more or less often (`GET /api/progress/learning`, numbers only). The Educator receives the same verdict and must not contradict it. Above it, **How you use AI** (WS4) shows estimated savings (not measured until usage metering exists), tasks solved and the overall level with its trend, a radar of 7 request-quality dimensions and the patterns in plain sentences, for a range the user picks (`GET /api/progress/indicators`).
+My progress also answers "Are you describing tasks better?": it compares the completeness of the first analysis of each session (re-analyses do not count) between your first and last sessions (up to five each, from five sessions on), gives a verdict computed in Python (improving, stable or declining; a change under 5 points is stable) and lists which dimensions you now describe more or less often (`GET /api/progress/learning`, numbers only). The Educator receives the same verdict and must not contradict it. Above it, **How you use AI** (WS4) shows estimated savings (only when `ADAPTAI_MY_SAVINGS` is on and every call is priced, see [docs/metrics.md](docs/metrics.md)), tasks solved and the overall level with its trend, a radar of 7 request-quality dimensions and the patterns in plain sentences, for a range the user picks, from the web app, from VS Code or both (`GET /api/progress/indicators`).
 The original progress dashboard uses actual per-session agreement and capacity comparison counts.
 My data exports the account's context and paginated session history as a local JSON file.
 Groq coaching uses derived metadata, on request or automatically when enabled in Profile. The optional Prompt Coach helps describe a task better (see "Prompt Coach (optional)"). Team aggregation remains unimplemented.
@@ -331,8 +331,9 @@ the catalogue's capability cards. It does not execute the task or generate catal
 | `GET /api/health` | Process health |
 | `GET /api/progress` | Current user session, analysis, choice and match counts |
 | `GET /api/progress/dashboard` | Last six sessions with choices, over/under counts and the over- and under-provisioning verdict over the 50 newest analyses (`patterns`: detected, not detected or too few confirmed choices) |
-| `GET /api/progress/outcomes` | Feedback totals: solved, after refining, not solved, followed the recommendation, per model |
-| `GET /api/progress/indicators` | WS4 learning indicators: levels per request-quality dimension (with `level_raw`, without hysteresis), confidence, patterns with their caveat, feedback in the range. `?last=N` (5 to 250 counted tasks) or `?days=N` (1 to 365) picks a range and returns the range before it as `previous` (only when it has at least 5 tasks, enough for a level); excluded and paused tasks never count |
+| `GET /api/progress/outcomes` | Feedback totals: solved, after refining, not solved, followed the recommendation, per model, and the number of tasks behind each solved rate |
+| `GET /api/progress/savings` | The user's own model calls against the same tokens on the frozen top model (`docs/metrics.md`); `{"status":"off"}` unless `ADAPTAI_MY_SAVINGS` is on |
+| `GET /api/progress/indicators` | WS4 learning indicators: levels per request-quality dimension (with `level_raw`, without hysteresis), confidence, patterns with their caveat, feedback in the range. `?last=N` (5 to 250 counted tasks) or `?days=N` (1 to 365) picks a range and returns the range before it as `previous` (only when it has at least 5 tasks, enough for a level); excluded and paused tasks never count. `?surface=ide` or `?surface=web` counts only the tasks made from there, chosen before the range, and adds `range.surface` |
 | `PUT`/`DELETE /api/analyses/{id}/exclusion` | Leave a task out of the learning indicators, or bring it back (a paused task answers 409 `task_paused`); `GET /api/sessions/{id}` marks each analysis `excluded`, and My progress → Saved history offers "Leave out of my learning" / "Count again" |
 | `POST /api/analyses/{id}/quality-dispute` | WS4 L11: dispute one request-quality score with a passage of the request (checked against a salted hash of the analysed request, which is never stored); a restricted judge can raise it one level at most, never above the L1 guards (409 `dispute_capped`; the analysis lists these caps in `request_quality_summary.ceilings`); 24 hours, once per dimension, 5 a day, checked again after the judge so parallel disputes get 409/429. The salt and hash are deleted after the 24 hours by an hourly sweep, even without any activity |
 | `GET`/`PUT /api/progress/goal` | WS4 L9: this week's goal (suggested from the strongest pattern, 2 alternatives; any goal can be chosen), progress in tasks since it was chosen (choosing the same goal again keeps it) |
@@ -634,7 +635,7 @@ level changes from it (at least 10 tasks, completeness >= 75); it never changes 
 ## Automatic model evaluation (ADR-014 A8 to A12)
 
 Every model someone configured, and only those, is evaluated once by a background worker with
-the synthetic suite `measure-suite-1` (adaptive: level 2 first, then 3 or 1; at most 40 calls,
+the synthetic suite `measure-suite-1.1` (adaptive: level 2 first, then 3 or 1; at most 40 calls,
 1,024 output tokens each). Results of official cloud endpoints are shared by every user; local
 models are evaluated per user. A paid model with a user's key waits for consent that shows
 what, how, the estimated cost and a guaranteed maximum. LLM config › "How your models were
@@ -656,6 +657,7 @@ check: [`docs/testing-model-evaluations.md`](docs/testing-model-evaluations.md).
 | DELETE | `/api/evaluations/models?configuration_id=&model=` | Remove a picked model |
 | POST | `/api/evaluations/reevaluate` | `{configuration_id}`: a new run (consent again when paid) |
 | POST | `/api/evaluations/{id}/disagree` | `{capability}`: recorded for the calibration report |
+| GET, POST, DELETE | `/api/model-checks` | Quick check of one model, judged by the user: a provisional impression, used only when no other levels exist (`docs/metrics.md`) |
 
 `ADAPTAI_EVALUATIONS_WORKER=false` turns the worker off (tests and scripts).
 

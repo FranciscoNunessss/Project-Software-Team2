@@ -34,7 +34,9 @@ from app.learning_experience import (
 )
 from app.llm_config import ModelConfigurations, install_routes
 from app.llm_owner import OwnerMiddleware
+from app.model_checks import install_model_checks
 from app.models import AnalysisRequest, AnalysisResult, Decision
+from app.my_savings import install_my_savings
 from app.openrouter import CatalogueUnavailable, OpenRouterCatalogue, fetch_models
 from app.outcomes import install_outcomes, record_decision
 from app.privacy import install_privacy
@@ -187,6 +189,7 @@ def create_app(
     install_team_goals(app, store)
     install_team_consent(app, store, settings.team_member_view)
     install_learning(app, store)
+    install_my_savings(app, store, settings.my_savings)
     install_learning_experience(app, store, lambda *args: quality_judge(*args))
 
     @app.middleware("http")
@@ -289,6 +292,7 @@ def create_app(
         router=router_models,
         **({"worker": settings.evaluations_worker} | (evaluation_options or {})),
     )
+    install_model_checks(app, store, configurations, enabled, router_models)
     install_retention(app, store, settings.retention_days)
 
     @app.exception_handler(RequestValidationError)

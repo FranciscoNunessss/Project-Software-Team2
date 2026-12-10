@@ -64,7 +64,7 @@ test('team_02 the dashboard has the totals, the weeks and the demo notes', async
   assert.deepEqual(view.notes, ['Tokens and cost are demo numbers until real usage records arrive (WS1 gateway). The other figures are the group\'s own.'])
   assert.equal(view.notEnough, null)
   assert.deepEqual(view.tiles.map(t => [t.label, t.value]), [
-    ['Tokens', '15.5k'], ['Estimated cost', '€0.4200'], ['Resolved', '80%'], ['Took the recommendation', '62.5%'], ['Clearly framed', '55%'], ['Web and IDE tasks', '30 / 12'],
+    ['Tokens', '15.5k'], ['Estimated cost', '€0.4200'], ['Solved at once', '80%'], ['Took the recommendation', '62.5%'], ['Clearly framed', '55%'], ['Web and IDE tasks', '30 / 12'],
   ])
   assert.equal(view.tiles[0].detail, '12.0k in · 3.5k out')
   assert.equal(view.tiles[1].detail, 'Estimated at catalog prices of 2026-11-01')
@@ -89,7 +89,7 @@ test('team_02 unknown figures are a dash, and a mock group has no stored-only ti
   const responses = all()
   responses['/api/groups/g1/dashboard'] = { ...team.DASHBOARD, source: 'mock', usage_source: 'mock', price_catalog_date: null, totals: { ...team.TOTALS, resolved_rate: null, feedback: null, web_tasks: null, ide_tasks: null } }
   const view = await page({ view: 'dashboard', id: 'g1', weeks: 4 }, responses)
-  assert.deepEqual(view.tiles.map(t => t.label), ['Tokens', 'Estimated cost', 'Resolved', 'Took the recommendation'])
+  assert.deepEqual(view.tiles.map(t => t.label), ['Tokens', 'Estimated cost', 'Solved at once', 'Took the recommendation'])
   assert.deepEqual([view.tiles[1].detail, view.tiles[2].value, view.tiles[2].detail], ['Estimated', '—', 'Not enough members answered'])
 })
 
@@ -130,7 +130,7 @@ test('team_04 the groups a person runs, side by side', async () => {
   const view = await loadTeam({ view: 'compare', weeks: 12 }, r.get)
   assert.ok(r.asked.includes('/api/teams/overview?weeks=12'))
   assert.deepEqual(view.groups, [{ name: 'Design', organisation: 'Acme' }, { name: 'Support', organisation: 'Northwind' }])
-  assert.deepEqual(view.rows.map(row => row.label), ['Tokens', 'Estimated cost', 'Tasks', 'Resolved', 'Took the recommendation', 'Over-sized', 'Under-sized'])
+  assert.deepEqual(view.rows.map(row => row.label), ['Tokens', 'Estimated cost', 'Tasks', 'Solved at once', 'Solved after refining', 'Took the recommendation', 'Over-sized', 'Under-sized'])
   assert.deepEqual(view.rows[0].cells, ['15.5k', 'Not enough members'])
   assert.match(view.notes[0], /demo numbers/)
 })

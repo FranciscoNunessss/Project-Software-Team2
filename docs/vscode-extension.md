@@ -16,9 +16,9 @@ inside the editor, and the web app does not have to be open. The **backend stays
 authority** for analysis, recommendation, chat, evaluations and retention. The extension has no
 model and no rules of its own: it sends the same requests as the app and shows what comes back.
 
-It still needs a running backend (`adaptai.backendUrl`, default `http://127.0.0.1:8000`). The
-extension neither bundles nor starts it. The plan is a hosted backend later
-([hosting plan](hosting-plan.md)); the extension needs no change for that, only the setting.
+It needs a running backend (`adaptai.backendUrl`, default `https://adaptai-team2-api.onrender.com`, the deployed app). The
+extension neither bundles nor starts one. To work against a backend on this machine, set
+`adaptai.backendUrl` to `http://127.0.0.1:8000` (CFG-03).
 
 ## Architecture
 
@@ -588,6 +588,13 @@ Requirements F-IDE-04 and F-IDE-05 ([requirement](vscode-extension-requirement.m
 | Id | Requirement |
 |---|---|
 | PAR-01 | The extension registers the `@adaptai` chat participant once when it starts, so VS Code reports no error about it and the participant is released with the extension. |
+
+**Default backend address (CFG-03).** The extension is for the deployed app, so a new installation needs no setting.
+
+| Id | Requirement |
+|---|---|
+| CFG-03 | With no setting, the extension uses `https://adaptai-team2-api.onrender.com`. `adaptai.backendUrl` still overrides it: `https://` for any address, plain `http://` only for this machine (`localhost`, `127.0.0.1`, `::1`), as in CFG-02, so a local backend is one setting away. The default in `package.json` and the one the code falls back to are the same value. The free hosting sleeps when idle, so the first request after a pause can take about a minute; the extension does not hide that. |
+| CFG-04 | A request to the backend waits up to 40 s before giving up (it was 3 to 20 s), so a sleeping free server has time to wake. LM Studio on this machine (5 s) and the call that ends a session at sign-out (3 s) keep their short limits. A start slower than 40 s still fails once. |
 
 **Refused backend address (CFG-02).** When `adaptai.backendUrl` is refused (plain http to another machine), an error message says why with **Open settings**, and the signed-out view of the page shows the same reason.
 

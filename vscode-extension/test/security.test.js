@@ -69,6 +69,30 @@ test('a webview may send content headers and plain methods, never credentials, o
 
 // ---- nothing goes to a remote http address -------------------------------------------------
 
+test('cfg_03 with no setting the extension uses the deployed backend, and the setting still points it at this machine', () => {
+  const RENDER = 'https://adaptai-team2-api.onrender.com'
+  const manifest = JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'package.json'), 'utf8'))
+  assert.equal(manifest.contributes.configuration.properties['adaptai.backendUrl'].default, RENDER, 'the default shown in the settings')
+  assert.equal(core.DEFAULT_BACKEND_URL, RENDER, 'the default the code falls back to is the same')
+  assert.equal(core.checkBackendUrl(RENDER).ok, true)
+  const kept = config.backendUrl
+  delete config.backendUrl
+  try {
+    assert.equal(new Backend(secretStore()).url, RENDER)
+    assert.equal(new Backend(secretStore()).urlProblem, undefined)
+    config.backendUrl = 'http://127.0.0.1:8000/'
+    const local = new Backend(secretStore())
+    assert.equal(local.url, 'http://127.0.0.1:8000')
+    assert.equal(local.urlProblem, undefined, 'a local backend is one setting away')
+    config.backendUrl = 'http://adaptai.example.org'
+    assert.match(new Backend(secretStore()).urlProblem, /https/, 'plain http to another machine stays refused')
+  } finally {
+    config.backendUrl = kept
+  }
+  const readme = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'README.md'), 'utf8')
+  assert.match(readme, /\| `adaptai\.backendUrl` \| `https:\/\/adaptai-team2-api\.onrender\.com` \|/, 'the README table shows the default')
+})
+
 test('email and password are never sent to a remote http backend', async () => {
   config.backendUrl = 'http://adaptai.example.org'
   const backend = new Backend(secretStore())
@@ -366,5 +390,30 @@ test('the user pressing Stop ends the stream with an AbortError and closes the r
     assert.equal(await upstreamClosed, true)
   } finally {
     await server.close()
+  }
+})
+
+test('cfg_04 a request to the backend waits long enough for a sleeping server', async () => {
+  assert.equal(core.SERVER_TIMEOUT_MS, 40_000)
+  const stubbed = await stub((req, res) => json(res, { email: 'a@example.org' }))
+  const kept = config.backendUrl
+  const real = AbortSignal.timeout
+  const asked = []
+  AbortSignal.timeout = ms => {
+    asked.push(ms)
+    return real.call(AbortSignal, ms)
+  }
+  try {
+    config.backendUrl = stubbed.url
+    const backend = new Backend(secretStore())
+    await backend.status()
+    await backend.supportsTokens()
+    await backend.signInWithToken(TOKEN)
+    assert.ok(asked.length >= 3, 'the calls set a limit')
+    assert.deepEqual([...new Set(asked)], [40_000])
+  } finally {
+    AbortSignal.timeout = real
+    config.backendUrl = kept
+    await stubbed.close()
   }
 })

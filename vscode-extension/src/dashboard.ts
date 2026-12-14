@@ -10,6 +10,7 @@ import { SERVER_TIMEOUT_MS, describeFailure, passageIn } from './core'
 import { buildMessage, splitMessage, type SelectionView } from './codemsg'
 import { describeSelection, readSelection } from './selection'
 import type { RelayAgent } from './relay'
+import { NOT_AWAKE_TEXT, WAKING_TEXT } from './core'
 import { assessedBy, modelName, price, qualityView, summaryLine } from './format'
 import type { Result } from './analyse'
 import { beginTiming, markFirstData, markStartup } from './diagnostics'
@@ -619,6 +620,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
     if (!answer) return
     if (answer.__extra === 'register') return this.register()
     if (answer.__extra === 'token') return this.signInWithToken()
+    if (!(await this.wakeServer())) return
     try {
       const result = await this.backend.signInWithPassword(String(answer.email).trim(), String(answer.password))
       this.signedIn(`Signed in as ${result.email}`, result)
@@ -626,6 +628,19 @@ export class Dashboard implements vscode.WebviewViewProvider {
       if (error instanceof ApiError && error.status === 404 && error.detail === 'use_supabase_auth') return this.signInWithToken(true)
       this.toast('err', explain(error))
     }
+  }
+
+  /**
+   * CFG-05: before a sign-in, waits for a sleeping server and says so after a few seconds. False, with a
+   * message, only when the server did not answer in time; any other failure is left to the sign-in itself.
+   */
+  private async wakeServer(): Promise<boolean> {
+    const state = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Connecting to AdaptAI…' }, progress =>
+      this.backend.wake(() => progress.report?.({ message: WAKING_TEXT })),
+    )
+    if (state !== 'timeout') return true
+    this.toast('err', NOT_AWAKE_TEXT)
+    return false
   }
 
   /** FIX-16: without an accepted Privacy Policy the backend gives no token, so the sign-in says what to do next. */
@@ -636,6 +651,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
 
   async signInWithToken(cloud = false): Promise<void> {
     await Promise.race([this.ready, new Promise(resolve => setTimeout(resolve, 6000))])
+    if (!(await this.wakeServer())) return
     if ((await this.backend.supportsTokens()) === false) {
       return this.toast('err', 'This backend does not have personal tokens yet (it answers 404 on /api/tokens), so the extension cannot sign in to it. Use a backend that runs the token module, or a local one.')
     }
@@ -674,6 +690,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
     if (!answer) return
     if (String(answer.password).length < 12) return this.toast('err', 'The password needs at least 12 characters.')
     if (answer.password !== answer.again) return this.toast('err', 'The two passwords are not the same.')
+    if (!(await this.wakeServer())) return
     try {
       const result = await this.backend.register(String(answer.email).trim(), String(answer.password))
       this.signedIn(`Account created. Signed in as ${result.email}`, result)

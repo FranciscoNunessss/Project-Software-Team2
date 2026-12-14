@@ -82,7 +82,7 @@ export type Result = {
 export function explain(error: unknown, provider?: string): string {
   if (error instanceof ApiError) return provider && error.status !== 0 ? describeFailure(error.status, error.detail, provider) : error.friendly
   if (error instanceof Error && error.name === 'AbortError') return 'Cancelled.'
-  if (error instanceof Error && error.name === 'TimeoutError') return 'The request timed out. The model may be busy or still loading; retry in a moment.'
+  if (error instanceof Error && error.name === 'TimeoutError') return 'The request timed out. The AdaptAI server may be waking up (it sleeps when idle) or the model may be busy; retry in a moment.'
   return `Could not reach the backend: ${error instanceof Error ? error.message : String(error)}`
 }
 

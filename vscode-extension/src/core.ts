@@ -25,6 +25,15 @@ export const DEFAULT_BACKEND_URL = 'https://adaptai-team2-api.onrender.com'
 /** How long a request to the backend may take. The free hosting sleeps and needs 30 s or more to wake (CFG-04). */
 export const SERVER_TIMEOUT_MS = 40_000
 
+/** After this long without an answer, the sign-in says the server may be waking (CFG-05). */
+export const WAKE_NOTICE_AFTER_MS = 3_000
+
+/** Shown while a sleeping server wakes (CFG-05). */
+export const WAKING_TEXT = 'The AdaptAI server is waking up (the free hosting sleeps when idle). This can take up to a minute.'
+
+/** Shown when the server did not answer in time, even after one more try (CFG-05). */
+export const NOT_AWAKE_TEXT = 'The AdaptAI server did not answer in time. It may still be waking up: wait a few seconds and try again. If it keeps failing, check adaptai.backendUrl or your connection.'
+
 export type BackendUrl = { ok: true; url: string; origin: string; local: boolean } | { ok: false; reason: string }
 
 /**

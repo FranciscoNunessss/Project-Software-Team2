@@ -417,3 +417,47 @@ test('cfg_04 a request to the backend waits long enough for a sleeping server', 
     await stubbed.close()
   }
 })
+
+test('cfg_05 wake asks once more when the server is slow to wake, says so after a while, and tells a timeout from other failures', async () => {
+  const kept = config.backendUrl
+  let requests = 0
+  let delays = []
+  const stubbed = await stub((req, res) => {
+    requests++
+    setTimeout(() => json(res, { status: 'ok' }), delays.shift() ?? 0)
+  })
+  try {
+    config.backendUrl = stubbed.url
+    const backend = new Backend(secretStore())
+    let slow = 0
+    delays = [10]
+    assert.equal(await backend.wake(() => slow++, 200, 100), 'awake')
+    assert.deepEqual([requests, slow], [1, 0], 'a quick answer: one request and no waking notice')
+    requests = 0
+    delays = [400, 10]
+    assert.equal(await backend.wake(() => slow++, 200, 100), 'awake', 'the second try finds the server awake')
+    assert.deepEqual([requests, slow], [2, 1], 'two requests and one notice')
+    requests = 0
+    slow = 0
+    delays = [400, 400]
+    assert.equal(await backend.wake(() => slow++, 200, 100), 'timeout')
+    assert.deepEqual([requests, slow], [2, 1], 'only two tries, one notice')
+    config.backendUrl = 'http://127.0.0.1:1'
+    assert.equal(await new Backend(secretStore()).wake(undefined, 200), 'unreachable', 'a refused connection is not called a timeout')
+    config.backendUrl = 'http://adaptai.example.org'
+    assert.equal(await new Backend(secretStore()).wake(undefined, 200), 'unreachable', 'nothing is sent to an address that fails the rule')
+    assert.equal(core.WAKE_NOTICE_AFTER_MS, 3000)
+    assert.match(core.WAKING_TEXT, /waking up/)
+  } finally {
+    config.backendUrl = kept
+    await new Promise(resolve => setTimeout(resolve, 450))
+    await stubbed.close()
+  }
+})
+
+test('cfg_05 a timeout no longer blames only the model', () => {
+  const { explain } = require('../dist/analyse.js')
+  const text = explain(new DOMException('The operation was aborted due to timeout', 'TimeoutError'))
+  assert.match(text, /server may be waking up/)
+  assert.match(text, /model may be busy/)
+})

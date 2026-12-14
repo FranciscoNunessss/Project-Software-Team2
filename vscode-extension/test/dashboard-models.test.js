@@ -24,6 +24,8 @@ const backend = {
   password: { email: 'a@b.c', auth: 'token' },
   signInWithPassword: async () => backend.password,
   register: async () => backend.password,
+  waking: 'awake',
+  wake: async onSlow => (backend.waking === 'timeout' && onSlow && onSlow(), backend.waking),
   onDidChangeSession: () => ({}),
   status: async () => ({ email: 'a@b.c', online: true }),
   api: async (path, method = 'GET', body) => {
@@ -493,4 +495,37 @@ test('the quick check calls no model without a start, and stops when a dialog is
   answers.push({}, undefined)
   await dash.handle({ type: 'evalTry', id: 'groq/big' })
   assert.deepEqual(writes().map(call => call[1]), ['/api/model-checks', '/api/model-checks/k1/tasks/0/run'])
+})
+
+test('cfg_05 a sign-in waits for a sleeping server, and stops with a clear message when it never answers', async () => {
+  reset()
+  backend.waking = 'timeout'
+  let signedIn = 0
+  const real = backend.signInWithPassword
+  backend.signInWithPassword = async () => (signedIn++, backend.password)
+  try {
+    answers.push({ email: 'a@b.c', password: 'a-long-password-1' })
+    await dash.signIn()
+    assert.equal(signedIn, 0, 'nothing is sent while the server is not awake')
+    assert.equal(toasts().at(-1).kind, 'err')
+    assert.match(toasts().at(-1).text, /did not answer in time/)
+    assert.match(toasts().at(-1).text, /waking up/)
+    reset()
+    answers.push({ token: 'adaptai_pat_ok' })
+    await dash.signInWithToken()
+    assert.match(toasts().at(-1).text, /did not answer in time/, 'the token sign-in too')
+    reset()
+    backend.waking = 'unreachable'
+    answers.push({ email: 'a@b.c', password: 'a-long-password-1' })
+    await dash.signIn()
+    assert.equal(signedIn, 1, 'any other failure is left to the sign-in and its own message')
+    reset()
+    backend.waking = 'awake'
+    answers.push({ email: 'a@b.c', password: 'a-long-password-1' })
+    await dash.signIn()
+    assert.deepEqual([toasts().at(-1).kind, toasts().at(-1).text], ['ok', 'Signed in as a@b.c.'])
+  } finally {
+    backend.signInWithPassword = real
+    backend.waking = 'awake'
+  }
 })

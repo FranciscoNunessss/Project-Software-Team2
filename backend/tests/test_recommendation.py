@@ -185,7 +185,8 @@ def test_fallback_when_nothing_covers_names_the_gap():
     assert result.candidates[0]["id"] == "medium"
     assert result.candidates[0]["status"] == "short"
     assert result.provisional is True
-    assert any("None of your models covers reasoning 3" in note for note in result.notes)
+    wanted = "No model available to you fully covers reasoning 3"
+    assert any(wanted in note for note in result.notes)
 
 
 def test_models_rated_the_same_say_that_price_decided():

@@ -61,7 +61,10 @@ export function AnalysisDrawer({ open, onClose, analysis, task, loading, stale, 
           {task !== undefined && <PromptCoachTips analysis={analysis} task={task} />}
           <ProfileCard analysis={analysis} />
           {analysis.warnings.map(warning => <p className="confidence-note" key={warning}>{warning}</p>)}
-          <p className="muted">{analysis.mode} · {analysis.provider} · {analysis.latency_ms} ms · Policy {analysis.policy_version}</p>
+          <details className="technical-details" data-technical-details="">
+            <summary>Technical details</summary>
+            <p className="muted">{analysis.mode} · {analysis.provider} · {analysis.latency_ms} ms · Policy {analysis.policy_version}</p>
+          </details>
         </>
       )}
     </Sheet>

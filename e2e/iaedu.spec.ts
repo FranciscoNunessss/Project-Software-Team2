@@ -4,8 +4,8 @@ import { analyse, closePanel, signUp } from './helpers'
 async function chooseIAedu(page: Page) {
   await page.getByRole('button', { name: /^Chat model/ }).click()
   const option = page.locator('#assessment-model-picker').getByRole('button', { name: /gpt-5.5/ })
-  await expect(option).toContainText('more slowly than Groq')
-  await expect(option).toContainText('limited credits')
+  // C09: one short line in the menu; the full notice appears once it is chosen.
+  await expect(option).toContainText('Slower; limited project credits.')
   await option.click()
 }
 

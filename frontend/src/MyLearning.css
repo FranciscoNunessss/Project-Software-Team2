@@ -1,37 +1,58 @@
-section.my-learning { padding: 1.25rem; }
-.my-learning-heading { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.75rem; }
-.my-learning-range select { margin-left: 0.35rem; }
-.learning-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.75rem; margin: 1rem 0; }
-.learning-top > div { border: 1px solid var(--color-line); border-radius: 0.5rem; padding: 0.75rem; }
-.learning-top dt { font-size: 0.85rem; color: var(--color-muted); }
-.learning-top dd { margin: 0.25rem 0; font-size: 1.5rem; font-weight: 700; }
-.learning-top p { margin: 0; font-size: 0.8rem; }
-.learning-body { display: grid; grid-template-columns: minmax(16rem, 22rem) 1fr; gap: 1rem; align-items: start; }
+/* My progress: "How you use AI" (WS4 learning profile). Matches the other My progress cards. */
+section.my-learning { padding: 24px 28px; margin-bottom: 32px; }
+.my-learning-heading { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.my-learning-range { display: inline-flex; align-items: center; gap: 8px; font-size: var(--text-base); color: var(--color-muted); }
+.my-learning-range select { margin-left: 0; min-height: 34px; padding: 5px 10px; }
+
+.learning-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 12px; margin: 20px 0; }
+.learning-top > div { display: grid; gap: 6px; align-content: start; padding: 16px 18px; border: 1px solid var(--color-line); border-radius: var(--radius-md); background: var(--color-surface); }
+.learning-top dt { font-size: var(--text-sm); color: var(--color-muted); }
+.learning-top dd { margin: 0; font-size: 22px; font-weight: var(--weight-bold); letter-spacing: -.03em; color: var(--color-heading-strong); }
+.learning-top p { margin: 0; font-size: var(--text-sm); line-height: 1.5; }
+
+.learning-body { display: grid; grid-template-columns: minmax(16rem, 22rem) 1fr; gap: 20px; align-items: start; }
 @media (max-width: 720px) { .learning-body { grid-template-columns: 1fr; } }
 .learning-radar { width: 100%; height: auto; overflow: visible; }
 .learning-radar .radar-ring { fill: none; stroke: var(--color-line); stroke-width: 1; }
 .learning-radar .radar-axis { stroke: var(--color-line); stroke-width: 1; }
 .learning-radar .radar-shape { fill: color-mix(in srgb, var(--color-accent) 25%, transparent); stroke: var(--color-accent); stroke-width: 2; }
 .learning-radar .radar-label { font-size: 9px; fill: var(--color-text); }
-.learning-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-.learning-table th, .learning-table td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--color-line); }
-.learning-table caption { text-align: left; caption-side: bottom; padding-top: 0.35rem; }
-.learning-patterns ul { list-style: none; padding: 0; margin: 0.25rem 0 0.75rem; display: grid; gap: 0.4rem; }
-.learning-patterns .pattern { padding: 0.5rem 0.75rem; border-radius: 0.4rem; border-left: 3px solid var(--color-line); background: var(--color-control); }
+.learning-table { width: 100%; border-collapse: collapse; font-size: var(--text-base); }
+.learning-table th, .learning-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--color-line-soft); }
+.learning-table th { font-weight: var(--weight-semibold); color: var(--color-muted); font-size: var(--text-sm); }
+.learning-table caption { text-align: left; caption-side: bottom; padding-top: 8px; }
+
+.learning-patterns ul { list-style: none; padding: 0; margin: 6px 0 14px; display: grid; gap: 8px; }
+.learning-patterns .pattern { padding: 10px 14px; border-radius: var(--radius-sm); border-left: 3px solid var(--color-line); background: var(--color-control); font-size: var(--text-base); line-height: 1.55; }
 .learning-patterns .pattern.positive { border-left-color: var(--color-success); }
 .learning-patterns .pattern.improve { border-left-color: var(--color-accent); }
-.learning-tour ol { padding-left: 1.25rem; list-style: decimal; }
-.learning-tour h3, .learning-extras h3 { font-size: 1rem; margin: 0.5rem 0 0.25rem; }
-.learning-note { font-size: 0.8rem; margin-top: 0.75rem; }
-.learning-extras { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; margin-top: 1rem; }
-.goal-bar { height: 0.5rem; border-radius: 0.25rem; background: var(--color-line); overflow: hidden; }
-.goal-bar span { display: block; height: 100%; background: var(--color-success); }
-.goal-alternatives { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
-.learning-achievements ul { list-style: none; padding: 0; margin: 0.25rem 0; display: grid; gap: 0.25rem; }
-.achievement.unlocked { font-weight: 600; }
-.level-up { padding: 0.5rem 0.75rem; border-radius: 0.4rem; background: var(--color-success-soft); }
-.learning-controls { margin-top: 1rem; }
-.learning-controls .learning-toggle { display: block; margin: 0.5rem 0; }
-.pattern-advice summary { cursor: pointer; font-size: 0.85rem; margin-top: 0.25rem; }
-.pattern-advice p { margin: 0.35rem 0; }
-.goal-others summary { cursor: pointer; font-size: 0.9rem; color: var(--color-muted); }
+
+/* Shown until 5 tasks are assessed. */
+.learning-tour { padding: 16px 20px; border-radius: var(--radius-md); background: var(--color-control); font-size: var(--text-md); line-height: 1.6; color: var(--color-body); }
+.learning-tour ol { padding-left: 20px; margin: 6px 0 8px; list-style: decimal; display: grid; gap: 4px; }
+.learning-tour p { margin: 0; }
+.learning-tour h3, .learning-extras h3 { font-size: var(--text-lg); font-weight: var(--weight-semibold); color: var(--color-heading); margin: 0 0 6px; }
+.learning-note { font-size: var(--text-xs); margin-top: 16px; }
+
+/* Weekly goal and achievements, side by side. */
+.learning-extras { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 12px; margin-top: 16px; }
+.learning-goal, .learning-achievements { display: grid; gap: 8px; align-content: start; padding: 16px 18px; border: 1px solid var(--color-line); border-radius: var(--radius-md); }
+.learning-goal p, .learning-achievements p { margin: 0; font-size: var(--text-base); line-height: 1.5; }
+.goal-bar { height: 8px; border-radius: var(--radius-pill); background: var(--track-bg); overflow: hidden; }
+.goal-bar span { display: block; height: 100%; border-radius: inherit; background: var(--color-success); transition: width .4s ease; }
+.goal-alternatives { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.goal-alternatives .chat-link { margin-left: 4px; }
+.learning-achievements ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.achievement { font-size: var(--text-base); color: var(--color-body); }
+.achievement.unlocked { font-weight: var(--weight-semibold); color: var(--color-ink); }
+.level-up { display: flex; align-items: center; gap: 10px; margin: 12px 0 0; padding: 10px 14px; border-radius: var(--radius-sm); background: var(--color-success-soft); font-size: var(--text-base); }
+
+.learning-controls { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--color-line-soft); display: grid; gap: 10px; justify-items: start; }
+.learning-controls .learning-toggle { display: flex; align-items: center; gap: 10px; margin: 0; font-size: var(--text-base); cursor: pointer; }
+.learning-controls summary, .goal-others summary { cursor: pointer; font-size: var(--text-md); font-weight: var(--weight-medium); color: var(--color-ink); }
+.goal-others summary { font-size: var(--text-base); color: var(--color-muted); }
+.goal-others .goal-alternatives { margin-top: 8px; }
+.pattern-advice summary { cursor: pointer; font-size: var(--text-sm); margin-top: 4px; }
+.pattern-advice p { margin: 6px 0; }
+
+@media (max-width: 480px) { section.my-learning { padding: 20px 16px; } }

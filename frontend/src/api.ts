@@ -146,6 +146,9 @@ export function notifyProgressChange() {
   try { window.localStorage.setItem('adaptai-progress-updated', String(Date.now())) } catch { /* Refresh on focus remains available. */ }
 }
 const errorMessages: Record<string, string> = {
+  model_check_daily_limit: 'You reached today\'s limit of quick checks. Try again tomorrow.',
+  model_check_task_already_answered: 'This task was already answered. Start a new check to ask again.',
+  model_check_not_found: 'This quick check no longer exists. Start a new one.',
   dispute_capped: 'This score is already the highest this request allows. Add detail to your message and analyse again.',
   task_paused: 'This task was analysed while learning was paused, so it already does not count.',
   exclusion_not_found: 'This task already counts for your learning.',
@@ -267,6 +270,12 @@ export type OutcomeSummary = {
   tasks: number; skipped: number; resolved: number; resolved_with_refinement: number; not_resolved: number
   described_poorly: number; solved_rate_following: number | null; solved_rate_not_following: number | null
   followed: number; mean_turns: number | null; by_model: { model: string | null; tasks: number; solved: number }[]
+  solved_following?: number; not_followed?: number; solved_not_following?: number; min_rate_tasks?: number
+}
+export type MySavings = {
+  status: 'off' | 'unavailable' | 'not_enough' | 'incomplete' | 'measured'
+  calls?: number; unpriced?: number; min_calls?: number; reference_model?: string; prices_observed_on?: string
+  ratio_percent?: number | null; cost_usd?: number | null; top_cost_usd?: number | null
 }
 export const putOutcome = (analysisId: string, body: OutcomeInput) => api(`analyses/${analysisId}/outcome`, body, undefined, 'PUT')
 // WS4 L16: tasks run with a model, their answers (changeable) and the response rate.

@@ -11,7 +11,7 @@ import { DIMENSION_LABELS, GOAL_TEXT, LEVEL_NAMES, levelName } from './learning'
 type Role = 'admin' | 'manager' | 'member'
 type Group = { id: string; name: string; role: Role; size: number | null; member?: boolean }
 type Organisation = { id: string; name: string; demo: boolean; role: 'admin' | 'member'; groups: Group[] }
-type Figures = {
+type Figures = { calls?: number; unpriced_calls?: number; partly_rate?: number | null;
   tokens_in: number; tokens_out: number; est_cost_eur: number; tasks: number
   acceptance_rate: number | null; over_sized_rate: number | null; under_sized_rate: number | null
   feedback: number | null; resolved_rate: number | null
@@ -138,8 +138,8 @@ function list(organisations: Organisation[], note = ''): TeamList {
 function figureTiles(data: GroupDashboard, totals: Figures): Tile[] {
   const tiles: Tile[] = [
     { label: 'Tokens', value: tokens(totals.tokens_in + totals.tokens_out), detail: `${tokens(totals.tokens_in)} in · ${tokens(totals.tokens_out)} out` },
-    { label: 'Estimated cost', value: euros(totals.est_cost_eur), detail: data.price_catalog_date ? `Estimated at catalog prices of ${data.price_catalog_date}` : 'Estimated' },
-    { label: 'Resolved', value: percent(totals.resolved_rate), detail: totals.feedback === null ? 'Not enough members answered' : `${totals.feedback} answers to "Did it solve it?"` },
+    { label: 'Estimated cost', value: euros(totals.est_cost_eur), detail: `${data.price_catalog_date ? `Estimated at catalog prices of ${data.price_catalog_date}` : 'Estimated'}${totals.unpriced_calls ? `. ${totals.unpriced_calls} of ${totals.calls} calls have no price or token count and are not fully included` : ''}` },
+    { label: 'Solved at once', value: percent(totals.resolved_rate), detail: totals.feedback === null ? 'Not enough members answered' : `Plus ${percent(totals.partly_rate)} after refining, of ${totals.feedback} answers to "Did it solve it?"` },
     { label: 'Took the recommendation', value: percent(totals.acceptance_rate), detail: `Over-sized ${percent(totals.over_sized_rate)} · under-sized ${percent(totals.under_sized_rate)}` },
   ]
   if (data.source !== 'stored') return tiles
@@ -282,7 +282,8 @@ const COMPARED: [string, (f: Figures) => string][] = [
   ['Tokens', f => tokens(f.tokens_in + f.tokens_out)],
   ['Estimated cost', f => euros(f.est_cost_eur)],
   ['Tasks', f => String(f.tasks)],
-  ['Resolved', f => percent(f.resolved_rate)],
+  ['Solved at once', f => percent(f.resolved_rate)],
+  ['Solved after refining', f => percent(f.partly_rate)],
   ['Took the recommendation', f => percent(f.acceptance_rate)],
   ['Over-sized', f => percent(f.over_sized_rate)],
   ['Under-sized', f => percent(f.under_sized_rate)],

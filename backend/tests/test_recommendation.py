@@ -188,6 +188,15 @@ def test_fallback_when_nothing_covers_names_the_gap():
     assert any("None of your models covers reasoning 3" in note for note in result.notes)
 
 
+def test_models_rated_the_same_say_that_price_decided():
+    twin = card("twin", 1, 0.5)
+    result = recommend(needs(reasoning=3), options("small", "twin"), catalogue(SMALL, twin))
+    assert result.candidates[0]["id"] == "small"
+    assert any("rated the same, so price decided" in note for note in result.notes)
+    different = recommend(needs(reasoning=3), options("small", "medium"), catalogue(SMALL, MEDIUM))
+    assert not any("rated the same" in note for note in different.notes)
+
+
 def test_extra_rules_for_risk_and_tools():
     notes = extra_rules(needs(risk=3, tools=3))
     assert any("verify the result with a person" in note for note in notes)

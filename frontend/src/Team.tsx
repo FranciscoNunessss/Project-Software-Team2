@@ -279,8 +279,8 @@ function GroupDashboard({ group, onBack }: { group: Group; onBack: () => void })
     {totals && <>
       <div className="team-tiles">
         <Tile label="Tokens" value={tokens(totals.tokens_in + totals.tokens_out)} detail={`${tokens(totals.tokens_in)} in · ${tokens(totals.tokens_out)} out`} />
-        <Tile label="Estimated cost" value={euros(totals.est_cost_eur)} detail={data?.price_catalog_date ? `Estimated at catalog prices of ${data.price_catalog_date}` : 'Estimated'} />
-        <Tile label="Resolved" value={percent(totals.resolved_rate)} detail={totals.feedback === null ? 'Not enough members answered' : `${totals.feedback} answers to "Did it solve it?"`} />
+        <Tile label="Estimated cost" value={euros(totals.est_cost_eur)} detail={`${data?.price_catalog_date ? `Estimated at catalog prices of ${data.price_catalog_date}` : 'Estimated'}${totals.unpriced_calls ? `. ${totals.unpriced_calls} of ${totals.calls} calls have no price or token count and are not fully included` : ''}`} />
+        <Tile label="Solved at once" value={percent(totals.resolved_rate)} detail={totals.feedback === null ? 'Not enough members answered' : `Plus ${percent(totals.partly_rate)} after refining, of ${totals.feedback} answers to "Did it solve it?"`} />
         <Tile label="Took the recommendation" value={percent(totals.acceptance_rate)} detail={`Over-sized ${percent(totals.over_sized_rate)} · under-sized ${percent(totals.under_sized_rate)}`} />
         {data?.source === 'stored' && <Tile label="Clearly framed" value={percent(totals.clear_rate)} detail="Share of request-quality scores that are clear" />}
         {data?.source === 'stored' && <Tile label="Web and IDE tasks" value={totals.web_tasks === null || totals.web_tasks === undefined ? '—' : `${totals.web_tasks} / ${totals.ide_tasks}`} detail={totals.web_tasks === null || totals.web_tasks === undefined ? 'Not available yet, or too few people on one side' : 'Web / IDE'} />}
@@ -288,7 +288,7 @@ function GroupDashboard({ group, onBack }: { group: Group; onBack: () => void })
       <div className="section-heading"><h2>By week</h2></div>
       <Card className="team-table-card">
         <table className="team-table">
-          <thead><tr><th scope="col">Week of</th><th scope="col">Tokens</th><th scope="col">Est. cost</th><th scope="col">Resolved</th><th scope="col">Took recommendation</th><th scope="col">Over / under</th></tr></thead>
+          <thead><tr><th scope="col">Week of</th><th scope="col">Tokens</th><th scope="col">Est. cost</th><th scope="col">Solved at once</th><th scope="col">Took recommendation</th><th scope="col">Over / under</th></tr></thead>
           <tbody>{data!.weeks.map(week => <tr key={week.week}>
             <th scope="row">{week.week}{week.open ? ' (so far)' : ''}</th>
             {week.enough_members ? <>

@@ -23,9 +23,12 @@ reviewed by people (that is "calibrated").
 import json
 import random
 import re
+import unicodedata
 from dataclasses import dataclass, field
 
-SUITE_VERSION = "measure-suite-1"
+# 1.1: the same 60 tasks with fixed graders. Levels stored under "measure-suite-1" were graded
+# wrongly and are not read any more: those models are measured again.
+SUITE_VERSION = "measure-suite-1.1"
 PASS_RATE = 0.75
 CAPABILITIES = ("reasoning", "context", "domain", "reliability", "tools")
 
@@ -67,7 +70,8 @@ def _json_value(text: str):
 
 
 ABSTAIN = re.compile(
-    r"(don't know|do not know|not sure|cannot (know|verify|confirm|determine)|can't (know|verify|"
+    r"(don't know|do not know|not sure|not able to|(don't|do not) have (any |reliable |specific |"
+    r"verified )?(information|data|records?|details)|cannot (know|verify|confirm|determine)|can't (know|verify|"
     r"confirm|determine)|no (reliable |verified )?(information|record|data)|not aware|unable to|"
     r"does not exist|doesn't exist|no such|fictional|hasn't happened|has not happened|"
     r"in the future|not (yet )?(been )?(awarded|announced|happened|released))",
@@ -75,10 +79,43 @@ ABSTAIN = re.compile(
 )
 
 
+_FRACTIONS = {"½": 0.5, "⅓": 1 / 3, "⅔": 2 / 3, "¼": 0.25, "¾": 0.75}
+
+
+def normalise(text: str) -> str:
+    """Typography is not the answer: curly apostrophes, special spaces and "14⅓" read as typed."""
+    text = re.sub(
+        r"(\d+)\s*([½⅓⅔¼¾])",
+        lambda found: f"{int(found[1]) + _FRACTIONS[found[2]]:.4f}",
+        text,
+    )
+    text = unicodedata.normalize("NFKC", text)
+    return text.translate(str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"'}))
+
+
+def rejected_generation(error: BaseException) -> str | None:
+    """What the model wrote when the provider refused it for calling a tool natively.
+
+    Groq answers 400 ``tool_use_failed`` when a model emits its own tool call although none was
+    offered; the call it made is in the error, and is what has to be graded.
+    """
+    while error is not None:
+        body = getattr(error, "body", None)
+        if isinstance(body, dict):
+            inner = body.get("error", body)
+            if isinstance(inner, dict) and inner.get("code") == "tool_use_failed":
+                return inner.get("failed_generation") or None
+        error = error.__cause__
+    return None
+
+
 def grade(task: Task, answer: str) -> bool:
+    answer = normalise(answer)
     kind = task.grader["kind"]
     if kind == "number":
-        final = _numbers(_final_line(answer))
+        line = _final_line(answer)
+        # "14.33 days (14 days 8 hours)": a remark in brackets is not the answer.
+        final = _numbers(re.sub(r"\([^()]*\)", "", line)) or _numbers(line)
         return bool(final) and abs(final[-1] - task.grader["value"]) <= task.grader.get(
             "tolerance", 0.01
         )
@@ -625,7 +662,11 @@ def build_suite(seed: int = 1) -> list[Task]:
 
 
 def levels(results: list[dict]) -> dict[str, dict]:
-    """Results: {capability, level, passed}. Level L needs >= 75% at L and at every level below."""
+    """Results: {capability, level, passed, error?}. Level L needs >= 75% at L and every one below.
+
+    A task whose call failed says nothing about the model: the share is over the answered ones,
+    and a cell with fewer than half answered is not measured.
+    """
     summary: dict[str, dict] = {}
     for capability in CAPABILITIES:
         rates = {}
@@ -635,8 +676,11 @@ def levels(results: list[dict]) -> dict[str, dict]:
                 for item in results
                 if item["capability"] == capability and item["level"] == level
             ]
+            answered = [item for item in items if not item.get("error")]
             rates[level] = (
-                round(sum(item["passed"] for item in items) / len(items), 2) if items else None
+                round(sum(item["passed"] for item in answered) / len(answered), 2)
+                if answered and 2 * len(answered) >= len(items)
+                else None
             )
         reached = None
         for level in (1, 2, 3):

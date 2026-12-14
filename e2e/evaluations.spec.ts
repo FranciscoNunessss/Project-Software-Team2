@@ -53,3 +53,24 @@ test('an OpenRouter model can be added to be evaluated (paid: consent) and then 
   await entry.getByRole('button', { name: 'Remove from my models' }).click()
   await expect(entry).toHaveCount(0)
 })
+
+test('a model can be tried: the person judges each answer before seeing the automatic verdict', async ({ page }) => {
+  await signUp(page)
+  await page.request.post('/api/llm-configs', {
+    data: { label: 'Mini', provider: 'openai', model: 'gpt-5.4-mini', api_key: 'sk-e2e-synthetic' },
+  })
+  await goTo(page, 'LLM config')
+  const entry = page.locator('[data-evaluation-model="gpt-5.4-mini"]')
+  await entry.locator('[data-model-check-open]').click()
+  const check = entry.locator('[data-model-check]')
+  await expect(check).toContainText('sent to openai')
+  await check.locator('[data-model-check-start]').click()
+  for (let task = 1; task <= 5; task += 1) {
+    await expect(check).toContainText(`Task ${task} of 5`)
+    await check.locator('[data-model-check-ask]').click()
+    await expect(check.locator('[data-model-check-answer]')).toBeVisible()
+    await check.getByRole('button', { name: 'Good answer' }).click()
+    await expect(check.locator('[data-model-check-automatic]')).toContainText('the automatic check says')
+  }
+  await expect(check.locator('[data-model-check-result]')).toContainText('You judged 5 of 5 answers good')
+})

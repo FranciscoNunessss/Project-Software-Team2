@@ -231,3 +231,16 @@ def test_the_dashboard_rejects_more_than_twelve_weeks(app):
     ).json()
 
     assert admin.get(f"/api/groups/{group['id']}/dashboard?weeks=13").status_code == 422
+
+
+def test_calls_the_cost_cannot_include_are_counted():
+    from app.team_dashboard import _figures
+
+    base = {"tokens_in": 10, "tokens_out": 5, "est_cost_eur": 0.1}
+    usage = [
+        {**base, "priced": True, "usage_status": "reported"},
+        {**base, "priced": False, "usage_status": "reported"},
+        {**base, "priced": True, "usage_status": "missing"},
+        base,  # a synthetic demo record has neither field
+    ]
+    assert _figures(usage, [])["unpriced_calls"] == 2

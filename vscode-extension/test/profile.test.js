@@ -32,9 +32,9 @@ async function backendStub(mode = {}) {
       return send({ auto_analyse: state.auto })
     }
     if (request.method === 'DELETE') return send({ status: 'deleted' })
-    if (request.url === '/api/progress') return send({ sessions: 4, analyses: 6, choices: 3, matches: 2, agreement: 0.667, mean_gap: 0.33 })
+    if (request.url === '/api/progress') return send({ sessions: 4, analyses: 6, choices: 3, matches: 2, agreement: 67, mean_gap: 0.33 })
     if (request.url === '/api/progress/dashboard') return send({ over: 1, under: 1, series: [] })
-    if (request.url === '/api/progress/outcomes') return send({ tasks: 5, skipped: 1, resolved: 3, resolved_with_refinement: 1, not_resolved: 1, described_poorly: 1, solved_rate_following: 0.8, solved_rate_not_following: 0.5, followed: 4, mean_turns: 2.5, by_model: [{ model: 'groq | gpt', tasks: 5, solved: 4 }] })
+    if (request.url === '/api/progress/outcomes') return send({ tasks: 5, skipped: 1, resolved: 3, resolved_with_refinement: 1, not_resolved: 1, described_poorly: 1, solved_rate_following: 80, solved_rate_not_following: 50, followed: 4, mean_turns: 2.5, by_model: [{ model: 'groq | gpt', tasks: 5, solved: 4 }] })
     if (request.url === '/api/progress/learning') return send({ points: [{ completeness: 20 }, { completeness: 60 }, { completeness: 100 }], min_sessions: 5, margin: 5, verdict: 'insufficient_history', dimensions: [] })
     if (request.url === '/api/progress/coaching') return send({ configured: true, model: 'm', automatic_enabled: true, generating: false, error: null, saved: { summary: 'You over-provision often.', patterns: { over_provisioning: { explanation: 'Large models for small tasks.', action: 'Try a smaller one.' }, prompting: { status: 'not_assessed', explanation: 'No text saved.', action: 'Save text to assess.' } }, suggestions: [{ title: 'Right-size', explanation: 'Match the model to the need.', action: 'Pick the cheapest that covers it.' }] } })
     send({ detail: 'not_found' }, 404)

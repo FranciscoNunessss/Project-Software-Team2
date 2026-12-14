@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-14T11:04:20.717Z",
+  "generatedAt": "2026-12-14T11:13:52.950Z",
   "date": "2026-12-14",
   "repo": "FranciscoNunessss/Project-Software-Team2",
   "branch": "develop",
@@ -88,7 +88,7 @@
         "O2",
         "O3"
       ],
-      "progress": 62.7,
+      "progress": 63,
       "status": "behind",
       "keyResultIds": [
         "KR3.1",
@@ -399,7 +399,7 @@
       "progress": 94.9,
       "expected": 100,
       "status": "on-track",
-      "note": "74 of 78 pull requests merged since week 7 disclose AI use (AI co-author trailer, or the description names the tool or says none was used).",
+      "note": "75 of 79 pull requests merged since week 7 disclose AI use (AI co-author trailer, or the description names the tool or says none was used).",
       "updated": "2026-12-14",
       "source": "auto",
       "evidence": [
@@ -487,7 +487,7 @@
       "unit": "% of pull requests",
       "direction": "higher",
       "baseline": 0,
-      "current": 60,
+      "current": 60.8,
       "target": 100,
       "dueMilestone": "Final Delivery",
       "dueWeek": 15,
@@ -498,10 +498,10 @@
           "target": 100
         }
       ],
-      "progress": 60,
+      "progress": 60.8,
       "expected": 100,
       "status": "behind",
-      "note": "30 of 50 AI-assisted pull requests merged since week 11 have at least one written finding by someone other than the author (45 findings in all; bots and \"LGTM\" do not count).",
+      "note": "31 of 51 AI-assisted pull requests merged since week 11 have at least one written finding by someone other than the author (46 findings in all; bots and \"LGTM\" do not count).",
       "updated": "2026-12-14",
       "source": "auto",
       "evidence": [
@@ -638,7 +638,7 @@
         "checked": 0
       },
       "completion": 100,
-      "lastModified": "2026-12-06T14:06:49Z",
+      "lastModified": "2026-12-14T11:11:42Z",
       "stale": false
     },
     {

@@ -449,8 +449,15 @@ class LangChainProvider:
 
     async def assess(self, task: str) -> Assessment:
         # rubric-2.2 and later also ask for request quality (WS4 L1), in the same call.
-        schema = ProfileWithQuality if active_rubric().request_quality is not None else Profile
+        asks_quality = active_rubric().request_quality is not None
+        schema = ProfileWithQuality if asks_quality else Profile
         parsed, usage = await structured_call(
             self.provider, self.settings, schema, ASSESSMENT_PROMPT, task, "assessment"
         )
+        if not asks_quality:
+            # Profile keeps request_quality optional (stored analyses may carry it), so its schema
+            # still offers the field and a model sometimes fills it in unasked. Without the rubric's
+            # request-quality anchors those scores grade nothing: drop them, or a few random tasks
+            # count as assessed and My progress shows a radar with no levels.
+            parsed = {**parsed, "request_quality": None}
         return Assessment(profile=Profile.model_validate(parsed), usage=usage)

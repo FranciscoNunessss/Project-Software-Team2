@@ -79,7 +79,7 @@ const data = async route => ({ type: 'data', tab: 'team', team: await load(route
     await check(`team_04 at ${width}px the groups are compared`, width, async (page, post) => {
       await post(await data({ view: 'compare' }))
       await has(page, ['Your groups side by side.', 'Support', 'Northwind', 'Not enough members', 'Took the recommendation'])
-      assert.equal(await page.locator('table.levels tbody tr').count(), 7)
+      assert.equal(await page.locator('table.levels tbody tr').count(), 8)
     })
     await check(`team_05 at ${width}px sharing shows the state and the mirror, and changes nothing`, width, async (page, post, sent) => {
       await post(await data({ view: 'sharing', id: 'g4' }))

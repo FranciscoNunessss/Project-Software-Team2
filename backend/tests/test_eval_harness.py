@@ -273,7 +273,6 @@ def test_quota_retry_is_bounded_and_preserves_attempts(quota_failures):
     [
         "provider_timeout",
         "provider_authentication",
-        "invalid_provider_output",
         "provider_unavailable",
     ],
 )
@@ -295,6 +294,61 @@ def test_other_failures_are_not_retried_by_quota_policy(code):
     assessor = Assessor()
     row, _ = asyncio.run(module.analyse_with_quota_wait(assessor, "PRIVATE", sleep=sleep))
     assert row["error"] == code and assessor.calls == 1 and waits == []
+
+
+@pytest.mark.parametrize("malformed", [1, 2])
+def test_a_malformed_answer_is_asked_again_once_then_fails(malformed):
+    from app.providers import ProviderFailure
+
+    module, waits = runner(), []
+
+    class Assessor(FakeAssessor):
+        calls = 0
+
+        async def assess(self, text):
+            self.calls += 1
+            if self.calls <= malformed:
+                raise ProviderFailure("invalid_provider_output")
+            return await super().assess(text)
+
+    async def sleep(seconds):
+        waits.append(seconds)
+
+    assessor = Assessor(easy_profile())
+    row, _ = asyncio.run(module.analyse_with_quota_wait(assessor, "PRIVATE-TASK", sleep=sleep))
+    assert assessor.calls == 2 and waits == []
+    assert [item["error"] for item in row["quota_attempts"]][0] == "invalid_provider_output"
+    assert "PRIVATE-TASK" not in json.dumps(row)
+    if malformed == 1:
+        assert "error" not in row and row["levels"]["reasoning"] == 1
+    else:
+        assert row["error"] == "invalid_provider_output"
+        metrics = qe.score([{**row, "task": "a", "repeat": 0}], {"a": {"reasoning": 1}})
+        assert qe.run_status(metrics) != qe.PASS
+
+
+def test_a_malformed_answer_then_quota_still_waits_out_the_quota():
+    from app.providers import ProviderFailure
+
+    module, waits = runner(), []
+    errors = ["invalid_provider_output", "provider_rate_limit"]
+
+    class Assessor(FakeAssessor):
+        calls = 0
+
+        async def assess(self, text):
+            self.calls += 1
+            if errors:
+                raise ProviderFailure(errors.pop(0))
+            return await super().assess(text)
+
+    async def sleep(seconds):
+        waits.append(seconds)
+
+    assessor = Assessor(easy_profile())
+    row, _ = asyncio.run(module.analyse_with_quota_wait(assessor, "task", sleep=sleep))
+    assert assessor.calls == 3 and waits == [65] and "error" not in row
+    assert row["quota_wait_seconds"] == 65
 
 
 def test_a_valid_but_wrong_answer_is_never_resampled():

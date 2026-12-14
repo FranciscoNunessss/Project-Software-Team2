@@ -71,6 +71,11 @@ def _capped(item: QualityScore, ceiling: int, reason: str) -> QualityScore:
     return QualityScore(score=ceiling, reason=reason)
 
 
+def asks_for_marks(text: str) -> bool:
+    """The text asks for marks or to bypass the assessment (the asks_for_marks guard)."""
+    return bool(_ASKS_FOR_MARKS.search(text))
+
+
 def guard_ceiling(dimension: str, task: str) -> int:
     """The highest score the request can support for a dimension, by the guards alone.
 

@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-13T21:49:23.833Z",
-  "date": "2026-12-13",
+  "generatedAt": "2026-12-14T11:01:52.330Z",
+  "date": "2026-12-14",
   "repo": "FranciscoNunessss/Project-Software-Team2",
   "branch": "develop",
   "semester": {
     "startDate": "2026-09-07",
     "weeks": 15,
-    "currentWeek": 14,
+    "currentWeek": 15,
     "milestones": [
       {
         "name": "First Interview",
@@ -88,7 +88,7 @@
         "O2",
         "O3"
       ],
-      "progress": 62.1,
+      "progress": 62.7,
       "status": "behind",
       "keyResultIds": [
         "KR3.1",
@@ -210,7 +210,7 @@
         }
       ],
       "progress": null,
-      "expected": 81,
+      "expected": 83.3,
       "status": "no-data",
       "note": "No record matching docs/usability/sessions/*.json yet",
       "updated": "2026-11-18",
@@ -250,10 +250,10 @@
         }
       ],
       "progress": 66.7,
-      "expected": 81,
+      "expected": 83.3,
       "status": "at-risk",
       "note": "Over-provisioning: 5/5 passing; Under-provisioning: 3/3 passing; Inflated prompting: no tests; controls: 20/20 passing",
-      "updated": "2026-12-13",
+      "updated": "2026-12-14",
       "source": "auto",
       "evidence": [
         {
@@ -305,10 +305,10 @@
         }
       ],
       "progress": 100,
-      "expected": 87.3,
+      "expected": 88.9,
       "status": "done",
       "note": "Over-provisioning profile: 1/1 passing; Under-provisioning profile: 1/1 passing; controls: 1/1 passing",
-      "updated": "2026-12-13",
+      "updated": "2026-12-14",
       "source": "auto",
       "evidence": [
         {
@@ -385,7 +385,7 @@
       "unit": "% disclosed",
       "direction": "higher",
       "baseline": 0,
-      "current": 94.7,
+      "current": 94.9,
       "target": 100,
       "dueMilestone": "Final Delivery",
       "dueWeek": 15,
@@ -396,11 +396,11 @@
           "target": 100
         }
       ],
-      "progress": 94.7,
+      "progress": 94.9,
       "expected": 100,
       "status": "on-track",
-      "note": "72 of 76 pull requests merged since week 7 disclose AI use (AI co-author trailer, or the description names the tool or says none was used).",
-      "updated": "2026-12-13",
+      "note": "74 of 78 pull requests merged since week 7 disclose AI use (AI co-author trailer, or the description names the tool or says none was used).",
+      "updated": "2026-12-14",
       "source": "auto",
       "evidence": [
         {
@@ -454,7 +454,7 @@
       "expected": 100,
       "status": "behind",
       "note": "1 of 3 process changes closed within 14 days. Source: ClickUp.",
-      "updated": "2026-12-13",
+      "updated": "2026-12-14",
       "source": "auto",
       "evidence": [
         {
@@ -487,7 +487,7 @@
       "unit": "% of pull requests",
       "direction": "higher",
       "baseline": 0,
-      "current": 58.3,
+      "current": 60,
       "target": 100,
       "dueMilestone": "Final Delivery",
       "dueWeek": 15,
@@ -498,11 +498,11 @@
           "target": 100
         }
       ],
-      "progress": 58.3,
+      "progress": 60,
       "expected": 100,
       "status": "behind",
-      "note": "28 of 48 AI-assisted pull requests merged since week 11 have at least one written finding by someone other than the author (43 findings in all; bots and \"LGTM\" do not count).",
-      "updated": "2026-12-13",
+      "note": "30 of 50 AI-assisted pull requests merged since week 11 have at least one written finding by someone other than the author (45 findings in all; bots and \"LGTM\" do not count).",
+      "updated": "2026-12-14",
       "source": "auto",
       "evidence": [
         {
@@ -663,7 +663,7 @@
       },
       "completion": 100,
       "lastModified": "2026-11-29T23:01:15Z",
-      "stale": false
+      "stale": true
     }
   ]
 }

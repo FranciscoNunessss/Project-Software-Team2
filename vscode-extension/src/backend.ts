@@ -1,6 +1,6 @@
 import * as os from 'node:os'
 import * as vscode from 'vscode'
-import { SERVER_TIMEOUT_MS, DEFAULT_BACKEND_URL, TOKEN_PREFIX, buildApiUrl, checkBackendUrl, describeFailure, looksLikeToken, safeRequest } from './core'
+import { SERVER_TIMEOUT_MS, WAKE_NOTICE_AFTER_MS, DEFAULT_BACKEND_URL, TOKEN_PREFIX, buildApiUrl, checkBackendUrl, describeFailure, looksLikeToken, safeRequest } from './core'
 import { SseParser, type SseEvent } from './sse'
 import { beginTiming } from './diagnostics'
 
@@ -305,6 +305,30 @@ export class Backend {
       for (const event of parser.end()) yield event
     } finally {
       await reader.cancel().catch(() => undefined)
+    }
+  }
+
+  /**
+   * Before a sign-in: waits for a sleeping server (CFG-05). Asks `/api/health` and, when it times out, asks
+   * once more, so a server that needs longer than one limit to wake still answers. `onSlow` runs once when no
+   * answer came after `noticeAfterMs`. 'timeout' only when both tries ran out of time; any other failure is
+   * 'unreachable', left to the sign-in's own message.
+   */
+  async wake(onSlow?: () => void, timeoutMs = SERVER_TIMEOUT_MS, noticeAfterMs = WAKE_NOTICE_AFTER_MS): Promise<'awake' | 'timeout' | 'unreachable'> {
+    if (this.urlProblem) return 'unreachable'
+    const notice = onSlow ? setTimeout(onSlow, noticeAfterMs) : undefined
+    try {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const health = await this.call({ path: '/api/health', method: 'GET', headers: {}, body: null }, AbortSignal.timeout(timeoutMs))
+          return health.ok ? 'awake' : 'unreachable'
+        } catch (error) {
+          if (!(error instanceof Error && error.name === 'TimeoutError')) return 'unreachable'
+        }
+      }
+      return 'timeout'
+    } finally {
+      if (notice) clearTimeout(notice)
     }
   }
 

@@ -1,5 +1,5 @@
-import { SERVER_TIMEOUT_MS } from './core'
 import * as vscode from 'vscode'
+import { SERVER_TIMEOUT_MS } from './core'
 import { Backend } from './backend'
 import { explain } from './analyse'
 import { renderProgress, type ProgressData } from './progress'

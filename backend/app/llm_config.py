@@ -21,7 +21,7 @@ from app.providers import (
 from app.recommendation import Option
 from app.storage import Storage
 
-PROVIDERS = ("openai", "claude", "groq", "openrouter", "ollama", "lmstudio")
+PROVIDERS = ("openai", "claude", "groq", "openrouter", "ollama", "lmstudio", "iaedu")
 # Run on the backend machine: no API key, and nothing leaves it.
 LOCAL_PROVIDERS = {"ollama", "lmstudio"}
 # Providers whose server models give a strict JSON answer for the task assessment (A11).
@@ -33,6 +33,7 @@ LABELS = {
     "openrouter": "OpenRouter",
     "ollama": "Ollama",
     "lmstudio": "LM Studio",
+    "iaedu": "IAedu",
 }
 MODEL_FIELDS = {
     "openai": "openai_model",
@@ -41,6 +42,7 @@ MODEL_FIELDS = {
     "openrouter": "openrouter_model",
     "ollama": "ollama_model",
     "lmstudio": "lmstudio_model",
+    "iaedu": "iaedu_model",
 }
 KEY_FIELDS = {
     "openai": "openai_api_key",
@@ -259,7 +261,16 @@ class ModelConfigurations:
     def server_options(self, enabled) -> "list[dict]":
         """One entry per server model; the first model of a provider keeps ``server:<p>``."""
         result = []
-        for key in ("groq", "openrouter", "openai", "claude", "ollama", "lmstudio", "demo"):
+        for key in (
+            "groq",
+            "openrouter",
+            "openai",
+            "claude",
+            "ollama",
+            "lmstudio",
+            "iaedu",
+            "demo",
+        ):
             if not enabled.get(key):
                 continue
             models = server_models(self.settings, key) if key != "demo" else [None]
@@ -319,7 +330,9 @@ class ModelConfigurations:
                 label=f"{item['label']} · {item['model']}" if item["model"] else item["label"],
             )
             for item in [*self.server_options(enabled), *personal]
-            if item["provider"] != "demo" and item["model"]
+            # IAedu is only a manual chat choice: its configured agent is not part
+            # of the comparison or the analysis's list of unrated models.
+            if item["provider"] not in {"demo", "iaedu"} and item["model"]
         ]
 
 

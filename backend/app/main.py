@@ -23,6 +23,7 @@ from app.evaluations import Ratings, install_evaluations, pending_for
 from app.evaluations import _router_snapshot as router_snapshot
 from app.evaluations import label as evaluation_label
 from app.evaluations import statuses as evaluation_statuses
+from app.iaedu import configured as iaedu_configured
 from app.learning import excluded_ids, install_learning
 from app.learning_experience import (
     JudgeVerdict,
@@ -219,6 +220,7 @@ def create_app(
         "openai": bool(settings.openai_model and settings.openai_api_key.get_secret_value()),
         "claude": bool(settings.claude_model and settings.anthropic_api_key.get_secret_value()),
         "groq": bool(settings.groq_model and settings.groq_api_key.get_secret_value()),
+        "iaedu": iaedu_configured(settings),
         # OpenRouter is never a project model: each user configures it with their own key.
         "openrouter": False,
         "ollama": bool(settings.ollama_model),
@@ -233,6 +235,7 @@ def create_app(
         "openai": "OpenAI",
         "claude": "Claude · Anthropic",
         "groq": "Groq",
+        "iaedu": "IAedu",
         "openrouter": "OpenRouter",
         "ollama": "Ollama · local",
         "lmstudio": "LM Studio · local",
@@ -242,11 +245,12 @@ def create_app(
         "openai": settings.openai_model,
         "claude": settings.claude_model,
         "groq": settings.groq_model,
+        "iaedu": settings.iaedu_model,
         "openrouter": None,
         "ollama": settings.ollama_model,
         "lmstudio": settings.lmstudio_model,
     }
-    external_providers = {"openai", "claude", "groq", "openrouter"}
+    external_providers = {"openai", "claude", "groq", "openrouter", "iaedu"}
 
     async def quality_judge(user_id, result, dimension, task, passage, allow_external):
         """WS4 L11: the restricted dispute judge, on the model that analysed the task."""
@@ -711,6 +715,9 @@ def create_app(
         actual_provider, actual_settings, actual_model, configuration_id = configurations.resolve(
             user["id"], resolve_body, enabled
         )
+        if actual_provider == "iaedu":
+            # IAedu has no enforced JSON schema. It is an optional chat model only.
+            raise HTTPException(422, "model_not_compatible")
         if body.model is not None:
             if actual_provider != "openrouter":
                 raise HTTPException(422, "model_override_not_supported")

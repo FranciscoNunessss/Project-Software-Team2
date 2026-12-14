@@ -189,6 +189,10 @@ endpoints are not implemented in this increment.
 
 ### OpenAI and Claude
 
+For GPT-5.5 through the IAedu school agent API, see [IAedu optional chat](docs/iaedu.md).
+It is a separate, server-configured chat choice with a latency/credit warning; Groq
+remains Auto and the task assessor. It does not use `ADAPTAI_OPENAI_API_KEY`.
+
 The same assessment contract supports OpenAI models, including Codex models, and
 Claude models through Anthropic's Messages API. Each configured provider
 appears in the existing frontend provider selector; changing provider clears the

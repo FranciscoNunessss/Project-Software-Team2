@@ -81,7 +81,9 @@ def inventory(store: Storage, configurations, enabled: dict[str, bool]) -> list[
     targets = [
         Target(item["provider"], item["model"], item["id"], None)
         for item in configurations.server_options(enabled)
-        if item["provider"] != "demo" and item["model"]
+        # IAedu has unknown credits and no enforceable output-token cap: never spend
+        # that quota on automatic evaluations. It is an explicit chat choice only.
+        if item["provider"] not in {"demo", "iaedu"} and item["model"]
     ]
     with store.connect() as db:
         rows = db.execute(
@@ -768,6 +770,10 @@ class Ratings:
 
     def source(self, provider: str, model: str | None) -> tuple[str, dict[str, dict]] | None:
         """(source name, {capability: rating}) for one model, best source first."""
+        # A configured IAedu agent may have its own instructions/tools. Its channel's
+        # model label is not evidence that direct OpenAI benchmark ratings apply.
+        if provider == "iaedu":
+            return None
         if not model:
             return None
         card = self.catalogue.card_for(provider, model)

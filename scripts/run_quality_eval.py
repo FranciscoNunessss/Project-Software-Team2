@@ -168,25 +168,42 @@ async def answer_tokens(provider: str, settings: Settings, text: str) -> dict:
 
 
 async def analyse_with_quota_wait(
-    provider, text, ratings=None, *, retries=2, wait_seconds=65, sleep=asyncio.sleep
+    provider,
+    text,
+    ratings=None,
+    *,
+    retries=2,
+    wait_seconds=65,
+    invalid_output_retries=1,
+    sleep=asyncio.sleep,
 ):
-    """Retry quota refusal only, preserving evidence without resampling valid answers.
+    """Retry quota refusal and malformed output only, never resampling valid answers.
 
-    Retries are bounded: an exhausted quota, outage or quality regression still fails.
+    Retries are bounded: an exhausted quota, outage, repeated malformed output or quality
+    regression still fails. A malformed answer (`invalid_provider_output`) measured nothing,
+    so asking again once does not bias the quality gate; a valid answer is always final.
     Attempt metadata holds only safe codes/timings, never task or provider error text.
     """
     attempts = []
-    for number in range(retries + 1):
+    quota_waits = 0
+    invalid_left = invalid_output_retries
+    while True:
         row, seconds = await analyse(provider, text, ratings)
-        attempts.append({"seconds": round(seconds, 3), "error": row.get("error")})
-        if row.get("error") != "provider_rate_limit" or number == retries:
+        error = row.get("error")
+        attempts.append({"seconds": round(seconds, 3), "error": error})
+        if error == "invalid_provider_output" and invalid_left > 0:
+            invalid_left -= 1
+            print("Provider returned a malformed answer; asking again once.", flush=True)
+            continue
+        if error != "provider_rate_limit" or quota_waits == retries:
             return {
                 **row,
                 "quota_attempts": attempts,
-                "quota_wait_seconds": wait_seconds * number,
-            }, sum(item["seconds"] for item in attempts) + wait_seconds * number
+                "quota_wait_seconds": wait_seconds * quota_waits,
+            }, sum(item["seconds"] for item in attempts) + wait_seconds * quota_waits
+        quota_waits += 1
         print(
-            f"Provider quota reached; retry {number + 1}/{retries} after {wait_seconds:g}s.",
+            f"Provider quota reached; retry {quota_waits}/{retries} after {wait_seconds:g}s.",
             flush=True,
         )
         await sleep(wait_seconds)

@@ -52,7 +52,7 @@ const data = surface => ({ type: 'data', tab: 'progress', mine: learningView(sur
     await check(`prg_01 at ${width}px the three numbers, the radar, its table, the goal and the pattern are shown and fit`, width, async (page, post) => {
       await post(data('all'))
       const text = await page.locator('#main').innerText()
-      for (const part of ['Estimated savings', 'Not measured yet', 'Tasks solved', '75%', 'Proficient', 'Say how you will judge the answer in 3 tasks', '1 of 3 this week', 'You left out success criteria in 3 of your last 5 tasks']) assert.ok(text.includes(part), part)
+      for (const part of ['Estimated savings', 'Not measured yet', 'Tasks solved', '3 of 4', 'Proficient', 'Say how you will judge the answer in 3 tasks', '1 of 3 this week', 'You left out success criteria in 3 of your last 5 tasks']) assert.ok(text.includes(part), part)
       assert.equal(await page.locator('svg.radar text').count(), 7)
       assert.equal(await page.locator('table.levels tbody tr').count(), 7)
       const clipped = await page.locator('svg.radar').evaluate(svg => {

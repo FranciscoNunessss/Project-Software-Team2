@@ -446,3 +446,51 @@ test('token sign-in: a backend without the token module is said plainly, and a c
   await dash.signInWithToken(true)
   assert.deepEqual(vscode.env.opened, [], 'a plain http address is never opened')
 })
+
+const task = index => ({ index, capability: ['reasoning', 'context'][index], prompt: `Task ${index}`, answered: false, verdict: null, automatic: null })
+function checkResponses(verdicts) {
+  const check = { id: 'k1', items: [task(0), task(1)], summary: { total: 2, good: 1, agreed_with_automatic: 1, compared_with_automatic: 2 }, levels: null }
+  const judge = index => (path, body) => {
+    verdicts.push(body.verdict)
+    check.items[index] = { ...check.items[index], verdict: body.verdict, automatic: false }
+    return { ...check, items: [...check.items] }
+  }
+  return {
+    'POST /api/model-checks': { ...check, items: [...check.items] },
+    'POST /api/model-checks/k1/tasks/0/run': { answer: 'first answer' },
+    'POST /api/model-checks/k1/tasks/1/run': { answer: 'second answer' },
+    'POST /api/model-checks/k1/tasks/0/verdict': judge(0),
+    'POST /api/model-checks/k1/tasks/1/verdict': judge(1),
+  }
+}
+
+test('the quick check says what is sent, and shows the automatic verdict only after the judgement', async () => {
+  reset()
+  await openModels()
+  dialogs.length = 0
+  calls.length = 0
+  const verdicts = []
+  Object.assign(responses, checkResponses(verdicts))
+  answers.push({}, { verdict: 'good' }, { verdict: 'bad' }, {})
+  await dash.handle({ type: 'evalTry', id: 'groq/big' })
+  assert.match(dialogs[0].text, /sent to groq/)
+  assert.match(dialogs[1].text, /Task 0[\s\S]*first answer/)
+  assert.doesNotMatch(dialogs[1].text, /automatic check/)
+  assert.match(dialogs[2].text, /automatic check says/)
+  assert.match(dialogs[3].text, /You judged 1 of 2/)
+  assert.deepEqual(verdicts, ['good', 'bad'])
+  assert.deepEqual(writes()[0].slice(0, 3), ['POST', '/api/model-checks', { configuration_id: 'c1', model: undefined, allow_external: true }])
+})
+
+test('the quick check calls no model without a start, and stops when a dialog is closed', async () => {
+  reset()
+  await openModels()
+  calls.length = 0
+  answers.push(undefined)
+  await dash.handle({ type: 'evalTry', id: 'groq/big' })
+  assert.equal(writes().length, 0)
+  Object.assign(responses, checkResponses([]))
+  answers.push({}, undefined)
+  await dash.handle({ type: 'evalTry', id: 'groq/big' })
+  assert.deepEqual(writes().map(call => call[1]), ['/api/model-checks', '/api/model-checks/k1/tasks/0/run'])
+})

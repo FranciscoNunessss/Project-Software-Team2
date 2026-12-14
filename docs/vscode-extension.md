@@ -16,9 +16,9 @@ inside the editor, and the web app does not have to be open. The **backend stays
 authority** for analysis, recommendation, chat, evaluations and retention. The extension has no
 model and no rules of its own: it sends the same requests as the app and shows what comes back.
 
-It still needs a running backend (`adaptai.backendUrl`, default `http://127.0.0.1:8000`). The
-extension neither bundles nor starts it. The plan is a hosted backend later
-([hosting plan](hosting-plan.md)); the extension needs no change for that, only the setting.
+It needs a running backend (`adaptai.backendUrl`, default `https://adaptai-team2-api.onrender.com`, the deployed app). The
+extension neither bundles nor starts one. To work against a backend on this machine, set
+`adaptai.backendUrl` to `http://127.0.0.1:8000` (CFG-03).
 
 ## Architecture
 
@@ -589,6 +589,13 @@ Requirements F-IDE-04 and F-IDE-05 ([requirement](vscode-extension-requirement.m
 |---|---|
 | PAR-01 | The extension registers the `@adaptai` chat participant once when it starts, so VS Code reports no error about it and the participant is released with the extension. |
 
+**Default backend address (CFG-03).** The extension is for the deployed app, so a new installation needs no setting.
+
+| Id | Requirement |
+|---|---|
+| CFG-03 | With no setting, the extension uses `https://adaptai-team2-api.onrender.com`. `adaptai.backendUrl` still overrides it: `https://` for any address, plain `http://` only for this machine (`localhost`, `127.0.0.1`, `::1`), as in CFG-02, so a local backend is one setting away. The default in `package.json` and the one the code falls back to are the same value. The free hosting sleeps when idle, so the first request after a pause can take about a minute; the extension does not hide that. |
+| CFG-04 | A request to the backend waits up to 40 s before giving up (it was 3 to 20 s), so a sleeping free server has time to wake. LM Studio on this machine (5 s) and the call that ends a session at sign-out (3 s) keep their short limits. A start slower than 40 s still fails once. |
+
 **Refused backend address (CFG-02).** When `adaptai.backendUrl` is refused (plain http to another machine), an error message says why with **Open settings**, and the signed-out view of the page shows the same reason.
 
 **LLM config (CFG-01).** The page only lists, adds, tests, edits and deletes models. It has no "Use for chat" button and no "chat model" label; the model is chosen in the box of the chat (Model), and later a model suggested by the app can be offered there too.
@@ -649,11 +656,13 @@ Requirements for the cards of the plan "What Remains". The tasks that change wha
 
 | Id | Requirement |
 |---|---|
-| PRG-01 | The Progress tab shows three numbers (estimated savings, tasks solved, level with its trend) in the web app's words, the radar of the 7 dimensions with a text table, the weekly goal and the latest pattern with its sentence. Savings say "Not measured yet" until the backend measures them. |
+| PRG-01 | The Progress tab shows three numbers (estimated savings, tasks solved, level with its trend) in the web app's words, the radar of the 7 dimensions with a text table, the weekly goal and the latest pattern with its sentence. Savings say "Not measured yet" until the backend measures them (`GET /api/progress/savings`, see [metrics.md](metrics.md)). |
 | PRG-02 | A filter chooses all tasks or IDE tasks. IDE tasks are shown only when the backend says it filtered (`range.surface` is `ide`); otherwise the page says the server cannot filter yet and shows no number as if it were filtered. |
+| PRG-06 | A solved rate is written as a percentage only from 5 tasks; below that the counts are shown. A saving is written only when the server says it measured one, with the reference model and the price date. |
 | PRG-03 | Tasks without feedback are listed and can be answered there (solved, solved after refining, not solved with a reason, skip). When the list cannot be read, the page says so and shows no count and no "nothing is waiting"; the same holds for the figures, which say whether the server lacks them (404 or 405) or they could not be loaded. |
 | PRG-04 | A link opens the web app. |
 | PRG-05 | In the analysis panel, a dimension scored Missing or Partial can be disputed with a passage of the request, when the request is still in this window and the score is below its ceiling. The page shows the outcome. A passage of several lines is found whatever the line endings of the file, and is sent as the request writes it. An external model asks for consent first. |
+| CHK-01 | **Try it yourself** on a model: nothing is sent before **Start**; each answer is judged before the automatic verdict is shown; closing a dialog stops the check; the result is described as a first impression, not a measurement. |
 
 **One side panel (VIEW, task UX1).**
 
@@ -697,7 +706,8 @@ Requirements for the cards of the plan "What Remains". The tasks that change wha
 * E0: the endpoint it calls (task E0b, WS4) is in `develop` since #110, so Apply and Dismiss are recorded
   there. The Coach's **Use this text** button in the page reports nothing; the card names the diff.
 * E5: the changed Coach prompt has not been evaluated on the production model.
-* L18: the backend ignores `?surface=ide`, so the IDE filter says it cannot filter yet. Dimensions,
+* L18: a backend without the `surface` filter ignores `?surface=ide`, so the IDE says it cannot filter.
+  A task counts as IDE only when it was made with a personal API token. Dimensions,
   levels and disputes stay empty while the active rubric is 2.0. The weekly goal is shown but not changed,
   is hidden under the IDE filter, and patterns carry no date.
 * Team: read only by design (writes need the browser session). The web app opens at its first page, not at

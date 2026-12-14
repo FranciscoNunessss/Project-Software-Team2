@@ -285,3 +285,5 @@ disputes a day and the minimum group of five. Account deletion already removes a
 (cascade; `test_the_acceptance_record_is_erased_with_the_account` and the per-table checks).
 When token metering (I2) or Coach-use records (E0b) land, the policy must be raised to 1.1 so
 everyone is asked to accept it again.
+
+`model_checks` (migration 022) holds, per quick check a user ran, the provider, the model, the configuration id, the task ids and the verdicts (the user's and the automatic one). The model's answers and the user's text are not stored. A user can delete a check; deleting the account removes all of them (`ON DELETE CASCADE`).

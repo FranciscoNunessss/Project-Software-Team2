@@ -13,6 +13,10 @@ export type ProgressData = {
     described_poorly: number
     solved_rate_following: number | null
     solved_rate_not_following: number | null
+    solved_following?: number
+    not_followed?: number
+    solved_not_following?: number
+    min_rate_tasks?: number
     followed: number
     mean_turns: number | null
     by_model: { model: string | null; tasks: number; solved: number }[]
@@ -39,13 +43,23 @@ export function sparkline(values: number[]): string {
   return values.map(value => BARS[Math.min(BARS.length - 1, Math.max(0, Math.round((value / 100) * (BARS.length - 1))))]).join('')
 }
 
-const percent = (value: number | null | undefined): string => (value == null ? 'not enough data' : `${Math.round(value * (value <= 1 ? 100 : 1))}%`)
+// The figures written here come from 0 to 100: a value of 1 is 1%, not a whole.
+const percent = (value: number | null | undefined): string => (value == null ? 'not enough data' : `${Math.round(value)}%`)
 
 const VERDICT: Record<string, string> = {
   insufficient_history: 'Not enough sessions yet to say whether you describe tasks better over time.',
   improving: 'You describe tasks more completely than at the start.',
   declining: 'Your task descriptions are less complete than at the start.',
   stable: 'Your task descriptions are about as complete as at the start.',
+}
+
+/** A rate from one or two tasks says nothing: below the minimum only the count is written. */
+function followedSentence(o: NonNullable<ProgressData['outcomes']>): string {
+  // A server without the sample counts: its rates, with the one count it gives.
+  if (o.not_followed === undefined) return `Following the recommendation: solved ${percent(o.solved_rate_following)} of ${o.followed} tasks; not following it: ${percent(o.solved_rate_not_following)}.`
+  const sampled = (hits: number, of: number, rate: number | null) =>
+    of === 0 ? 'no tasks yet' : of < (o.min_rate_tasks ?? 5) ? `${hits} of ${of} (too few for a rate)` : `${percent(rate)} (${hits} of ${of})`
+  return `Solved when following the recommendation: ${sampled(o.solved_following ?? 0, o.followed, o.solved_rate_following)}; when not following it: ${sampled(o.solved_not_following ?? 0, o.not_followed, o.solved_rate_not_following)}.`
 }
 
 export function renderProgress(data: ProgressData): string {
@@ -59,7 +73,7 @@ export function renderProgress(data: ProgressData): string {
   out.push('## Your solved tasks', '')
   if (o && o.tasks + o.skipped > 0) {
     out.push(`${o.tasks} answered, ${o.skipped} skipped: ${o.resolved} solved · ${o.resolved_with_refinement} solved after refining · ${o.not_resolved} not solved (${o.described_poorly} because the task was described poorly).`)
-    out.push('', `Following the recommendation: solved ${percent(o.solved_rate_following)} of ${o.followed} tasks; not following it: ${percent(o.solved_rate_not_following)}.${o.mean_turns != null ? ` Mean turns per task: ${o.mean_turns}.` : ''}`, '')
+    out.push('', `${followedSentence(o)}${o.mean_turns != null ? ` Mean turns per task: ${o.mean_turns}.` : ''}`, '')
     if (o.by_model.length) out.push('| Model used | Tasks | Solved |', '| --- | --- | --- |', ...o.by_model.map(item => `| ${(item.model ?? 'unknown').replace(/\|/g, '\\|')} | ${item.tasks} | ${item.solved} |`), '')
   } else out.push('No answers yet: after an analysis, say whether the model solved the task.', '')
   const l = data.learning

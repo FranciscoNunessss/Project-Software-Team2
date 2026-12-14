@@ -103,7 +103,9 @@ that quota always becomes available. Manual clients must coordinate use of the a
 
 CLI overrides: `--rate-limit-retries` accepts 0, 1 or 2 (default 2);
 `--rate-limit-wait` is finite, positive and at most 300 seconds (default 65).
-The report fields `quota_attempts` and `quota_wait_seconds` distinguish provider work
+A malformed answer (`invalid_provider_output`) is asked again once, with no wait, because
+it measured nothing; a second malformed answer stays a failure, and a valid answer is never
+asked again. The report fields `quota_attempts` and `quota_wait_seconds` distinguish provider work
 from quota waiting. No secret value, task text or raw provider error is added.
 
 Validation: the agent's initial selection passed 59 tests. Developer ran the then-current

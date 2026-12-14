@@ -52,7 +52,7 @@ test('progress reads overlap but never exceed three, and retain independent sect
   assert.equal(f.state.peak, 3)
   // 8 for the older figures, 3 for the compact view (PRG-01): indicators, weekly goal, feedback,
   // and the team goals (TEAM-06).
-  assert.equal(f.calls.length, 12)
+  assert.equal(f.calls.length, 13)
   assert.deepEqual(f.posted.at(-1).activity, { count: 7 })
   assert.equal(f.posted.at(-1).dashboard, undefined)
   assert.equal(f.dashboard.reading, 0, 'all slots are released after failures')

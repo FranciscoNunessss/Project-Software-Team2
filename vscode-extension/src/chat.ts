@@ -2,7 +2,7 @@ import * as vscode from 'vscode'
 import { ApiError, Backend } from './backend'
 import type { CoachMode, LlmOption, LlmOptions } from './api'
 import { Analyser, explain, type Result } from './analyse'
-import { IAEDU_CHAT_NOTICE, describeFailure, destination, secretsIn } from './core'
+import { IAEDU_CHAT_NOTICE, SERVER_TIMEOUT_MS, describeFailure, destination, secretsIn } from './core'
 import { renderAnalysis } from './format'
 import { MAX_MESSAGE, cleanTitle } from './codemsg'
 
@@ -101,7 +101,7 @@ export class ChatService {
     const kept = this.restored ? this.chatId : undefined
     if (kept) {
       // Asked once. Only "not found" drops it: when the backend cannot say, the chat is kept.
-      const found = await this.backend.api(`/api/chats/${encodeURIComponent(kept)}`, 'GET', undefined, AbortSignal.timeout(8000)).then(
+      const found = await this.backend.api(`/api/chats/${encodeURIComponent(kept)}`, 'GET', undefined, AbortSignal.timeout(SERVER_TIMEOUT_MS)).then(
         () => true,
         error => (error instanceof ApiError && error.status === 404 ? false : undefined),
       )
@@ -287,7 +287,7 @@ export class ChatService {
   // ---- the list of chats ------------------------------------------------------------------------
 
   async list(): Promise<ChatSummary[]> {
-    const chats = await this.backend.api<ChatSummary[]>('/api/chats', 'GET', undefined, AbortSignal.timeout(8000))
+    const chats = await this.backend.api<ChatSummary[]>('/api/chats', 'GET', undefined, AbortSignal.timeout(SERVER_TIMEOUT_MS))
     return chats.map(chat => ({ ...chat, title: cleanTitle(chat.title) }))
   }
 

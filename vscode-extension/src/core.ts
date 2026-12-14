@@ -19,6 +19,12 @@ export function escapeHtml(value: unknown): string {
 
 export const LOCAL_HOSTS = ['127.0.0.1', 'localhost', '[::1]']
 
+/** The deployed app. `adaptai.backendUrl` overrides it, for example with a backend on this machine (CFG-03). Keep package.json in step. */
+export const DEFAULT_BACKEND_URL = 'https://adaptai-team2-api.onrender.com'
+
+/** How long a request to the backend may take. The free hosting sleeps and needs 30 s or more to wake (CFG-04). */
+export const SERVER_TIMEOUT_MS = 40_000
+
 export type BackendUrl = { ok: true; url: string; origin: string; local: boolean } | { ok: false; reason: string }
 
 /**
@@ -208,6 +214,9 @@ const GENERIC: Record<string, string> = {
   relay_bad_response: 'The model on this computer sent an answer the backend could not read.',
   answer_truncated: 'The answer reached the length limit and was cut off. Select Continue to get the rest.',
   provider_output_truncated: 'The model stopped before finishing its answer. Retry, or pick another model.',
+  model_check_daily_limit: "You reached today's limit of quick checks. Try again tomorrow.",
+  model_check_task_already_answered: 'This task was already answered. Start a new check to ask again.',
+  model_check_not_found: 'This quick check no longer exists. Start a new one.',
   provider_authentication: 'The provider refused the credentials (API key missing, wrong or without access).',
   provider_insufficient_credits: 'The provider account has no credit left.',
   provider_rate_limit: 'The provider is rate limiting. Wait a moment and retry.',

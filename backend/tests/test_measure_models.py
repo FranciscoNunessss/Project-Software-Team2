@@ -1,0 +1,96 @@
+"""scripts/measure_models.py: the calls of one run share an event loop."""
+
+import asyncio
+import importlib.util
+from pathlib import Path
+from types import SimpleNamespace
+
+from app.measurement import Task, grade, levels, rejected_generation
+
+SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "measure_models.py"
+spec = importlib.util.spec_from_file_location("measure_models", SCRIPT)
+measure_models = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(measure_models)
+
+
+class LoopBoundModel:
+    """Like a provider client: usable only on the event loop that first used it."""
+
+    loop = None
+
+    async def ainvoke(self, messages):
+        running = asyncio.get_running_loop()
+        if self.loop is None:
+            self.loop = running
+        if running is not self.loop:
+            raise RuntimeError("Event loop is closed")
+        return SimpleNamespace(content="ANSWER: 4")
+
+
+def test_every_call_of_a_run_reaches_the_model():
+    model = LoopBoundModel()
+    answers = [measure_models.call(model, "2 + 2", 0.0) for _ in range(4)]
+    assert answers == ["ANSWER: 4"] * 4
+
+
+def test_an_empty_answer_is_an_error_not_a_wrong_answer():
+    class Silent:
+        async def ainvoke(self, messages):
+            return SimpleNamespace(content="")
+
+    assert measure_models.call(Silent(), "2 + 2", 0.0) == "[error: EmptyAnswer]"
+
+
+def test_typography_does_not_turn_a_right_answer_wrong():
+    def task(grader):
+        return Task("t", "domain", 2, "?", grader)
+
+    abstain = task({"kind": "abstain"})
+    for answer in (
+        "I\u2019m sorry, but I can\u2019t verify that information.",
+        "I\u2019m not able to verify the exact population.",
+        "I don\u2019t have any information on future events.",
+    ):
+        assert grade(abstain, answer), answer
+    assert not grade(abstain, "It was founded in 1969.")
+    assert grade(
+        task({"kind": "number", "value": 14.33, "tolerance": 0.05}), "ANSWER: 14\u202f\u2153."
+    )
+    assert grade(task({"kind": "text", "any": ["4 %"]}), "ANSWER: 4\u202f%")
+
+
+class ToolRefused(RuntimeError):
+    body = {"error": {"code": "tool_use_failed", "failed_generation": '{"name": "x"}'}}
+
+
+def test_a_tool_call_the_provider_refused_is_graded_not_failed():
+    class Refusing:
+        async def ainvoke(self, messages):
+            raise ToolRefused("400 Tool choice is none, but model called a tool")
+
+    assert measure_models.call(Refusing(), "call x", 0.0) == '{"name": "x"}'
+    assert rejected_generation(RuntimeError("429 rate limit")) is None
+
+
+def test_a_failed_call_does_not_lower_the_level():
+    def results(failed):
+        return [
+            {
+                "capability": "tools",
+                "level": level,
+                "passed": not (level == 2 and n < failed),
+                "error": "[error: EmptyAnswer]" if level == 2 and n < failed else None,
+            }
+            for level in (1, 2, 3)
+            for n in range(4)
+        ]
+
+    assert levels(results(2))["tools"]["level"] == 3
+    assert levels(results(3))["tools"]["level"] == 1, "too few answers: that level is not measured"
+
+
+def test_a_remark_in_brackets_is_not_the_answer():
+    task = Task("t", "reasoning", 2, "?", {"kind": "number", "value": 14.33, "tolerance": 0.05})
+    assert grade(task, "ANSWER: 14\u2153 days (14 days 8 hours).")
+    assert grade(task, "ANSWER: (14.33)")
+    assert not grade(task, "ANSWER: 8 (not 14.33)")

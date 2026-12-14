@@ -248,7 +248,7 @@ def test_guard_ceiling_matches_the_assessment_guards(task):
 
 
 async def test_unrequested_request_quality_is_dropped_under_an_older_rubric(monkeypatch):
-    """rubric-2.0 does not ask for request quality; a model that volunteers it must not be stored."""
+    """rubric-2.0 does not ask for request quality; a volunteered score must not be stored."""
     from profile_samples import profile_data
 
     volunteered = profile_data() | {"request_quality": quality().model_dump()}
@@ -258,7 +258,9 @@ async def test_unrequested_request_quality_is_dropped_under_an_older_rubric(monk
 
     monkeypatch.setattr(providers, "active_rubric", lambda: load_rubric("rubric-2.0"))
     monkeypatch.setattr(providers, "structured_call", fake_call)
-    assessment = await providers.LangChainProvider("groq", Settings(_env_file=None)).assess("Write a plan")
+    assessment = await providers.LangChainProvider("groq", Settings(_env_file=None)).assess(
+        "Write a plan"
+    )
     assert assessment.profile.request_quality is None
 
 
@@ -272,6 +274,8 @@ async def test_requested_request_quality_is_kept_under_rubric_2_2(monkeypatch):
 
     monkeypatch.setattr(providers, "active_rubric", lambda: load_rubric("rubric-2.2"))
     monkeypatch.setattr(providers, "structured_call", fake_call)
-    assessment = await providers.LangChainProvider("groq", Settings(_env_file=None)).assess("Write a plan")
+    assessment = await providers.LangChainProvider("groq", Settings(_env_file=None)).assess(
+        "Write a plan"
+    )
     assert assessment.profile.request_quality is not None
     assert assessment.profile.request_quality.risks.score == 0

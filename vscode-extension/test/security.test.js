@@ -392,3 +392,28 @@ test('the user pressing Stop ends the stream with an AbortError and closes the r
     await server.close()
   }
 })
+
+test('cfg_04 a request to the backend waits long enough for a sleeping server', async () => {
+  assert.equal(core.SERVER_TIMEOUT_MS, 40_000)
+  const stubbed = await stub((req, res) => json(res, { email: 'a@example.org' }))
+  const kept = config.backendUrl
+  const real = AbortSignal.timeout
+  const asked = []
+  AbortSignal.timeout = ms => {
+    asked.push(ms)
+    return real.call(AbortSignal, ms)
+  }
+  try {
+    config.backendUrl = stubbed.url
+    const backend = new Backend(secretStore())
+    await backend.status()
+    await backend.supportsTokens()
+    await backend.signInWithToken(TOKEN)
+    assert.ok(asked.length >= 3, 'the calls set a limit')
+    assert.deepEqual([...new Set(asked)], [40_000])
+  } finally {
+    AbortSignal.timeout = real
+    config.backendUrl = kept
+    await stubbed.close()
+  }
+})

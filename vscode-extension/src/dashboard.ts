@@ -6,7 +6,7 @@ import type { ChatMessage, ChatService, ChatSummary } from './chat'
 import type { Analysis, Candidate, CoachMode, LlmOptions } from './api'
 import { CAPABILITIES, PROVIDERS, consentText, describeEvaluation, type CatalogueModel, type Evaluation, type PersonalConfig } from './models'
 import { CONSENT, type ProgressReport, type Settings } from './profile'
-import { describeFailure, passageIn } from './core'
+import { SERVER_TIMEOUT_MS, describeFailure, passageIn } from './core'
 import { buildMessage, splitMessage, type SelectionView } from './codemsg'
 import { describeSelection, readSelection } from './selection'
 import type { RelayAgent } from './relay'
@@ -228,7 +228,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
     previous?.abort.abort()
     const task = { key, abort: new AbortController(), promise: Promise.resolve({} as Record<string, unknown>) }
     this.loadingTabs.set(tab, task)
-    const signal = AbortSignal.any([task.abort.signal, AbortSignal.timeout(10_000)])
+    const signal = AbortSignal.any([task.abort.signal, AbortSignal.timeout(SERVER_TIMEOUT_MS)])
     const current = () => !signal.aborted && !this.authRejected && this.loadingTabs.get(tab) === task && this.tabKey(tab) === key
     let models: ModelCache | undefined
     task.promise = this.load(tab, signal, current, value => { models = value }).then(data => {
@@ -319,7 +319,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
     const pending = { key, promise: Promise.resolve(), abort: new AbortController() }
     this.pendingReload = pending
     const current = () => !pending.abort.signal.aborted && this.pendingReload === pending && this.view === view && this.tab === tab && this.backend.url === origin && this.backend.auth === auth && this.sessionEpoch === epoch
-    pending.promise = this.reloadData(tab, AbortSignal.any([pending.abort.signal, AbortSignal.timeout(10_000)]), current).finally(() => {
+    pending.promise = this.reloadData(tab, AbortSignal.any([pending.abort.signal, AbortSignal.timeout(SERVER_TIMEOUT_MS)]), current).finally(() => {
       if (this.pendingReload === pending) this.pendingReload = undefined
     })
     return pending.promise
@@ -373,7 +373,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
     }
   }
 
-  private async load(tab: Tab, signal = AbortSignal.timeout(10_000), current = () => true, modelsLoaded?: (models: ModelCache) => void): Promise<Record<string, unknown>> {
+  private async load(tab: Tab, signal = AbortSignal.timeout(SERVER_TIMEOUT_MS), current = () => true, modelsLoaded?: (models: ModelCache) => void): Promise<Record<string, unknown>> {
     const foreground = () => this.tab === tab && Boolean(this.view?.visible)
     const api = <T>(path: string) => this.read(() => this.backend.api<T>(path, 'GET', undefined, signal), signal, foreground)
     const chats = () => this.read(() => this.chat.list(), signal, foreground).catch(() => [] as ChatSummary[])
@@ -517,7 +517,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
     const saved = this.tabData.get('analyse')
     const chatModel = vscode.workspace.getConfiguration('adaptai').get('chatModel', '')
     const current = () => this.view === view && !this.authRejected && this.sessionEpoch === epoch && this.backend.url === origin && this.backend.auth === auth && this.chat.current === selected && this.assistantVersion === version && vscode.workspace.getConfiguration('adaptai').get('chatModel', '') === chatModel
-    const signal = AbortSignal.timeout(10_000)
+    const signal = AbortSignal.timeout(SERVER_TIMEOUT_MS)
     try {
       const chats = await this.read(() => this.chat.list(), signal)
       const id = selected && chats.some(item => item.id === selected) ? selected : undefined
@@ -792,7 +792,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
     }
     let catalogue: { models: CatalogueModel[] }
     try {
-      catalogue = await this.backend.api('/api/openrouter/models', 'GET', undefined, AbortSignal.timeout(20_000))
+      catalogue = await this.backend.api('/api/openrouter/models', 'GET', undefined, AbortSignal.timeout(SERVER_TIMEOUT_MS))
     } catch (error) {
       return this.toast('err', explain(error))
     }
@@ -1004,7 +1004,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
     type Item = { result: Analysis; candidate_id: string | null; created_at: string }
     let detail: { id: string; title: string; created_at: string; analyses: Item[] }
     try {
-      detail = await this.backend.api(`/api/sessions/${encodeURIComponent(id)}?limit=100`, 'GET', undefined, AbortSignal.timeout(10_000))
+      detail = await this.backend.api(`/api/sessions/${encodeURIComponent(id)}?limit=100`, 'GET', undefined, AbortSignal.timeout(SERVER_TIMEOUT_MS))
     } catch (error) {
       return this.toast('err', explain(error))
     }
@@ -1053,11 +1053,11 @@ export class Dashboard implements vscode.WebviewViewProvider {
       return this.reload()
     }
     try {
-      const options = await this.backend.api<LlmOptions>('/api/llm-options', 'GET', undefined, AbortSignal.timeout(10_000))
+      const options = await this.backend.api<LlmOptions>('/api/llm-options', 'GET', undefined, AbortSignal.timeout(SERVER_TIMEOUT_MS))
       if (value !== '__openrouter') return this.reload()
       const openrouter = options.options.find(item => item.provider === 'openrouter')
       if (!openrouter) return this.toast('err', 'Connect OpenRouter first: LLM config > Add a model.')
-      const catalogue = await this.backend.api<{ models: CatalogueModel[] }>('/api/openrouter/models', 'GET', undefined, AbortSignal.timeout(20_000))
+      const catalogue = await this.backend.api<{ models: CatalogueModel[] }>('/api/openrouter/models', 'GET', undefined, AbortSignal.timeout(SERVER_TIMEOUT_MS))
       const picked = await this.ask({
         title: `OpenRouter catalogue (${catalogue.models.length})`,
         text: 'Pick the OpenRouter model for your messages. A paid model costs money; the price is shown.',
@@ -1100,7 +1100,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
     const target = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file('adaptai-export.json'), filters: { JSON: ['json'] }, title: 'Export my AdaptAI data' })
     if (!target) return
     try {
-      const get = <T>(path: string) => this.backend.api<T>(path, 'GET', undefined, AbortSignal.timeout(20_000))
+      const get = <T>(path: string) => this.backend.api<T>(path, 'GET', undefined, AbortSignal.timeout(SERVER_TIMEOUT_MS))
       const sessions: unknown[] = []
       for (let offset = 0; offset < 1000; offset += 100) {
         const batch = await get<{ id: string }[]>(`/api/sessions?limit=100&offset=${offset}`)

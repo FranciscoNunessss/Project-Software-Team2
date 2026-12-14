@@ -22,6 +22,9 @@ export const LOCAL_HOSTS = ['127.0.0.1', 'localhost', '[::1]']
 /** The deployed app. `adaptai.backendUrl` overrides it, for example with a backend on this machine (CFG-03). Keep package.json in step. */
 export const DEFAULT_BACKEND_URL = 'https://adaptai-team2-api.onrender.com'
 
+/** How long a request to the backend may take. The free hosting sleeps and needs 30 s or more to wake (CFG-04). */
+export const SERVER_TIMEOUT_MS = 40_000
+
 export type BackendUrl = { ok: true; url: string; origin: string; local: boolean } | { ok: false; reason: string }
 
 /**

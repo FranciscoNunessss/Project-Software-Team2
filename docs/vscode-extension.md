@@ -594,6 +594,7 @@ Requirements F-IDE-04 and F-IDE-05 ([requirement](vscode-extension-requirement.m
 | Id | Requirement |
 |---|---|
 | CFG-03 | With no setting, the extension uses `https://adaptai-team2-api.onrender.com`. `adaptai.backendUrl` still overrides it: `https://` for any address, plain `http://` only for this machine (`localhost`, `127.0.0.1`, `::1`), as in CFG-02, so a local backend is one setting away. The default in `package.json` and the one the code falls back to are the same value. The free hosting sleeps when idle, so the first request after a pause can take about a minute; the extension does not hide that. |
+| CFG-04 | A request to the backend waits up to 40 s before giving up (it was 3 to 20 s), so a sleeping free server has time to wake. LM Studio on this machine (5 s) and the call that ends a session at sign-out (3 s) keep their short limits. A start slower than 40 s still fails once. |
 
 **Refused backend address (CFG-02).** When `adaptai.backendUrl` is refused (plain http to another machine), an error message says why with **Open settings**, and the signed-out view of the page shows the same reason.
 

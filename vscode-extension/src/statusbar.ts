@@ -1,3 +1,4 @@
+import { SERVER_TIMEOUT_MS } from './core'
 import * as vscode from 'vscode'
 import { Backend, type Status } from './backend'
 import { levelName, type Level } from './learning'
@@ -50,7 +51,7 @@ export class StatusBar implements vscode.Disposable {
     }
     const get = async <T>(path: string): Promise<T | undefined> => {
       try {
-        return await this.backend.api<T>(path, 'GET', undefined, AbortSignal.timeout(10_000))
+        return await this.backend.api<T>(path, 'GET', undefined, AbortSignal.timeout(SERVER_TIMEOUT_MS))
       } catch {
         return undefined
       }

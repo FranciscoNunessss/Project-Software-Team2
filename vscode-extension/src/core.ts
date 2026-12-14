@@ -117,7 +117,7 @@ export function analysisPlan(
   }
   if (assessor) return { via: assessor, manual: false, body: { ...common, allow_external: assessor.external } }
   const chat = extra.chat
-  if (!chat) return { error: 'This backend has no assessment model and no model was chosen. Configure Groq on the backend or add a model in the app (LLM config). An OpenRouter model can chat but cannot assess a task: add Groq, LM Studio or another model for the analysis.' }
+  if (!chat) return { error: 'This backend has no assessment model and no model was chosen. Configure Groq on the backend or add a model in the app (LLM config). An OpenRouter or IAedu model can chat but cannot assess a task: add Groq, LM Studio or another model for the analysis.' }
   const auto = options.auto_configuration_id === chat.id
   return {
     via: chat,
@@ -132,6 +132,13 @@ export function analysisPlan(
     },
   }
 }
+
+/** The web app's words (frontend/src/ModelPicker.tsx). */
+export const IAEDU_CHAT_NOTICE =
+  'GPT-5.5 via IAedu may respond more slowly than Groq. The free account has limited credits; the remaining number of messages is unknown. Analyse still uses the project Groq model.'
+
+/** Models that answer in the chat but cannot assess a task: the analysis needs strict JSON output. */
+export const canAssess = (provider: string): boolean => provider !== 'openrouter' && provider !== 'iaedu'
 
 /** The providers whose model runs on the backend machine, or that call no model (backend/app/llm_config.py). */
 const LOCAL_PROVIDERS = ['demo', 'ollama', 'lmstudio']

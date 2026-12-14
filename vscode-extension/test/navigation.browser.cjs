@@ -60,6 +60,16 @@ const progress = require('./fixtures/progress-with-coaching.json')
       assert.match(await page.locator('#main').innerText(), /Could not update/)
     })
 
+    await check('iae_01 the IAedu notice shows in the model list and under the chat box', async (page, post) => {
+      const iaedu = { id: 'server:iaedu', provider: 'iaedu', label: 'IAedu', model: 'gpt-5.5', source: 'server', external: true, status: { state: 'none', text: 'Not evaluated' } }
+      await post({ ...assistant, options: [iaedu] })
+      assert.doesNotMatch(await page.locator('#main').innerText(), /limited credits/)
+      await post({ ...assistant, options: [iaedu], chatModel: 'server:iaedu' })
+      assert.match(await page.locator('#main p.notice[role="status"]').innerText(), /slowly than Groq.*limited credits/)
+      await page.click('.composer2 .trigger')
+      assert.match(await page.locator('.pop .opt', { hasText: 'IAedu' }).innerText(), /limited credits/)
+    })
+
     await check('New chat emits one action and its acknowledgement clears the old conversation and draft', async (page, post) => {
       await post({ ...assistant, current: 'old', chats: [{ id: 'old', title: 'Synthetic old chat' }], messages: [{ role: 'user', who: 'You', text: 'Old synthetic message' }] })
       await page.locator('#task').fill('Previous draft')

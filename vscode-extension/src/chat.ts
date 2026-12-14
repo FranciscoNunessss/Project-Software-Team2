@@ -2,7 +2,7 @@ import * as vscode from 'vscode'
 import { ApiError, Backend } from './backend'
 import type { CoachMode, LlmOption, LlmOptions } from './api'
 import { Analyser, explain, type Result } from './analyse'
-import { describeFailure, destination, secretsIn } from './core'
+import { IAEDU_CHAT_NOTICE, describeFailure, destination, secretsIn } from './core'
 import { renderAnalysis } from './format'
 import { MAX_MESSAGE, cleanTitle } from './codemsg'
 
@@ -58,10 +58,11 @@ export class ChatService {
 
   // ---- the model of the chat --------------------------------------------------------------------
 
-  /** The chat model: `adaptai.chatModel`, else Auto. OpenRouter models are picked in the app (live catalogue). */
+  /** IAedu is only ever an explicit choice: it spends a free account's credits.
+   *  The chat model: `adaptai.chatModel`, else Auto. OpenRouter models are picked in the app (live catalogue). */
   private model(options: LlmOptions): LlmOption | undefined {
     const wanted = vscode.workspace.getConfiguration('adaptai').get<string>('chatModel', '')
-    return options.options.find(item => item.id === wanted) ?? options.options.find(item => item.id === options.auto_configuration_id) ?? options.options.find(item => item.provider !== 'demo') ?? options.options[0]
+    return options.options.find(item => item.id === wanted) ?? options.options.find(item => item.id === options.auto_configuration_id) ?? options.options.find(item => item.provider !== 'demo' && item.provider !== 'iaedu') ?? options.options.find(item => item.provider !== 'iaedu')
   }
 
   private target(option: LlmOption, options: LlmOptions) {
@@ -83,7 +84,7 @@ export class ChatService {
     const send = 'Send'
     const always = 'Send and do not ask again'
     const choice = await vscode.window.showWarningMessage(
-      `AdaptAI will send your message (${characters} characters) through the backend at ${host} to ${destination(option)}, outside your machine. The chat stores it on the backend until you delete the chat.`,
+      `AdaptAI will send your message (${characters} characters) through the backend at ${host} to ${destination(option)}, outside your machine. The chat stores it on the backend until you delete the chat.${option.provider === 'iaedu' ? ` ${IAEDU_CHAT_NOTICE}` : ''}`,
       { modal: true },
       send,
       always,
@@ -200,7 +201,7 @@ export class ChatService {
     }
     if (!(await this.confirm(option, prompt.length))) return sink.markdown('_Cancelled. Nothing was sent._')
     if (this.unsent(target, sink)) return
-    sink.progress(`Asking ${destination(option)}…`)
+    sink.progress(`Asking ${destination(option)}…${option.provider === 'iaedu' ? ` ${IAEDU_CHAT_NOTICE}` : ''}`)
     const id = await this.ensureChat()
     // Without a chat, the change came while it was asked for or made.
     if (this.unsent(target, sink) || id === null) return
@@ -219,6 +220,7 @@ export class ChatService {
     if (!options || !option) return sink.markdown('**No model is available for the chat.**')
     if (!(await this.confirm(option, 0))) return sink.markdown('_Cancelled. Nothing was sent._')
     if (this.unsent(target, sink)) return
+    if (option.provider === 'iaedu') sink.progress(IAEDU_CHAT_NOTICE)
     const { configuration_id, model, allow_external, provider } = this.target(option, options)
     await this.stream(sink, `/api/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(lastAnswerId)}/retry`, { provider, configuration_id, model, allow_external }, signal, option.provider)
   }

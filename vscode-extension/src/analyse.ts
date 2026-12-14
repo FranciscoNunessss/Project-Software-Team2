@@ -1,7 +1,7 @@
 import * as vscode from 'vscode'
 import { ApiError, Backend } from './backend'
 import type { Analysis, Coach, CoachMode, LlmOption, LlmOptions, OutcomeReason, OutcomeValue } from './api'
-import {
+import { canAssess,
   analysisPlan,
   checkLmStudioModels,
   connectionLabel,
@@ -416,12 +416,12 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
   /** The model chosen for the chat (`adaptai.chatModel`, an option id), used only when the backend has no assessor. */
   private chatModel(options: LlmOptions): LlmOption | undefined {
     const wanted = vscode.workspace.getConfiguration('adaptai').get<string>('chatModel', '')
-    const usable = options.options.filter(item => item.provider !== 'openrouter')
+    const usable = options.options.filter(item => canAssess(item.provider))
     const exact = usable.find(item => item.id === wanted) ?? usable.find(item => item.id === options.auto_configuration_id)
     if (exact) return exact
-    // An OpenRouter chat model cannot assess a task (the assessment needs strict JSON output): use a model of
+    // An OpenRouter or IAedu chat model cannot assess a task (the assessment needs strict JSON output): use a model of
     // yours that can, never the demonstration model by accident.
-    if (options.options.some(item => item.id === wanted && item.provider === 'openrouter')) return usable.find(item => item.provider !== 'demo' && item.source === 'personal') ?? usable.find(item => item.provider !== 'demo')
+    if (options.options.some(item => item.id === wanted && !canAssess(item.provider))) return usable.find(item => item.provider !== 'demo' && item.source === 'personal') ?? usable.find(item => item.provider !== 'demo')
     return usable.length === 1 ? usable[0] : undefined
   }
 
@@ -883,7 +883,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
     if (!(await this.signedIn())) return
     const options = await this.options()
     if (!options) return
-    const usable = options.options.filter(item => item.provider !== 'openrouter' && item.provider !== 'demo')
+    const usable = options.options.filter(item => canAssess(item.provider) && item.provider !== 'demo')
     if (usable.length === 0) return void vscode.window.showWarningMessage('AdaptAI: this backend lists no Groq, LM Studio or personal model to test.')
     const items = usable.map(item => ({
       label: options.assessment?.id === item.id ? `$(beaker) Assessor · ${item.label}` : item.label,

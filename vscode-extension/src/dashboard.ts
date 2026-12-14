@@ -6,7 +6,7 @@ import type { ChatMessage, ChatService, ChatSummary } from './chat'
 import type { Analysis, Candidate, CoachMode, LlmOptions } from './api'
 import { CAPABILITIES, PROVIDERS, consentText, describeEvaluation, type CatalogueModel, type Evaluation, type PersonalConfig } from './models'
 import { CONSENT, type ProgressReport, type Settings } from './profile'
-import { describeFailure, passageIn } from './core'
+import { IAEDU_CHAT_NOTICE, describeFailure, passageIn } from './core'
 import { buildMessage, splitMessage, type SelectionView } from './codemsg'
 import { describeSelection, readSelection } from './selection'
 import type { RelayAgent } from './relay'
@@ -1868,6 +1868,7 @@ function page(nonce: string, csp: string, tab: Tab): string {
   let pop = null
   let lastData = null
   const MAXC = 8000
+  const IAEDU_NOTICE = ${JSON.stringify(IAEDU_CHAT_NOTICE)}
   const SYMBOLS = { demo: 'D', openrouter: 'R', lmstudio: 'S' }
 
   function modelPop(d, sel) {
@@ -1879,7 +1880,7 @@ function page(nonce: string, csp: string, tab: Tab): string {
       const items = d.options.filter(o => o.source === source)
       if (!items.length) continue
       box.append(el('h4', { text: title }))
-      for (const o of items) box.append(el('button', { class: 'opt', type: 'button', 'aria-pressed': !!(sel && sel.id === o.id), onclick: () => choose(o.id) }, el('span', { class: 'sym', text: SYMBOLS[o.provider] || o.provider.slice(0, 1).toUpperCase() }), el('span', null, el('b', null, o.model || o.label, el('span', { class: 'badge is-' + o.status.state, text: o.status.text })), el('small', { text: o.label + ' · ' + (o.external ? 'External' : 'Local') }))))
+      for (const o of items) box.append(el('button', { class: 'opt', type: 'button', 'aria-pressed': !!(sel && sel.id === o.id), onclick: () => choose(o.id) }, el('span', { class: 'sym', text: SYMBOLS[o.provider] || o.provider.slice(0, 1).toUpperCase() }), el('span', null, el('b', null, o.model || o.label, el('span', { class: 'badge is-' + o.status.state, text: o.status.text })), el('small', { text: o.label + ' · ' + (o.external ? 'External' : 'Local') }), o.provider === 'iaedu' ? el('small', { text: IAEDU_NOTICE }) : null)))
     }
     box.append(el('div', { class: 'popfoot' }, el('button', { type: 'button', text: 'Manage models ↗', onclick: () => { pop = null; tab = 'models'; mark(); send('tab', { tab: 'models' }) } }), el('small', { class: 'muted', text: ' Add your own providers in LLM config.' })))
     return box
@@ -2029,6 +2030,7 @@ function page(nonce: string, csp: string, tab: Tab): string {
     const external = d.assessment ? (d.assessment.external || (sel && sel.external)) : (sel && sel.external) || (!sel && d.auto && d.auto.provider !== 'lmstudio')
     if (d.assessment && (d.assessment.external || (sel && sel.external))) col.append(el('p', { class: 'notice' }, 'Selecting ', el('strong', { text: 'Analyse' }), ' sends your text to ', el('strong', { text: d.assessment.provider }), ' (the project assessor); ', el('strong', { text: 'Send' }), ' sends it to ', el('strong', { text: sel ? sel.provider : d.auto ? d.auto.provider : 'the chat model' }), '. Messages are saved in this chat until you delete it.'))
     else if (!d.assessment && sel && sel.external) col.append(el('p', { class: 'notice' }, 'Selecting ', el('strong', { text: 'Analyse' }), ' or ', el('strong', { text: 'Send' }), ' sends your text to ', el('strong', { text: sel.provider }), '. Messages are saved in this chat until you delete it.'))
+    if (sel && sel.provider === 'iaedu') col.append(el('p', { class: 'notice', role: 'status', text: IAEDU_NOTICE }))
     wrap.append(col)
     if (drawerOpen) { wrap.append(el('div', { class: 'drawer-backdrop', onclick: () => { drawerOpen = false; renderTab() } }), drawerEl(d, area)) }
     setTimeout(hints, 0)

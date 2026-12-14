@@ -705,3 +705,10 @@ Requirements for the cards of the plan "What Remains". The tasks that change wha
   views of members who share are only in the web app. Not clicked through in a real VS Code window.
 * The 4 `test_postgres.py` SQLite-import tests fail on Windows (`WinError 32`); they are in code this change does not touch and were not run on a clean develop.
 * Supabase mode is only tested with a stubbed Supabase.
+
+**IAedu in the chat (IAE, after [iaedu.md](iaedu.md)).** The backend can offer GPT-5.5 through IAedu as a chat model, off until it is configured there. The extension lists what the backend lists.
+
+| Id | Requirement |
+|---|---|
+| IAE-01 | With IAedu chosen, the web app's notice (slower than Groq, limited credits, Analyse still uses Groq) shows in the model list, under the chat box, in the confirmation before sending and while the answer is awaited. |
+| IAE-02 | IAedu is only an explicit choice: it is never picked by itself and is never used to analyse a task or to test a connection. |

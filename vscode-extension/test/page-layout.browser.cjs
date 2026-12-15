@@ -210,10 +210,10 @@ const WIDTHS = [300, 320, 340, 480, 760, 899, 900, 1200]
   await check('ui_05 an unreachable backend shows a message on the tab, and it recovers by itself', async () => {
     const { page, post } = await open(480)
     await post({ type: 'connection', online: false, email: 'a@b.c' })
-    assert.match(await page.locator('main').innerText(), /backend is not reachable/i)
+    assert.match(await page.locator('main').innerText(), /server is not reachable/i)
     assert.ok(await page.getByRole('button', { name: 'Try again' }).count(), 'no Try again')
     await post({ type: 'connection', online: true, email: 'a@b.c' })
-    assert.doesNotMatch(await page.locator('main').innerText(), /backend is not reachable/i)
+    assert.doesNotMatch(await page.locator('main').innerText(), /server is not reachable/i)
     const forced = await page.evaluate(() => window.__sent.filter(m => m.type === 'ready' && m.force).length)
     assert.ok(forced >= 1, 'it did not reload when the backend came back')
     await page.close()

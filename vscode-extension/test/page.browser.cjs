@@ -63,7 +63,7 @@ const data={type:'data',tab:'analyse',options:[],chats:[],messages:[],chatModel:
   assert.equal(await page.locator('#task').inputValue(),'Synthetic request')
   const previousMain=await page.locator('#main').innerText()
   await post({type:'connection',online:false,email:null})
-  assert.equal(await page.locator('#main').innerText(),'The backend is not reachable. Check that it is running; this page loads again by itself when it is.\nTry again\n'+previousMain,'an offline check adds one message on top and changes nothing else')
+  assert.equal(await page.locator('#main').innerText(),'The AdaptAI server is not reachable. The cloud server may be waking up (up to about a minute and a half); a local one must be running. This page loads again by itself when it answers.\nTry again\n'+previousMain,'an offline check adds one message on top and changes nothing else')
   assert.equal(await page.locator('#task').inputValue(),'Synthetic request','the typed text is kept')
   assert.match(await page.locator('#acct').innerText(),/Offline/)
   await page.locator('#nav button[data-tab="progress"]').click()

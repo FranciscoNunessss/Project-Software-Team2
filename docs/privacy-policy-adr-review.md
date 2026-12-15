@@ -37,3 +37,12 @@ not in the repository, so it was not compared**: the Architecture Owner or the P
   team, ISEC". A shared mailbox and the institution's name would be safer (decision pack C1, C2).
 - The hosting regions in section 5 (Supabase West Europe, Render Frankfurt) must be read from each
   dashboard before release (decision pack C4).
+
+## Update, 15 December 2026
+
+The policy has moved on since this review: version 1.0 (17 Nov), then 1.1, and **1.2 on 15 Dec 2026**
+(chat messages and answers are kept with each chat; new browser storage listed in section 8). The text in the
+app, `frontend/src/content/privacy-policy.md`, is the source of truth, and its section 13 says what each
+version changed. Every user accepts the current version again at the next visit. The items above marked as
+decisions (privacy contact, controller name, hosting regions) are still open for the Product Owner.
+

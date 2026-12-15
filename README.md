@@ -166,9 +166,9 @@ pause coaching polling, and model and Prompt Coach settings propagate to the ope
 My progress also answers "Are you describing tasks better?": it compares the completeness of the first analysis of each session (re-analyses do not count) between your first and last sessions (up to five each, from five sessions on), gives a verdict computed in Python (improving, stable or declining; a change under 5 points is stable) and lists which dimensions you now describe more or less often (`GET /api/progress/learning`, numbers only). The Educator receives the same verdict and must not contradict it. Above it, **How you use AI** (WS4) shows estimated savings (only when `ADAPTAI_MY_SAVINGS` is on and every call is priced, see [docs/metrics.md](docs/metrics.md)), tasks solved and the overall level with its trend, a radar of 7 request-quality dimensions and the patterns in plain sentences, for a range the user picks, from the web app, from VS Code or both (`GET /api/progress/indicators`).
 The original progress dashboard uses actual per-session agreement and capacity comparison counts.
 My data exports the account's context and paginated session history as a local JSON file.
-Groq coaching uses derived metadata, on request or automatically when enabled in Profile. The optional Prompt Coach helps describe a task better (see "Prompt Coach (optional)"). Team aggregation remains unimplemented.
+Groq coaching uses derived metadata, on request or automatically when enabled in Profile. The optional Prompt Coach helps describe a task better (see "Prompt Coach (optional)"). Team scope (groups, dashboard, budgets, CSV export) is described in "Team scope and operations" below.
 The local Docker stack includes a production-build frontend and an API reverse proxy.
-Cloud hosting and automatic deployments are not configured.
+The live service runs on Netlify (front end), Render (back end) and Supabase (database), see `docs/hosting-plan.md` and "Team scope and operations" below.
 
 ## Configure assessment providers
 
@@ -747,7 +747,7 @@ metadata history, counts, agreement, JSON export and session deletion. Historica
 profiles can be viewed. Original text is available only for analyses recorded after explicit conversation-storage consent; older discarded text cannot be recovered.
 Profile & settings replaces the future Team view entry. It manages manually saved preferences,
 independent save/use memory toggles, a preview of recent learned metadata and explicit clearing.
-There is no shared global history or team aggregation in this increment.
+There is no shared global history. Team aggregation exists only as group totals under Team (see "Team scope and operations").
 Deleting a session deletes its analyses and decisions from the active database.
 Backups retain their own copies; manage their access and retention separately.
 
@@ -805,6 +805,38 @@ Profile > API tokens creates a personal token (`adaptai_pat_...`, shown once, 90
 at most 10 active). Send it as `Authorization: Bearer <token>`; it works in local and Supabase
 modes. Tokens can only be created or revoked with the browser session. `vscode-extension/` is a
 native VS Code client that uses it (see its README); `pnpm test` there runs without a backend.
+
+## Team scope and operations
+
+State of develop on 15 Dec 2026 (final delivery). Details per task are in `docs/ws3/README.md`; decisions in
+`docs/adr/ADR-016-team-scope-individual-visibility-with-consent.md`.
+
+**Team scope (WS3).** Organisations, groups, roles (admin, manager, member) and invite links; a group
+dashboard by week with tokens, estimated cost, resolved rate and recommendation acceptance, built from the
+anonymous usage ledger; learning panels (radar, levels, patterns); a monthly budget per group with a warning
+threshold and notices on the Team page; CSV export of the dashboard; a multi-group overview; and a member
+view that is off until the person opts in per group. Managers see group totals only, and only for weeks with
+at least five contributors; they never see task text. Demo data: `scripts/seed_demo.py` (preview, demo or
+local environments only).
+
+**Models and measurement.** The chat can offer IAedu GPT-5.5 next to the Groq defaults (off by default). First
+use of a model runs a quick check whose verdicts are stored without text (`model_checks`, migration 022;
+provisional levels in `model_evaluations.quick_json`, migration 023). A second-model judge for disputed scores
+is optional. Time to the first streamed text is recorded per model call, and `scripts/measure_production.py` is the latency
+runner for 5 and 20 users (`docs/ws1/I8-production-latency.md`). The AI change log is `docs/ai-change-log.md`.
+
+**Health checks.** `GET /api/health` is liveness only; `GET /api/health/ready` also checks the database.
+
+**Privacy.** The policy shown in the app is `frontend/src/content/privacy-policy.md`, **version 1.2
+(15 Dec 2026)**. The server asks everyone to accept the current `PRIVACY_POLICY_VERSION`
+(`backend/app/privacy.py`) and refuses data requests, including those from VS Code tokens, until they do.
+Row Level Security is applied to every table by `storage.py`.
+
+**Optional settings, all off by default.** `ADAPTAI_MY_SAVINGS=false`, `ADAPTAI_TEAM_MEMBER_VIEW=false`,
+`ADAPTAI_RETENTION_DAYS=0`, `ADAPTAI_JUDGE_GROQ_API_KEY` (empty = no judge) and `ADAPTAI_JUDGE_MODEL`.
+
+**Migrations.** Applied in order up to `023_quick_test.sql`. Back up the production database before a release
+that adds one.
 
 ## Git workflow
 

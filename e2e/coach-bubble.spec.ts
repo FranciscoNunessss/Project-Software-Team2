@@ -86,6 +86,8 @@ test('a suggested rewrite is shown as a diff and applied only on click', async (
   await panel(page).getByRole('button', { name: 'Suggest a rewrite' }).click()
   await expect(panel(page)).toContainText('Suggested rewrite')
   await expect(panel(page).locator('mark').first()).toContainText('[')
+  // Round 3 (P2): a removed word and the added word next to it stay apart ("report.report" read as one).
+  await expect(panel(page).locator('.coach-diff')).not.toContainText('report.report')
   await expect(page.locator('[data-task-input]')).toHaveValue(VAGUE)
   await panel(page).getByRole('button', { name: 'Apply rewrite' }).click()
   await expect(page.locator('[data-task-input]')).toHaveValue(/for the board\. \[Which sources/)

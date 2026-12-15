@@ -62,7 +62,16 @@ function diffWords(before: string, after: string): ReactNode[] {
     }
   }
   const out: ReactNode[] = []
+  // Round 3 (P2): a removed word right next to an added one read as one word ("explainWrite").
+  // A space goes between two changed words of different kinds that have no space between them.
+  let last: { kind: 'same' | 'ins' | 'del'; text: string } | null = null
   const word = (text: string, key: number, kind: 'same' | 'ins' | 'del') => {
+    const glued = last && last.kind !== 'same' && kind !== 'same' && last.kind !== kind && !/^\s+$/.test(last.text) && !/^\s+$/.test(text)
+    last = { kind, text }
+    const node = changed(text, key, kind)
+    return glued ? <span key={key}> {node}</span> : node
+  }
+  const changed = (text: string, key: number, kind: 'same' | 'ins' | 'del') => {
     const parts = text.split(/(\[[^\]]+\])/).map((part, index) =>
       /^\[[^\]]+\]$/.test(part) ? <mark key={index}>{part}</mark> : part)
     if (kind === 'ins') return <ins key={key}>{parts}</ins>

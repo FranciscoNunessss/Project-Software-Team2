@@ -3,17 +3,22 @@ import { closePanel, goTo, signUp, TEST_PASSWORD } from './helpers'
 
 // PR D of the final-delivery plan: small fixes found by the persona runs (C14, C22, C28, C38, C52).
 
-test('a chat that was only analysed is not listed once you leave it (C14)', async ({ page }) => {
+test('empty drafts are not listed, but a chat that was only analysed is (C14, round 3 P3)', async ({ page }) => {
   await signUp(page)
+  const chats = page.locator('[data-chat-sidebar] .chat-open')
+  const newChat = page.getByRole('button', { name: 'New chat', exact: true }).first()
+  // Two empty drafts: nothing piles up in the sidebar.
+  await newChat.click()
+  await newChat.click()
+  await expect(chats).toHaveCount(0)
+  await expect(page.locator('[data-chat-sidebar]')).toContainText('No chats yet.')
+  // An analysed chat can be reopened after leaving it, even if nothing was sent.
   await page.locator('[data-chat-input]').fill('Plan a team lunch for 12 people.')
   await page.locator('[data-analyse-button]').click()
   await expect(page.locator('[data-analysis-drawer]').getByText('Recommended model', { exact: true })).toBeVisible()
   await closePanel(page)
-  const chats = page.locator('[data-chat-sidebar] .chat-open')
-  await expect(chats).toHaveCount(1) // the open chat stays listed
-  await page.getByRole('button', { name: 'New chat', exact: true }).first().click()
-  await expect(chats).toHaveCount(0)
-  await expect(page.locator('[data-chat-sidebar]')).toContainText('No chats yet.')
+  await newChat.click()
+  await expect(chats).toHaveCount(1)
 })
 
 test('double-clicking Send creates one chat and one message (C52)', async ({ page }) => {

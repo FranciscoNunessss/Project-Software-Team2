@@ -98,6 +98,8 @@ test('an account that has not accepted the policy is asked before the app opens'
   await registerOnly(page)
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Please review our Privacy Policy' })).toBeVisible()
+  // Round 3 (P7): the summary agrees with Privacy Policy 1.2 (chat messages are kept with each chat).
+  await expect(page.locator('.consent-card')).toContainText('Your chat messages and answers are kept with each chat')
   await expect(page.locator('[data-task-input]')).toHaveCount(0)
   const accept = page.getByRole('button', { name: 'Accept and continue' })
   await expect(accept).toBeDisabled()

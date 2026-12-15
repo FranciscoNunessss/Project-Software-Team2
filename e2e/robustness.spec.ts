@@ -37,3 +37,21 @@ test('a server failure while loading the account is not shown as a sign-out (C51
   await expect(page.locator('[data-chat-input]')).toBeVisible()
 })
 
+
+test('a refused origin reads as a sentence, not as a code (round 3, P1)', async ({ page }) => {
+  await page.goto('/')
+  await page.route('**/api/auth/login', route => route.fulfill({ status: 403, json: { detail: 'invalid_origin' } }))
+  await page.getByLabel('Email address').fill('someone@example.com')
+  await page.getByLabel('Password', { exact: true }).fill('correct horse battery')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.getByText('This page is not allowed to talk to the AdaptAI server.')).toBeVisible()
+  await expect(page.getByText('invalid origin')).toHaveCount(0)
+})
+
+test('an expired session with nothing typed does not promise a kept message (round 3, P11)', async ({ page }) => {
+  await signUp(page)
+  await page.route('**/api/progress**', route => route.fulfill({ status: 401, json: { detail: 'authentication_required' } }))
+  await page.locator('[data-sidebar-nav] .menu-item', { hasText: 'My progress' }).click()
+  await expect(page.getByText('Your session expired. Sign in again.', { exact: true })).toBeVisible()
+  await expect(page.getByText('your unsent message is kept')).toHaveCount(0)
+})

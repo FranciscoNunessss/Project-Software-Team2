@@ -39,7 +39,7 @@ export function PolicyConsent({ onSignOut, children }: { onSignOut: () => void; 
     <section className="card consent-card" aria-labelledby="consent-title">
       <p className="eyebrow">{state.accepted_version ? 'Updated policy' : 'Before you start'}</p>
       <h1 id="consent-title">{state.accepted_version ? 'Our Privacy Policy has changed' : 'Please review our Privacy Policy'}</h1>
-      <p>{state.accepted_version ? `You accepted version ${state.accepted_version}. Please read and accept version ${state.current_version} to continue.` : 'AdaptAI keeps metadata by default and only stores or shares your text when you switch that on. Read the full policy below.'}</p>
+      <p>{state.accepted_version ? `You accepted version ${state.accepted_version}. Please read and accept version ${state.current_version} to continue.` : 'AdaptAI keeps metadata by default. Your chat messages and answers are kept with each chat until you delete it; any other text is stored or shared only when you switch that on. Read the full policy below.'}</p>
       <div className="consent-scroll" tabIndex={0} aria-label="Privacy Policy text"><PrivacyPolicy embedded /></div>
       <label className="consent-check"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} /><span>I have read the Privacy Policy and I am at least 16 years old.</span></label>
       {error && <p role="alert" className="api-error">{error}</p>}

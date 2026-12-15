@@ -23,7 +23,13 @@ export function Account({ children, dark, onToggleTheme }: { children: (account:
   // the unsent message) instead of staying in an app that can no longer load anything.
   useEffect(() => {
     const expired = () => setUser(current => {
-      if (current) setNotice('Your session expired. Sign in again; your unsent message is kept.')
+      // Round 3 (P11): mention the kept message only when there is one. The chat saves it on
+      // the same event, so look once that listener has run.
+      if (current) window.setTimeout(() => {
+        let kept = false
+        try { kept = Boolean(window.sessionStorage.getItem('adaptai-unsent-draft')) } catch { /* Storage may be disabled. */ }
+        setNotice(kept ? 'Your session expired. Sign in again; your unsent message is kept.' : 'Your session expired. Sign in again.')
+      }, 0)
       return null
     })
     window.addEventListener(SESSION_EXPIRED, expired)

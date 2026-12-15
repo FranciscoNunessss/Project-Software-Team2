@@ -157,6 +157,11 @@ def main() -> int:
     parser.add_argument("--max-tokens", type=int, default=2048)
     parser.add_argument("--allow-paid", action="store_true")
     parser.add_argument(
+        "--skip-existing",
+        action="store_true",
+        help="skip a model already measured today (to continue a run that stopped)",
+    )
+    parser.add_argument(
         "--suite", type=int, choices=(1, 2), default=1, help="2: 120 tasks (with --lmstudio)"
     )
     parser.add_argument("--lmstudio", metavar="MODEL", help="measure a model loaded in LM Studio")
@@ -175,6 +180,10 @@ def main() -> int:
         alias = choose_alias(card, settings, args.allow_paid)
         if alias is None:
             print(f"{card.id}: skipped (no key for a free alias; --allow-paid for paid ones)")
+            continue
+        today = date.today().isoformat()
+        if args.skip_existing and (RUNS / f"{card.id}-{today}-seed{args.seed}.json").exists():
+            print(f"{card.id}: skipped (already measured today)")
             continue
         print(f"{card.id}: {alias.provider} {alias.model}")
         run = measure(card, alias, settings, args.seed, args.delay, args.max_tokens)

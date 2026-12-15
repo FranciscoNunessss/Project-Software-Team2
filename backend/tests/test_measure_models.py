@@ -94,3 +94,33 @@ def test_a_remark_in_brackets_is_not_the_answer():
     assert grade(task, "ANSWER: 14\u2153 days (14 days 8 hours).")
     assert grade(task, "ANSWER: (14.33)")
     assert not grade(task, "ANSWER: 8 (not 14.33)")
+
+
+def test_skip_existing_continues_a_run_that_stopped(monkeypatch, tmp_path, capsys):
+    # A timeout must not mean measuring every model again: --skip-existing leaves the models
+    # that already have today's file and measures only the rest.
+    from datetime import date
+
+    cards = [SimpleNamespace(id=name, illustrative=False) for name in ("done", "todo")]
+    measured = []
+    monkeypatch.setattr(measure_models, "ROOT", tmp_path)
+    monkeypatch.setattr(measure_models, "RUNS", tmp_path / "runs")
+    (tmp_path / "runs").mkdir()
+    monkeypatch.setattr(measure_models, "evaluation_settings", lambda provider: None)
+    monkeypatch.setattr(measure_models, "load_catalogue", lambda: SimpleNamespace(cards=cards))
+    monkeypatch.setattr(
+        measure_models,
+        "choose_alias",
+        lambda card, settings, paid: SimpleNamespace(provider="groq", model=card.id),
+    )
+
+    def fake_measure(card, alias, settings, seed, delay, max_tokens):
+        measured.append(card.id)
+        return {"measured_on": date.today().isoformat(), "levels": {}, "errors": 0}
+
+    monkeypatch.setattr(measure_models, "measure", fake_measure)
+    (tmp_path / "runs" / f"done-{date.today().isoformat()}-seed1.json").write_text("{}")
+    monkeypatch.setattr("sys.argv", ["measure_models.py", "--skip-existing"])
+    assert measure_models.main() == 0
+    assert measured == ["todo"]
+    assert "done: skipped (already measured today)" in capsys.readouterr().out

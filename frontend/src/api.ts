@@ -167,6 +167,8 @@ const errorMessages: Record<string, string> = {
   account_email_mismatch: 'That is not the email of this account.',
   email_already_registered: 'This email already has an account. Sign in to continue.',
   authentication_required: 'Your session has expired. Please sign in again.',
+  // Round-3 persona finding: the raw code "invalid origin" reached the sign-up form.
+  invalid_origin: 'This page is not allowed to talk to the AdaptAI server. Open AdaptAI from its usual address and try again.',
   authentication_unavailable: 'The sign-in service is temporarily unavailable. Please try again.',
   verified_email_required: 'Confirm your email address before signing in.',
   account_link_required: 'An existing AdaptAI account uses this email. Enter its previous password to keep your history.',

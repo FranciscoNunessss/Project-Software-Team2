@@ -23,6 +23,22 @@ export function statusOf(entry: Entry | undefined): ModelStatus {
 
 export const statusKey = (provider: string, model: string | null | undefined) => `${provider}|${model ?? ''}`
 
+// Round-3 persona finding: "Public ranking" and "Provisional" meant nothing to a first-time user.
+// The badge keeps its short text and explains it on hover and to screen readers.
+const HINTS: Record<ModelStatus['state'], string> = {
+  measured: 'AdaptAI measured this model with its own test tasks.',
+  public: 'Levels estimated from a public ranking of AI models; AdaptAI has not measured it yet.',
+  provisional: 'Levels estimated from published benchmarks or similar models; AdaptAI has not measured it yet.',
+  evaluating: 'AdaptAI is measuring this model now.',
+  consent: 'AdaptAI can measure this model once you allow it in LLM config.',
+  failed: 'AdaptAI could not measure this model; its levels are estimates.',
+  none: 'AdaptAI has no levels for this model yet.',
+}
+
 export function StatusBadge({ status }: { status?: ModelStatus }) {
-  return status ? <span className={`model-status is-${status.state}`} data-model-status={status.state}>{status.text}</span> : null
+  if (!status) return null
+  const hint = HINTS[status.state]
+  return <span className={`model-status is-${status.state}`} data-model-status={status.state} title={hint}>
+    {status.text}<span className="sr-only">. {hint}</span>
+  </span>
 }

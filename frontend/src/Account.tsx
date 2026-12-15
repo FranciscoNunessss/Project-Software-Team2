@@ -48,6 +48,8 @@ export function Account({ children, dark, onToggleTheme }: { children: (account:
     } catch { return '' }
   })
   const [needsLink, setNeedsLink] = useState(false)
+  // C51: a server failure while loading the account is not a sign-out.
+  const [unreachable, setUnreachable] = useState(false)
   const [recovery, setRecovery] = useState(false)
   const [showPolicy, setShowPolicy] = useState(false)
   const [accepted, setAccepted] = useState(false)
@@ -62,7 +64,9 @@ export function Account({ children, dark, onToggleTheme }: { children: (account:
       } catch (failure) {
         if (!controller.signal.aborted && current === generation) {
           setUser(null)
-          if (failure instanceof ApiError && failure.detail === 'account_link_required') {
+          const serverDown = !(failure instanceof ApiError) || failure.status === 0 || failure.status >= 500
+          if (serverDown) setUnreachable(true)
+          else if (failure instanceof ApiError && failure.detail === 'account_link_required') {
             setNeedsLink(true); setError(failure.message)
           } else if (!(failure instanceof ApiError && failure.status === 401)) {
             setError(failure instanceof Error ? failure.message : 'Could not load your account.')
@@ -148,7 +152,13 @@ export function Account({ children, dark, onToggleTheme }: { children: (account:
       <button type="button" className="button button-secondary" onClick={onToggleTheme}>{dark ? 'Light mode' : 'Dark mode'}</button>
     </header>
     <main className="auth-main">
-      {loading ? <p role="status">Loading your account…</p> : <section className="card auth-card" aria-labelledby="account-title">
+      {loading ? <p role="status">Loading your account…</p> : unreachable ? <section className="card auth-card" aria-labelledby="account-title" data-account-unreachable="">
+        <div className="auth-symbol" aria-hidden="true">✦</div>
+        <h1 id="account-title">AdaptAI is not responding right now.</h1>
+        <p className="auth-description" role="alert">You have not been signed out. Try again in a moment; if it was asleep, the server can take up to a minute to start.</p>
+        <button type="button" className="button button-primary auth-submit" onClick={() => window.location.reload()}>Try again</button>
+        <button type="button" className="button button-ghost" onClick={() => { setUnreachable(false); void logout() }}>Sign out</button>
+      </section> : <section className="card auth-card" aria-labelledby="account-title">
         <div className="auth-symbol" aria-hidden="true">✦</div>
         <p className="eyebrow">Your workspace for better AI choices</p>
         <h1 id="account-title">{needsLink ? 'Keep your existing history' : recovery ? 'Choose a new password' : register ? 'Create your account' : returning ? 'Welcome back.' : 'Pick the right AI model for each task.'}</h1>

@@ -186,6 +186,7 @@ const errorMessages: Record<string, string> = {
   model_not_found: 'This model is not in the OpenRouter catalogue. Reload the models and choose again.',
   model_not_compatible: 'This model cannot be used for task assessment: no provider offers it with structured output (JSON schema). Choose another model; it may still work in the chat.',
   model_override_not_supported: 'A model can only be chosen manually for OpenRouter.',
+  invalid_characters: 'The text contains a character AdaptAI cannot store (a NUL byte). Remove it and try again.',
   empty_answer: 'The model returned no text. Select Retry, or choose another model.',
   provider_unavailable: 'The assessment provider is unavailable. Check the connection or try again later.',
   previous_analysis_requires_session: 'Re-analysis needs its saved session. Start a new task and try again.',

@@ -207,14 +207,22 @@ export async function api<T>(path: string, body?: unknown, signal?: AbortSignal,
     signal: signal ?? AbortSignal.timeout(120000),
   })
   if (!response.ok) throw await failureOf(response)
-  return response.json()
+  // C52: an answer that is not JSON (a proxy page, a captive portal) gets a plain message,
+  // not the parser's "Unexpected token '<'".
+  return response.json().catch(() => { throw new ApiError(NOT_RESPONDING, response.status, 'unreadable_response') })
 }
+/** C52: fired when the server says the session ended, so the app can go back to sign-in. */
+export const SESSION_EXPIRED = 'adaptai-session-expired'
+const NOT_RESPONDING = 'AdaptAI is not responding right now. Try again in a moment.'
 async function failureOf(response: Response): Promise<ApiError> {
   const failure = await response.json().catch(() => ({}))
   const detail = typeof failure.detail === 'string' ? failure.detail : undefined
   // A newer policy version arrived while the app was open: reload to show the acceptance screen.
   if (detail === 'policy_acceptance_required') window.location.reload()
-  return new ApiError(detail ? errorMessages[detail] ?? detail.replace(/_/g, ' ') : 'Request failed', response.status, detail)
+  if (detail === 'authentication_required') window.dispatchEvent(new Event(SESSION_EXPIRED))
+  // C52: server errors and answers without a code read as "not responding", not "internal error".
+  if (response.status >= 500 && (!detail || detail === 'internal_error')) return new ApiError(NOT_RESPONDING, response.status, detail)
+  return new ApiError(detail ? errorMessages[detail] ?? detail.replace(/_/g, ' ') : NOT_RESPONDING, response.status, detail)
 }
 // Saves a file the API sends (e.g. a CSV export) under the name the server gives it.
 export async function downloadFile(path: string, fallbackName: string): Promise<void> {

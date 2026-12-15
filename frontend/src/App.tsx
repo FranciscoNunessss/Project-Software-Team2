@@ -344,6 +344,13 @@ function Shell({ account, dark, onToggleTheme }: { account: AccountInfo; dark: b
   const [chatError, setChatError] = useState('')
   const refreshChats = () => listChats().then(setChats).catch(() => setChatError('Could not load your chats.'))
   useEffect(() => { if (hasChat) refreshChats() }, [hasChat]) // eslint-disable-line react-hooks/exhaustive-deps
+  // C38: "Delete all usage history" also removes the chats; drop them from the sidebar and
+  // leave a chat that no longer exists.
+  useEffect(() => {
+    const cleared = () => { refreshChats(); setChat({ key: `new-${Date.now()}`, id: null }) }
+    window.addEventListener('adaptai-history-cleared', cleared)
+    return () => window.removeEventListener('adaptai-history-cleared', cleared)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const navigate = (next: Screen) => {
     if (next === screen) return
@@ -383,7 +390,7 @@ function Shell({ account, dark, onToggleTheme }: { account: AccountInfo; dark: b
         {visited.has('llm') && <PagePanel active={screen === 'llm'}><LLMConfigScreen /></PagePanel>}
         {visited.has('privacy') && <PagePanel active={screen === 'privacy'}><PrivacyPolicy onBack={() => navigate('assistant')} backLabel="Back to Assistant" /></PagePanel>}
         {/* The chat fills the window and scrolls only its conversation, so it has no footer. */}
-        {!chatActive && <footer><span>AdaptAI</span><p>Clearer choices. Better AI judgement.</p><button type="button" onClick={() => navigate('privacy')}>Privacy</button><button>How it works</button></footer>}
+        {!chatActive && <footer><span>AdaptAI</span><p>Clearer choices. Better AI judgement.</p><button type="button" onClick={() => navigate('privacy')}>Privacy</button></footer>}
       </div>
     </>
   )

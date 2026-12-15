@@ -53,8 +53,13 @@ def reachable(settings: Settings, provider: str) -> bool:
     return bool(field and getattr(settings, field).get_secret_value())
 
 
-def choose_alias(card, settings: Settings, allow_paid: bool):
-    aliases = [alias for alias in card.aliases if reachable(settings, alias.provider)]
+def choose_alias(card, settings: Settings, allow_paid: bool, skip: list[str] | tuple = ()):
+    # skip: providers left out of this run; the same model through another provider still counts.
+    aliases = [
+        alias
+        for alias in card.aliases
+        if alias.provider not in skip and reachable(settings, alias.provider)
+    ]
     free = [a for a in aliases if a.model.endswith(":free") or a.provider == "groq"]
     if free:
         return free[0]
@@ -149,6 +154,14 @@ def measure_local(args) -> int:
     return 0
 
 
+def had_errors(path: Path) -> bool:
+    """A run with failed calls (a rate limit, an outage) is measured again, not kept."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8")).get("errors", 1) > 0
+    except (OSError, ValueError):
+        return True
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--card", action="append", default=[], help="card id (repeatable)")
@@ -159,7 +172,13 @@ def main() -> int:
     parser.add_argument(
         "--skip-existing",
         action="store_true",
-        help="skip a model already measured today (to continue a run that stopped)",
+        help="skip a model already measured today without errors (to continue a run that stopped)",
+    )
+    parser.add_argument(
+        "--skip-provider",
+        action="append",
+        default=[],
+        help="do not measure models served by this provider (repeatable), e.g. groq",
     )
     parser.add_argument(
         "--suite", type=int, choices=(1, 2), default=1, help="2: 120 tasks (with --lmstudio)"
@@ -177,12 +196,13 @@ def main() -> int:
     for card in catalogue.cards:
         if card.illustrative or (args.card and card.id not in args.card):
             continue
-        alias = choose_alias(card, settings, args.allow_paid)
+        alias = choose_alias(card, settings, args.allow_paid, args.skip_provider)
         if alias is None:
             print(f"{card.id}: skipped (no key for a free alias; --allow-paid for paid ones)")
             continue
         today = date.today().isoformat()
-        if args.skip_existing and (RUNS / f"{card.id}-{today}-seed{args.seed}.json").exists():
+        existing = RUNS / f"{card.id}-{today}-seed{args.seed}.json"
+        if args.skip_existing and existing.exists() and not had_errors(existing):
             print(f"{card.id}: skipped (already measured today)")
             continue
         print(f"{card.id}: {alias.provider} {alias.model}")

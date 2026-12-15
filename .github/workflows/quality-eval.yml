@@ -25,6 +25,15 @@ on:
         description: "Run the full set with 3 repeats (before a milestone)"
         type: boolean
         default: false
+      provider:
+        description: "groq (default) or openrouter (same model through OpenRouter, when the Groq quota is used up)"
+        type: choice
+        options: [groq, openrouter]
+        default: groq
+      model:
+        description: "Model id for that provider (default: the model production assesses with)"
+        type: string
+        default: openai/gpt-oss-20b
 permissions:
   contents: read
 concurrency:
@@ -47,11 +56,13 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       ADAPTAI_DATABASE_URL: postgresql://adaptai:adaptai@127.0.0.1:55432/adaptai
-      EVAL_PROVIDER: groq
-      EVAL_MODEL: openai/gpt-oss-20b  # the model production assesses with
+      EVAL_PROVIDER: ${{ inputs.provider || 'groq' }}
+      EVAL_MODEL: ${{ inputs.model || 'openai/gpt-oss-20b' }}  # the model production assesses with
       # The runner reads only this name for Groq, so it can never pick up a production key.
       EVAL_GROQ_API_KEY: ${{ secrets.EVAL_GROQ_API_KEY }}
-      HAS_EVAL_KEY: ${{ secrets.EVAL_GROQ_API_KEY != '' }}
+      # OpenRouter: only the evaluation key (as measure-models uses), set only when chosen.
+      ADAPTAI_OPENROUTER_API_KEY: ${{ inputs.provider == 'openrouter' && (secrets.OPENROUTER_EVALUATION_KEY || secrets.OPENROUTER_API_KEY) || '' }}
+      HAS_EVAL_KEY: ${{ (inputs.provider == 'openrouter' && (secrets.OPENROUTER_EVALUATION_KEY != '' || secrets.OPENROUTER_API_KEY != '')) || (inputs.provider != 'openrouter' && secrets.EVAL_GROQ_API_KEY != '') }}
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v7

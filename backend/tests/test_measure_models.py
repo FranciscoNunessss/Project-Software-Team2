@@ -111,7 +111,7 @@ def test_skip_existing_continues_a_run_that_stopped(monkeypatch, tmp_path, capsy
     monkeypatch.setattr(
         measure_models,
         "choose_alias",
-        lambda card, settings, paid: SimpleNamespace(provider="groq", model=card.id),
+        lambda card, settings, paid, skip=(): SimpleNamespace(provider="groq", model=card.id),
     )
 
     def fake_measure(card, alias, settings, seed, delay, max_tokens):
@@ -119,8 +119,38 @@ def test_skip_existing_continues_a_run_that_stopped(monkeypatch, tmp_path, capsy
         return {"measured_on": date.today().isoformat(), "levels": {}, "errors": 0}
 
     monkeypatch.setattr(measure_models, "measure", fake_measure)
-    (tmp_path / "runs" / f"done-{date.today().isoformat()}-seed1.json").write_text("{}")
+    (tmp_path / "runs" / f"done-{date.today().isoformat()}-seed1.json").write_text('{"errors": 0}')
     monkeypatch.setattr("sys.argv", ["measure_models.py", "--skip-existing"])
     assert measure_models.main() == 0
     assert measured == ["todo"]
     assert "done: skipped (already measured today)" in capsys.readouterr().out
+
+
+def test_a_run_with_errors_is_measured_again_and_a_skipped_provider_is_left_out():
+    # A rate-limited run is not "done"; and --skip-provider groq still measures the same model
+    # through another provider (OpenRouter) when the card has one.
+    card = SimpleNamespace(
+        aliases=[
+            SimpleNamespace(provider="groq", model="openai/gpt-oss-20b"),
+            SimpleNamespace(provider="openrouter", model="openai/gpt-oss-20b:free"),
+        ]
+    )
+    settings = SimpleNamespace()
+    original = measure_models.reachable
+    measure_models.reachable = lambda settings, provider: True
+    try:
+        assert measure_models.choose_alias(card, settings, False).provider == "groq"
+        chosen = measure_models.choose_alias(card, settings, False, ["groq"])
+        assert chosen.provider == "openrouter"
+    finally:
+        measure_models.reachable = original
+
+
+def test_had_errors(tmp_path):
+    clean, failed, broken = tmp_path / "a.json", tmp_path / "b.json", tmp_path / "c.json"
+    clean.write_text('{"errors": 0}')
+    failed.write_text('{"errors": 3}')
+    broken.write_text("{")
+    assert not measure_models.had_errors(clean)
+    assert measure_models.had_errors(failed)
+    assert measure_models.had_errors(broken)

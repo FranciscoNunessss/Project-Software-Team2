@@ -41,8 +41,11 @@ jobs:
           EVAL_GROQ_API_KEY: ${{ secrets.EVAL_GROQ_API_KEY }}
           ADAPTAI_OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_EVALUATION_KEY || secrets.OPENROUTER_API_KEY }}
           PAID: ${{ contains(github.event.head_commit.message, '[allow-paid]') }}
+          NO_GROQ: ${{ contains(github.event.head_commit.message, '[no-groq]') }}
         run: |
           if [ "$PAID" = "true" ]; then extra="--allow-paid"; else extra=""; fi
+          # [no-groq] in the commit message: skip Groq models (when its daily quota is used up).
+          if [ "$NO_GROQ" = "true" ]; then extra="$extra --skip-provider groq"; fi
           # -u: print each model as it is measured, so a timeout still shows how far it got.
           # --skip-existing: pushing the data branch again continues where a stopped run ended.
           uv run python -u scripts/measure_models.py --skip-existing $extra

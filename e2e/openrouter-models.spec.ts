@@ -20,7 +20,7 @@ async function connectWithKeyOnly(page: Page) {
 
 async function chooseRouter(page: Page) {
   await goTo(page, 'Assistant')
-  await page.getByRole('button', { name: /^Chat model/ }).click()
+  await page.getByRole('button', { name: /^Model / }).click()
   await page.locator('#assessment-model-picker').getByRole('button', { name: /Router/ }).click()
 }
 
@@ -62,7 +62,7 @@ test('every catalogue model says its state; "Evaluate" adds one without sending 
   await expect(novelEntry).toBeVisible()
   await expect(novelEntry.getByText('Measured by AdaptAI')).toBeVisible({ timeout: 20_000 })
   await goTo(page, 'Assistant')
-  await page.getByRole('button', { name: /^Chat model/ }).click()
+  await page.getByRole('button', { name: /^Model / }).click()
   await expect(page.locator('#assessment-model-picker').locator('[data-model-status]').first()).toBeVisible()
 })
 
@@ -81,6 +81,6 @@ test('a better rated model on OpenRouter is suggested once, and "Use this model"
   await expect(card).toContainText('Also on OpenRouter')
   await expect(card).toContainText(body.suggestion_reason)
   await card.locator('[data-use-recommended]').click()
-  await expect(page.getByRole('button', { name: /^Chat model/ })).toContainText('Router')
+  await expect(page.getByRole('button', { name: /^Model / })).toContainText('Router')
   await expect(page.getByRole('button', { name: /^OpenRouter model/ })).toContainText(body.suggestion.model.split('/')[1].slice(0, 6), { ignoreCase: true })
 })

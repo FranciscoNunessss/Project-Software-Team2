@@ -19,18 +19,18 @@ async function configure(page: Page, model = 'acme/swift:free') {
 }
 
 async function chooseMine(page: Page, model = 'acme/swift:free') {
-  await page.getByRole('button', { name: /^Chat model/ }).click()
+  await page.getByRole('button', { name: /^Model / }).click()
   await page.locator('#assessment-model-picker').getByRole('button', { name: new RegExp(model) }).click()
 }
 
 test('OpenRouter is not offered until the user configures it', async ({ page }) => {
   await signUp(page)
-  await page.getByRole('button', { name: /^Chat model/ }).click()
+  await page.getByRole('button', { name: /^Model / }).click()
   const panel = page.locator('#assessment-model-picker')
   await expect(panel.getByRole('button', { name: /OpenRouter/ })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await configure(page)
-  await page.getByRole('button', { name: /^Chat model/ }).click()
+  await page.getByRole('button', { name: /^Model / }).click()
   await expect(panel.getByRole('button', { name: /OpenRouter/ })).toHaveCount(1)
 })
 
@@ -135,7 +135,7 @@ test('a model at its limit: one click answers with the project model, and it is 
   await expect(page.locator('[data-chat-message="assistant"]').last()).toContainText('openai/gpt-oss-20b')
   // The retry replaces the answer; the question is not shown twice.
   await expect(page.locator('[data-chat-message="user"]')).toHaveCount(1)
-  await expect(page.getByRole('button', { name: /^Chat model/ })).toContainText('Auto')
+  await expect(page.getByRole('button', { name: /^Model / })).toContainText('Auto')
   // The limited model is set aside in the next recommendation, and the analysis says so.
   const response = await analyse(page, TASK)
   expect(response.ok()).toBeTruthy()

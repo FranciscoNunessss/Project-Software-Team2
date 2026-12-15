@@ -71,7 +71,7 @@ test('paid and in no public source: answers in the chat at once; recommended onl
 
   // The chat uses it right away: answering needs no evaluation.
   await closePanel(page)
-  await page.getByRole('button', { name: /^Chat model/ }).click()
+  await page.getByRole('button', { name: /^Model / }).click()
   await page.locator('#assessment-model-picker').getByRole('button', { name: /acme\/swift:free/ }).click()
   await page.getByRole('button', { name: /^OpenRouter model/ }).click()
   await page.locator('#openrouter-model-picker').getByRole('button', { name: /Premium/ }).click()

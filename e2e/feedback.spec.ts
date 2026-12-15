@@ -66,8 +66,8 @@ test('task solved is asked once, under the answers, never per answer', async ({ 
   // C04: a plain question with three answers, not a "✓ Task solved" link.
   const question = page.locator('[data-task-solved]')
   await expect(question).toContainText('Did this solve your task?')
-  await expect(question.locator('[data-task-models]')).toContainText('You used')
-  await expect(question.locator('[data-task-models]')).toContainText('Recommended: GPT-OSS 20B')
+  // C15: the answer came from the recommended model, so it is named once, by its display name.
+  await expect(question.locator('[data-task-models]')).toHaveText('You used the recommended model, GPT-OSS 20B.')
   const saved = page.waitForRequest(request => request.method() === 'PUT' && request.url().endsWith('/outcome'))
   await question.getByRole('button', { name: 'Yes, after refining' }).click()
   const body = (await saved).postDataJSON()

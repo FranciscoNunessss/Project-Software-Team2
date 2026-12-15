@@ -31,6 +31,14 @@ function goalProgress(goal: NonNullable<TeamGoal['goal']>) {
   return goal.enough_members ? `${goal.met} of ${goal.tasks} tasks this week met it.` : 'Progress appears once at least 5 members have tasks this week.'
 }
 
+/** C42: `until` is the Monday of the open week, so the closed weeks end the day before. */
+function lastClosedDay(until: string): string {
+  const day = new Date(`${until}T00:00:00Z`)
+  if (Number.isNaN(day.getTime())) return until
+  day.setUTCDate(day.getUTCDate() - 1)
+  return day.toISOString().slice(0, 10)
+}
+
 export function TeamLearning({ groupId, weeks }: { groupId: string; weeks: number }) {
   const [data, setData] = useState<Learning>()
   const [goal, setGoal] = useState<TeamGoal>()
@@ -58,7 +66,7 @@ export function TeamLearning({ groupId, weeks }: { groupId: string; weeks: numbe
   }
   return <section data-team-learning="">
     <div className="section-heading"><h2>How the group learns</h2></div>
-    <p className="muted">Closed weeks up to {data.until}. Each number needs at least {data.min_group_size} people behind it.</p>
+    <p className="muted">Closed weeks up to {lastClosedDay(data.until)}. Each number needs at least {data.min_group_size} people behind it.</p>
     {shown.length === 0 ? <Card className="team-card"><p>Not assessed yet: fewer than {data.min_group_size} members have a level on any dimension.</p></Card> :
       <Card className="team-card">
         <div className="team-learning-body">

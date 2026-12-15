@@ -53,4 +53,3 @@ def test_an_unexpected_error_is_re_raised_for_the_server_log():
 
     with pytest.raises(RuntimeError, match="boom-for-the-log"):
         TestClient(app).get("/api/boom")
-

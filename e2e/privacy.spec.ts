@@ -26,6 +26,8 @@ test('Profile deletes the account after the email and password are typed, and th
   await card.getByLabel('Account password').fill('test-password-123')
   await confirm.click()
   await expect(page.getByLabel('Email address')).toBeVisible()
+  // C22: the sign-in page says the account was deleted.
+  await expect(page.getByRole('status')).toContainText('Your account and its data were deleted.')
   expect((await page.request.get('/api/auth/me')).status()).toBe(401)
   const login = await page.request.post('/api/auth/login', {
     data: { email, password: 'test-password-123' },

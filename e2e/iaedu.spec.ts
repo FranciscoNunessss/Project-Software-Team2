@@ -45,7 +45,9 @@ test('IAedu quota exhaustion is visible and offers a manual retry with Groq', as
   await page.locator('[data-chat-send]').click()
   const answer = page.locator('[data-chat-message="assistant"]').last()
   await expect(answer).toHaveAttribute('data-status', 'failed')
-  await expect(answer).toContainText('quota')
+  // C48: IAedu's own words; the user cannot "check the provider account" of a project model.
+  await expect(answer).toContainText('The IAedu project credits are used up for now')
+  await expect(answer).not.toContainText('check the provider account')
   const retry = answer.getByRole('button', { name: /Send with openai\/gpt-oss-20b/ })
   await expect(retry).toBeVisible()
   await retry.click()

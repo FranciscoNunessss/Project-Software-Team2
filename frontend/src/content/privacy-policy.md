@@ -16,7 +16,7 @@ This policy explains what personal data AdaptAI processes, why, who receives it,
 
 ## 3. Summary
 
-- **Metadata by default.** We store complexity scores, the model recommended, the model you chose, and timestamps. We do not store the text of your tasks unless you switch that on.
+- **Metadata by default.** We store complexity scores, the model recommended, the model you chose, and timestamps. We do not store the text of your tasks unless you switch that on. The exception is the chat: the messages you send there, and the answers, are kept with the chat so you can see its history, until you delete the chat or your account (section 4).
 - **You are in control.** Saving task text, saving and using memory, and automatic learning suggestions are all off until you enable them in Profile. You can disable each of them again at any time.
 - **Data leaves the service only on request.** Your task or chat text is sent to a model provider only when you press **Analyse** or **Send**, and only to the provider you selected.
 - **No selling, no advertising, no tracking.** We do not sell personal data, display advertising, or use analytics or advertising trackers.

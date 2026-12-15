@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { usePageActive } from './PagePanel'
 import {
-  api, createChat, errorMessage, getChat, getChatSettings, notifyProgressChange, streamChat, candidateLabel, putOutcome, ApiError,
+  api, createChat, errorMessage, SESSION_EXPIRED, getChat, getChatSettings, notifyProgressChange, streamChat, candidateLabel, putOutcome, ApiError,
   type Analysis, type ChatMessage, type HistoryItem, type LLMOption, type LLMOptions, type OutcomeReason, type TaskOutcome,
 } from './api'
 import { AnalysisDrawer, type UseRecommended } from './AnalysisDrawer'
@@ -33,7 +33,7 @@ function Bubble({ message, last, busy, onRetry, onShowAnalysis, fallback }: { me
       </div>
       {!mine && !pending && message.status !== 'complete' && (
         <div className="chat-note" role="status">
-          <span>{message.status === 'stopped' ? 'Stopped.' : errorMessage(message.error)}</span>
+          <span>{message.status === 'stopped' ? 'Stopped.' : chatErrorText(message)}</span>
           {last && <button type="button" className="chat-link" onClick={onRetry} disabled={busy}>Retry</button>}
           {last && fallback && message.status === 'failed' && LIMIT_ERRORS.has(message.error ?? '') && (
             <button type="button" className="chat-link" onClick={fallback.onUse} disabled={busy} data-send-with-assessor="">Send with {fallback.label}</button>
@@ -67,7 +67,17 @@ export function ChatScreen({ onConfigureModels, initialChatId, onNotAChat, title
 }) {
   const [chatId, setChatId] = useState<string | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
-  const [draft, setDraft] = useState('')
+  // C52: a message typed when the session expired comes back after signing in again.
+  const [draft, setDraft] = useState(() => {
+    try { const kept = window.sessionStorage.getItem(UNSENT_KEY) ?? ''; window.sessionStorage.removeItem(UNSENT_KEY); return kept } catch { return '' }
+  })
+  const draftNow = useRef(draft)
+  draftNow.current = draft
+  useEffect(() => {
+    const expired = () => { try { if (draftNow.current.trim()) window.sessionStorage.setItem(UNSENT_KEY, draftNow.current) } catch { /* Storage may be disabled. */ } }
+    window.addEventListener(SESSION_EXPIRED, expired)
+    return () => window.removeEventListener(SESSION_EXPIRED, expired)
+  }, [])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [options, setOptions] = useState<LLMOption[]>([])
@@ -213,13 +223,18 @@ export function ChatScreen({ onConfigureModels, initialChatId, onNotAChat, title
   // Send can analyse first (FR-16) and then needs the chat that analysis just created, before
   // the state update is visible to it.
   const createdChat = useRef<string | null>(null)
+  // C52: two quick clicks (Send twice, or Analyse then Send) share one creation, so they
+  // never make two chats.
+  const creating = useRef<Promise<string> | null>(null)
   const ensureChat = async () => {
     if (chatId) return chatId
     if (createdChat.current) return createdChat.current
-    const id = (await createChat()).id
-    createdChat.current = id
-    setChatId(id); onChatCreated(id)
-    return id
+    creating.current ??= createChat().then(created => {
+      createdChat.current = created.id
+      setChatId(created.id); onChatCreated(created.id)
+      return created.id
+    }).finally(() => { creating.current = null })
+    return creating.current
   }
 
   const [analysisError, setAnalysisError] = useState('')
@@ -341,9 +356,14 @@ export function ChatScreen({ onConfigureModels, initialChatId, onNotAChat, title
     }
   }
 
+  const sending = useRef(false)
   const send = async () => {
     const content = draft.trim()
-    if (!content || busy || analysing || content.length > MAX_CHARS) return
+    if (!content || busy || analysing || sending.current || content.length > MAX_CHARS) return
+    sending.current = true
+    try { await sendNow(content) } finally { sending.current = false }
+  }
+  const sendNow = async (content: string) => {
     // The analysis goes with the message only if it was made from this exact text.
     let analysis = draftAnalysis && draftAnalysis.text === draft ? draftAnalysis.analysis : null
     // With "Always analyse before sending" a message without one is analysed first. If that
@@ -483,6 +503,16 @@ function titleFrom(text: string) {
 
 const OUTCOME_LABELS: Record<TaskOutcome, string> = {
   resolved: 'solved', resolved_with_refinement: 'solved after refining', not_resolved: 'not solved', skipped: 'skipped',
+}
+
+const UNSENT_KEY = 'adaptai-unsent-draft'
+
+/** C48: IAedu runs on the project's limited credits, so its quota errors say what to do. */
+function chatErrorText(message: ChatMessage): string {
+  if (message.provider === 'iaedu' && (message.error === 'provider_rate_limit' || message.error === 'provider_insufficient_credits')) {
+    return 'The IAedu project credits are used up for now. Answer with Groq instead, or try IAedu again later.'
+  }
+  return errorMessage(message.error)
 }
 
 function placeholder(id: string): ChatMessage {

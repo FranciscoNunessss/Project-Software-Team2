@@ -200,7 +200,7 @@ export function MyLearning() {
         <div data-top-resolved="">
           <dt>Tasks solved</dt>
           <dd>{answered >= MIN_TASKS ? `${Math.round((100 * solved) / answered)}%` : answered > 0 ? `${solved} of ${answered}` : '—'}</dd>
-          <p className="muted">{answered > 0 ? `${solved} of ${answered} tasks with feedback in this range` : 'Answer "Did it solve it?" to see this.'}</p>
+          <p className="muted">{answered > 0 ? `${solved} of ${answered} tasks with feedback in this range, at once or after refining` : 'Answer "Did this solve your task?" to see this.'}</p>
         </div>
         <div data-top-maturity="">
           <dt>Level</dt>

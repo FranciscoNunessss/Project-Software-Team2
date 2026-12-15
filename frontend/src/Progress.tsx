@@ -12,6 +12,9 @@ type SessionDetail = SavedSession & { analyses: HistoryItem[] }
 const pageSize = 20
 const dateLabel = (date: string) => new Date(date).toLocaleString()
 
+/** C38: the chats went with the history; the sidebar reloads its list. */
+export const HISTORY_CLEARED = 'adaptai-history-cleared'
+
 export function ProgressScreen({ onResume }: { onResume: (resume: Resume) => void }) {
   const activePage = usePageActive()
   const lastRefresh = useRef(0)
@@ -163,7 +166,7 @@ export function ProgressScreen({ onResume }: { onResume: (resume: Resume) => voi
   }
   const clearAll=async()=>{
     setBusy(true);setError('')
-    try {await api('progress/history',undefined,undefined,'DELETE');setSelected(undefined);setDeleteAll(false);await refresh();notifyProgressChange()}
+    try {await api('progress/history',undefined,undefined,'DELETE');setSelected(undefined);setDeleteAll(false);await refresh();notifyProgressChange();window.dispatchEvent(new Event(HISTORY_CLEARED))}
     catch(failure){setError(failure instanceof Error?failure.message:'Could not clear history')}
     finally{setBusy(false)}
   }
@@ -176,7 +179,7 @@ export function ProgressScreen({ onResume }: { onResume: (resume: Resume) => voi
     <TaskOutcomes />
     {loading && <p role="status">Loading your progress…</p>}
     {error && <p className="api-error" role="alert">{error}</p>}
-    {deleteAll&&<section className="card delete-history-confirmation" role="alert" aria-labelledby="delete-history-title"><h2 id="delete-history-title">Delete all usage history?</h2><p>This permanently removes your sessions, assessments, choices, learned memory and generated coaching. Your account, saved preferences and LLM configurations remain. Export your data first if you want a copy.</p><div className="history-actions"><button className="button button-danger" disabled={busy} onClick={()=>void clearAll()}>Delete all usage history permanently</button><button className="button button-secondary" disabled={busy} onClick={()=>setDeleteAll(false)}>Cancel</button></div></section>}
+    {deleteAll&&<section className="card delete-history-confirmation" role="alert" aria-labelledby="delete-history-title"><h2 id="delete-history-title">Delete all usage history?</h2><p>This permanently removes your sessions, assessments, choices, learned memory and generated coaching, and with them your chats (messages and answers) and your answers to "Did this solve your task?". Your account, saved preferences and LLM configurations remain. Export your data first if you want a copy.</p><div className="history-actions"><button className="button button-danger" disabled={busy} onClick={()=>void clearAll()}>Delete all usage history permanently</button><button className="button button-secondary" disabled={busy} onClick={()=>setDeleteAll(false)}>Cancel</button></div></section>}
     <details className="progress-history" ref={historySection} onToggle={event=>{if(event.currentTarget.open&&!selected&&!busy&&sessions[0])void open(sessions[0].id)}}><summary>Saved history · {summary?.sessions ?? 0} sessions</summary>
     <div className="section-heading"><div><p className="eyebrow">Saved work</p><h2>Session history</h2></div></div>
     {!loading && sessions.length === 0 && !error && <section className="card history-empty"><IconPlaceholder /><h2>Your history starts here</h2><p>Analyse a task in Assistant. Its profile and confirmed choice will appear here. Conversation text is saved only with permission in Profile.</p></section>}

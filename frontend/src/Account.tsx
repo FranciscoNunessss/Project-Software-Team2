@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode, type FormEvent } from 'react'
-import { api, ApiError } from './api'
+import { api, ApiError, SESSION_EXPIRED } from './api'
 import { supabase } from './auth'
 import { PrivacyPolicy } from './PrivacyPolicy'
 import { PolicyConsent, acceptCurrentPolicy } from './PolicyConsent'
@@ -19,6 +19,16 @@ export function Account({ children, dark, onToggleTheme }: { children: (account:
   // C05: someone who never signed in on this browser gets a sentence on what AdaptAI is,
   // not "Welcome back".
   const [returning, setReturning] = useState(() => { try { return window.localStorage.getItem(RETURNING_KEY) === '1' } catch { return false } })
+  // C52: when the server says the session ended, go back to sign-in at once (the chat keeps
+  // the unsent message) instead of staying in an app that can no longer load anything.
+  useEffect(() => {
+    const expired = () => setUser(current => {
+      if (current) setNotice('Your session expired. Sign in again; your unsent message is kept.')
+      return null
+    })
+    window.addEventListener(SESSION_EXPIRED, expired)
+    return () => window.removeEventListener(SESSION_EXPIRED, expired)
+  }, [])
   useEffect(() => {
     if (!user) return
     setReturning(true)
@@ -29,7 +39,14 @@ export function Account({ children, dark, onToggleTheme }: { children: (account:
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState(() => {
+    // C22: after an account deletion the page reloads; say what happened once.
+    try {
+      if (window.sessionStorage.getItem('adaptai-account-deleted') !== '1') return ''
+      window.sessionStorage.removeItem('adaptai-account-deleted')
+      return 'Your account and its data were deleted.'
+    } catch { return '' }
+  })
   const [needsLink, setNeedsLink] = useState(false)
   const [recovery, setRecovery] = useState(false)
   const [showPolicy, setShowPolicy] = useState(false)

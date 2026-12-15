@@ -80,7 +80,9 @@ TABLES = (
     "DROP TABLE IF EXISTS chat_model_tiers",
 )
 
-Provider = Literal["auto", "demo", "openai", "claude", "groq", "openrouter", "ollama", "lmstudio"]
+Provider = Literal[
+    "auto", "demo", "openai", "claude", "groq", "openrouter", "ollama", "lmstudio", "iaedu"
+]
 # OpenRouter only (ADR-012): the exact catalogue id; it is never replaced silently.
 ModelId = Field(
     default=None, min_length=1, max_length=200, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/@+\-]*$"
@@ -316,7 +318,9 @@ def install_chat(
         with store.connect() as db:
             rows = db.execute(
                 "SELECT s.id, s.title, s.created_at, count(m.id) AS message_count, "
-                "coalesce(max(m.created_at), s.created_at) AS updated_at "
+                "coalesce(max(m.created_at), s.created_at) AS updated_at, "
+                # Round 3 (P3): a chat that was only analysed still has something to reopen.
+                "(SELECT count(*) FROM analyses a WHERE a.session_id=s.id) AS analysis_count "
                 "FROM sessions s JOIN chat_sessions c ON c.session_id=s.id "
                 "LEFT JOIN chat_messages m ON m.session_id=s.id WHERE s.user_id=%s "
                 "GROUP BY s.id ORDER BY updated_at DESC, s.sequence_id DESC",

@@ -6,6 +6,8 @@ import './Progress.css'
 
 // Self-service erasure: deletes the account and everything stored for it. The user confirms
 // by typing the account's email and, with a local account, the password.
+export const ACCOUNT_DELETED_KEY = 'adaptai-account-deleted'
+
 export function DeleteAccount({ email }: { email: string }) {
   const [open, setOpen] = useState(false)
   const [typed, setTyped] = useState('')
@@ -34,6 +36,8 @@ export function DeleteAccount({ email }: { email: string }) {
   // The data is gone: end the sign-in on this device and start again from the sign-in page.
   const leave = async () => {
     if (supabase) await supabase.auth.signOut().catch(() => undefined)
+    // C22: the sign-in page says the account was deleted, instead of a bare "Welcome back".
+    try { window.sessionStorage.setItem(ACCOUNT_DELETED_KEY, '1'); window.localStorage.removeItem('adaptai-returning') } catch { /* Storage may be disabled. */ }
     window.location.reload()
   }
 

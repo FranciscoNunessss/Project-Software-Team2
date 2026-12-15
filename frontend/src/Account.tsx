@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode, type FormEvent } from 'react'
-import { api, ApiError } from './api'
+import { api, ApiError, SESSION_EXPIRED } from './api'
 import { supabase } from './auth'
 import { PrivacyPolicy } from './PrivacyPolicy'
 import { PolicyConsent, acceptCurrentPolicy } from './PolicyConsent'
@@ -10,17 +10,52 @@ type User = { id: string; email: string }
 // What the signed-in shell needs to show the account and sign out (at the bottom of the sidebar).
 export type AccountInfo = { email: string; busy: boolean; signOut: () => void }
 
+const RETURNING_KEY = 'adaptai-returning'
+
 export function Account({ children, dark, onToggleTheme }: { children: (account: AccountInfo) => ReactNode; dark: boolean; onToggleTheme: () => void }) {
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
   const [register, setRegister] = useState(false)
+  // C05: someone who never signed in on this browser gets a sentence on what AdaptAI is,
+  // not "Welcome back".
+  const [returning, setReturning] = useState(() => { try { return window.localStorage.getItem(RETURNING_KEY) === '1' } catch { return false } })
+  // C52: when the server says the session ended, go back to sign-in at once (the chat keeps
+  // the unsent message) instead of staying in an app that can no longer load anything.
+  useEffect(() => {
+    const expired = () => setUser(current => {
+      // Round 3 (P11): mention the kept message only when there is one. The chat saves it on
+      // the same event, so look once that listener has run.
+      if (current) window.setTimeout(() => {
+        let kept = false
+        try { kept = Boolean(window.sessionStorage.getItem('adaptai-unsent-draft')) } catch { /* Storage may be disabled. */ }
+        setNotice(kept ? 'Your session expired. Sign in again; your unsent message is kept.' : 'Your session expired. Sign in again.')
+      }, 0)
+      return null
+    })
+    window.addEventListener(SESSION_EXPIRED, expired)
+    return () => window.removeEventListener(SESSION_EXPIRED, expired)
+  }, [])
+  useEffect(() => {
+    if (!user) return
+    setReturning(true)
+    try { window.localStorage.setItem(RETURNING_KEY, '1') } catch { /* Storage may be disabled. */ }
+  }, [user])
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState(() => {
+    // C22: after an account deletion the page reloads; say what happened once.
+    try {
+      if (window.sessionStorage.getItem('adaptai-account-deleted') !== '1') return ''
+      window.sessionStorage.removeItem('adaptai-account-deleted')
+      return 'Your account and its data were deleted.'
+    } catch { return '' }
+  })
   const [needsLink, setNeedsLink] = useState(false)
+  // C51: a server failure while loading the account is not a sign-out.
+  const [unreachable, setUnreachable] = useState(false)
   const [recovery, setRecovery] = useState(false)
   const [showPolicy, setShowPolicy] = useState(false)
   const [accepted, setAccepted] = useState(false)
@@ -35,7 +70,9 @@ export function Account({ children, dark, onToggleTheme }: { children: (account:
       } catch (failure) {
         if (!controller.signal.aborted && current === generation) {
           setUser(null)
-          if (failure instanceof ApiError && failure.detail === 'account_link_required') {
+          const serverDown = !(failure instanceof ApiError) || failure.status === 0 || failure.status >= 500
+          if (serverDown) setUnreachable(true)
+          else if (failure instanceof ApiError && failure.detail === 'account_link_required') {
             setNeedsLink(true); setError(failure.message)
           } else if (!(failure instanceof ApiError && failure.status === 401)) {
             setError(failure instanceof Error ? failure.message : 'Could not load your account.')
@@ -121,11 +158,17 @@ export function Account({ children, dark, onToggleTheme }: { children: (account:
       <button type="button" className="button button-secondary" onClick={onToggleTheme}>{dark ? 'Light mode' : 'Dark mode'}</button>
     </header>
     <main className="auth-main">
-      {loading ? <p role="status">Loading your account…</p> : <section className="card auth-card" aria-labelledby="account-title">
+      {loading ? <p role="status">Loading your account…</p> : unreachable ? <section className="card auth-card" aria-labelledby="account-title" data-account-unreachable="">
+        <div className="auth-symbol" aria-hidden="true">✦</div>
+        <h1 id="account-title">AdaptAI is not responding right now.</h1>
+        <p className="auth-description" role="alert">You have not been signed out. Try again in a moment; if it was asleep, the server can take up to a minute to start.</p>
+        <button type="button" className="button button-primary auth-submit" onClick={() => window.location.reload()}>Try again</button>
+        <button type="button" className="button button-ghost" onClick={() => { setUnreachable(false); void logout() }}>Sign out</button>
+      </section> : <section className="card auth-card" aria-labelledby="account-title">
         <div className="auth-symbol" aria-hidden="true">✦</div>
         <p className="eyebrow">Your workspace for better AI choices</p>
-        <h1 id="account-title">{needsLink ? 'Keep your existing history' : recovery ? 'Choose a new password' : register ? 'Create your account' : 'Welcome back.'}</h1>
-        <p className="auth-description">{register ? 'Keep your sessions, context and model choices together in one place.' : 'Sign in to pick up where you left off.'}</p>
+        <h1 id="account-title">{needsLink ? 'Keep your existing history' : recovery ? 'Choose a new password' : register ? 'Create your account' : returning ? 'Welcome back.' : 'Pick the right AI model for each task.'}</h1>
+        <p className="auth-description" data-auth-description="">{register ? 'Keep your sessions, context and model choices together in one place.' : returning ? 'Sign in to pick up where you left off.' : 'AdaptAI checks how complete your request is, recommends one of your models, explains why, and lets you send the task in its chat. New here? Create a free account below.'}</p>
         <form onSubmit={submit} className="account-form" aria-busy={busy}>
           <label htmlFor="account-email">Email address</label>
           <input id="account-email" type="email" required maxLength={254} autoComplete="username" placeholder="you@example.com" disabled={busy || needsLink || recovery} value={email} onChange={event => setEmail(event.target.value)} />
@@ -138,7 +181,7 @@ export function Account({ children, dark, onToggleTheme }: { children: (account:
           <button className="button button-primary auth-submit" disabled={busy}>{busy ? 'Please wait…' : needsLink ? 'Link my history' : recovery ? 'Save password' : register ? 'Create account' : 'Sign in'}<span aria-hidden="true">→</span></button>
         </form>
         {supabase && !register && !needsLink && !recovery && <button type="button" className="button button-ghost" disabled={busy} onClick={resetPassword}>Forgot password?</button>}
-        {needsLink || recovery ? <button type="button" className="button button-ghost" disabled={busy} onClick={logout}>Cancel and sign out</button> : <div className="auth-switch"><span>{register ? 'Already have an account?' : 'New to AdaptAI?'}</span><button type="button" disabled={busy} onClick={() => { setRegister(!register); setError(''); setNotice(''); setPassword(''); setShowPassword(false) }}>{register ? 'Sign in' : 'Create an account'}</button></div>}
+        {needsLink || recovery ? <button type="button" className="button button-ghost" disabled={busy} onClick={logout}>Cancel and sign out</button> : <div className="auth-switch"><span>{register ? 'Already have an account?' : 'New to AdaptAI?'}</span><button type="button" className={register || returning ? undefined : 'button button-secondary'} disabled={busy} onClick={() => { setRegister(!register); setError(''); setNotice(''); setPassword(''); setShowPassword(false) }}>{register ? 'Sign in' : 'Create an account'}</button></div>}
         <p className="auth-storage-note">Your preferences and model choices are saved to your account. Read our <button type="button" className="auth-policy-link" onClick={() => setShowPolicy(true)}>Privacy Policy</button>.</p>
       </section>}
     </main>

@@ -20,7 +20,7 @@ async function connectWithKeyOnly(page: Page) {
 
 async function chooseRouter(page: Page) {
   await goTo(page, 'Assistant')
-  await page.getByRole('button', { name: /^Chat model/ }).click()
+  await page.getByRole('button', { name: /^Model / }).click()
   await page.locator('#assessment-model-picker').getByRole('button', { name: /Router/ }).click()
 }
 
@@ -48,10 +48,10 @@ test('every catalogue model says its state; "Evaluate" adds one without sending 
   await page.getByRole('button', { name: /^OpenRouter model/ }).click()
   const list = page.locator('#openrouter-model-picker')
   // In the public LMArena snapshot: rated at once.
-  await expect(list.getByRole('button', { name: /Claude Opus 5\.5/ }).locator('[data-model-status]')).toHaveText('Public ranking')
+  await expect(list.getByRole('button', { name: /Claude Opus 5\.5/ }).locator('[data-model-status]')).toContainText('Public ranking')
   // In no source: not evaluated, with "Evaluate".
   const novel = list.getByRole('button', { name: /Novel/ })
-  await expect(novel.locator('[data-model-status]')).toHaveText('Not evaluated')
+  await expect(novel.locator('[data-model-status]')).toContainText('Not evaluated')
   await list.locator('[data-evaluate-model="acme/novel"]').click()
   await expect(list.getByText('Added: see LLM config')).toBeVisible()
   await page.keyboard.press('Escape')
@@ -62,7 +62,7 @@ test('every catalogue model says its state; "Evaluate" adds one without sending 
   await expect(novelEntry).toBeVisible()
   await expect(novelEntry.getByText('Measured by AdaptAI')).toBeVisible({ timeout: 20_000 })
   await goTo(page, 'Assistant')
-  await page.getByRole('button', { name: /^Chat model/ }).click()
+  await page.getByRole('button', { name: /^Model / }).click()
   await expect(page.locator('#assessment-model-picker').locator('[data-model-status]').first()).toBeVisible()
 })
 
@@ -81,6 +81,14 @@ test('a better rated model on OpenRouter is suggested once, and "Use this model"
   await expect(card).toContainText('Also on OpenRouter')
   await expect(card).toContainText(body.suggestion_reason)
   await card.locator('[data-use-recommended]').click()
-  await expect(page.getByRole('button', { name: /^Chat model/ })).toContainText('Router')
+  await expect(page.getByRole('button', { name: /^Model / })).toContainText('Router')
   await expect(page.getByRole('button', { name: /^OpenRouter model/ })).toContainText(body.suggestion.model.split('/')[1].slice(0, 6), { ignoreCase: true })
+})
+
+test('a model status badge says what it means (round 3, P1)', async ({ page }) => {
+  await signUp(page)
+  await page.getByRole('button', { name: /^Model / }).click()
+  const badge = page.locator('[data-model-status]').first()
+  await expect(badge).toBeVisible()
+  await expect(badge).toHaveAttribute('title', /AdaptAI/)
 })

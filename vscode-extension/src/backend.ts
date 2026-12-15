@@ -1,6 +1,6 @@
 import * as os from 'node:os'
 import * as vscode from 'vscode'
-import { TOKEN_PREFIX, buildApiUrl, checkBackendUrl, describeFailure, looksLikeToken, safeRequest } from './core'
+import { SERVER_TIMEOUT_MS, WAKE_NOTICE_AFTER_MS, DEFAULT_BACKEND_URL, TOKEN_PREFIX, buildApiUrl, checkBackendUrl, describeFailure, looksLikeToken, safeRequest } from './core'
 import { SseParser, type SseEvent } from './sse'
 import { beginTiming } from './diagnostics'
 
@@ -77,7 +77,7 @@ export class Backend {
   }
 
   get url(): string {
-    const configured = vscode.workspace.getConfiguration('adaptai').get<string>('backendUrl', 'http://127.0.0.1:8000')
+    const configured = vscode.workspace.getConfiguration('adaptai').get<string>('backendUrl', DEFAULT_BACKEND_URL)
     return configured.trim().replace(/\/+$/, '')
   }
 
@@ -308,6 +308,30 @@ export class Backend {
     }
   }
 
+  /**
+   * Before a sign-in: waits for a sleeping server (CFG-05). Asks `/api/health` and, when it times out, asks
+   * once more, so a server that needs longer than one limit to wake still answers. `onSlow` runs once when no
+   * answer came after `noticeAfterMs`. 'timeout' only when both tries ran out of time; any other failure is
+   * 'unreachable', left to the sign-in's own message.
+   */
+  async wake(onSlow?: () => void, timeoutMs = SERVER_TIMEOUT_MS, noticeAfterMs = WAKE_NOTICE_AFTER_MS): Promise<'awake' | 'timeout' | 'unreachable'> {
+    if (this.urlProblem) return 'unreachable'
+    const notice = onSlow ? setTimeout(onSlow, noticeAfterMs) : undefined
+    try {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const health = await this.call({ path: '/api/health', method: 'GET', headers: {}, body: null }, AbortSignal.timeout(timeoutMs))
+          return health.ok ? 'awake' : 'unreachable'
+        } catch (error) {
+          if (!(error instanceof Error && error.name === 'TimeoutError')) return 'unreachable'
+        }
+      }
+      return 'timeout'
+    } finally {
+      if (notice) clearTimeout(notice)
+    }
+  }
+
   /** Reachability and the signed-in user, for the status bar and the side view. */
   async status(): Promise<Status> {
     const url = this.url
@@ -317,10 +341,10 @@ export class Backend {
     const base = { url, auth, rejected: false, problem, foreign }
     if (problem) return { ...base, online: false, email: null }
     try {
-      const health = await this.call({ path: '/api/health', method: 'GET', headers: {}, body: null }, AbortSignal.timeout(3000))
+      const health = await this.call({ path: '/api/health', method: 'GET', headers: {}, body: null }, AbortSignal.timeout(SERVER_TIMEOUT_MS))
       if (!health.ok) return { ...base, online: false, email: null }
       if (auth === 'none') return { ...base, online: true, email: null }
-      const me = await this.call({ path: '/api/auth/me', method: 'GET', headers: {}, body: null }, AbortSignal.timeout(3000))
+      const me = await this.call({ path: '/api/auth/me', method: 'GET', headers: {}, body: null }, AbortSignal.timeout(SERVER_TIMEOUT_MS))
       const email = me.ok ? ((await me.json()) as { email?: string }).email ?? null : null
       return { ...base, online: true, email, rejected: !me.ok && me.status === 401 && auth === 'token' }
     } catch {
@@ -331,7 +355,7 @@ export class Backend {
   /** Whether the backend has the token module: `/api/tokens` answers 401 when it does and 404 when it does not. Undefined when unreachable. */
   async supportsTokens(): Promise<boolean | undefined> {
     try {
-      const response = await this.call({ path: '/api/tokens', method: 'GET', headers: {}, body: null }, AbortSignal.timeout(5000), { token: undefined })
+      const response = await this.call({ path: '/api/tokens', method: 'GET', headers: {}, body: null }, AbortSignal.timeout(SERVER_TIMEOUT_MS), { token: undefined })
       return response.status !== 404
     } catch {
       return undefined
@@ -342,7 +366,7 @@ export class Backend {
   async signInWithToken(raw: string): Promise<string> {
     const token = raw.trim()
     if (!looksLikeToken(token)) throw new ApiError(0, `A token starts with ${TOKEN_PREFIX}`)
-    const me = await this.call({ path: '/api/auth/me', method: 'GET', headers: {}, body: null }, AbortSignal.timeout(5000), { token })
+    const me = await this.call({ path: '/api/auth/me', method: 'GET', headers: {}, body: null }, AbortSignal.timeout(SERVER_TIMEOUT_MS), { token })
     if (!me.ok) throw new ApiError(me.status, me.status === 401 ? 'token_rejected' : 'request_failed')
     const email = ((await me.json()) as { email: string }).email
     this.cookies.clear()
@@ -365,7 +389,7 @@ export class Backend {
     await this.adopt()
     const login = await this.call(
       { path: '/api/auth/login', method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password }) },
-      AbortSignal.timeout(10_000),
+      AbortSignal.timeout(SERVER_TIMEOUT_MS),
       { cookie: false },
     )
     if (login.status >= 300 && login.status < 400) throw new ApiError(0, 'The backend answered with a redirect, which is never followed. Check the backend address.')
@@ -376,7 +400,7 @@ export class Backend {
     const who = ((await login.json()) as { email: string }).email
     const created = await this.call(
       { path: '/api/tokens', method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: `VS Code on ${os.hostname()}`.slice(0, 60), expires_in_days: 90 }) },
-      AbortSignal.timeout(10_000),
+      AbortSignal.timeout(SERVER_TIMEOUT_MS),
     )
     if (created.status === 201) {
       const { token } = (await created.json()) as { token: string }
@@ -410,7 +434,7 @@ export class Backend {
     if (problem) throw new ApiError(0, problem)
     const response = await this.call(
       { path: '/api/auth/register', method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password }) },
-      AbortSignal.timeout(10_000),
+      AbortSignal.timeout(SERVER_TIMEOUT_MS),
       { cookie: false },
     )
     if (!response.ok) {
@@ -428,7 +452,7 @@ export class Backend {
     if (!built.ok) throw new ApiError(0, built.reason)
     const origin = this.origin ?? ''
     const session = this.sessions
-    const response = await fetch(built.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password }), signal: AbortSignal.timeout(10_000), redirect: 'manual' })
+    const response = await fetch(built.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password }), signal: AbortSignal.timeout(SERVER_TIMEOUT_MS), redirect: 'manual' })
     if (!response.ok) {
       const detail = ((await response.json().catch(() => ({}))) as { detail?: unknown }).detail
       throw new ApiError(response.status, typeof detail === 'string' ? detail : 'sign_in_failed')
@@ -448,7 +472,7 @@ export class Backend {
       method: method === 'DELETE' ? 'DELETE' : method === 'POST' ? 'POST' : 'GET',
       headers: { cookie: this.manage.cookie, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(SERVER_TIMEOUT_MS),
       redirect: 'manual',
     })
     const data = (await response.json().catch(() => undefined)) as { detail?: unknown } | undefined

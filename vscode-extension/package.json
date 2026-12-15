@@ -2,7 +2,7 @@
   "name": "adaptai",
   "displayName": "AdaptAI",
   "description": "AdaptAI in VS Code: analyse a prompt, see which model covers the task, improve it with the Prompt Coach (diff and apply), and chat, without leaving the editor.",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "publisher": "adaptai-dev",
   "private": true,
   "engines": {
@@ -332,8 +332,8 @@
       "properties": {
         "adaptai.backendUrl": {
           "type": "string",
-          "default": "http://127.0.0.1:8000",
-          "markdownDescription": "Address of the AdaptAI backend, for example `http://127.0.0.1:8000`. **Plain `http://` is only accepted for this machine (`localhost`, `127.0.0.1`, `::1`); any other address must use `https://`.** Nothing is sent to an address that fails this rule."
+          "default": "https://adaptai-team2-api.onrender.com",
+          "markdownDescription": "Address of the AdaptAI backend. The default is the deployed app; for a backend on this machine use `http://127.0.0.1:8000`. **Plain `http://` is only accepted for this machine (`localhost`, `127.0.0.1`, `::1`); any other address must use `https://`.** Nothing is sent to an address that fails this rule."
         },
         "adaptai.webAppUrl": {
           "type": "string",
@@ -429,7 +429,7 @@
           {
             "id": "signIn",
             "title": "Sign in",
-            "description": "Connect to your AdaptAI server.\n[Sign in](command:adaptai.signIn)\n[Sign in with a token](command:adaptai.signInWithToken)",
+            "description": "Connect to the AdaptAI cloud server with a token from the web app (the default), or sign in to a local server with your password.\n[Sign in with a token](command:adaptai.signInWithToken)\n[Sign in to a local server](command:adaptai.signIn)",
             "media": { "markdown": "media/walkthrough/sign-in.md" },
             "completionEvents": ["onCommand:adaptai.signIn", "onCommand:adaptai.signInWithToken"]
           },

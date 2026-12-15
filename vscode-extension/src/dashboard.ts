@@ -4,16 +4,17 @@ import { explain, type Analyser } from './analyse'
 import { ApiError, type Backend, type Status } from './backend'
 import type { ChatMessage, ChatService, ChatSummary } from './chat'
 import type { Analysis, Candidate, CoachMode, LlmOptions } from './api'
-import { CAPABILITIES, PROVIDERS, consentText, describeEvaluation, type CatalogueModel, type Evaluation, type PersonalConfig } from './models'
+import { CAPABILITIES, PROVIDERS, automaticText, checkIntro, checkResult, consentText, describeEvaluation, isExternal, type CatalogueModel, type Evaluation, type ModelCheck, type PersonalConfig } from './models'
 import { CONSENT, type ProgressReport, type Settings } from './profile'
-import { describeFailure, passageIn } from './core'
+import { SERVER_TIMEOUT_MS, describeFailure, passageIn } from './core'
 import { buildMessage, splitMessage, type SelectionView } from './codemsg'
 import { describeSelection, readSelection } from './selection'
 import type { RelayAgent } from './relay'
+import { NOT_AWAKE_TEXT, WAKING_TEXT } from './core'
 import { assessedBy, modelName, price, qualityView, summaryLine } from './format'
 import type { Result } from './analyse'
 import { beginTiming, markFirstData, markStartup } from './diagnostics'
-import { DIMENSION_LABELS, DISPUTE_REFUSALS, learningView, type Inbox, type Indicators, type Surface, type Unread, type WeeklyGoal } from './learning'
+import { DIMENSION_LABELS, DISPUTE_REFUSALS, learningView, type Inbox, type Indicators, type Surface, type Unread, type WeeklyGoal, type Savings } from './learning'
 import type { QualityDimension } from './api'
 import { loadTeam, teamGoals, TEAM_WEEKS, type TeamRoute } from './team'
 
@@ -228,7 +229,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
     previous?.abort.abort()
     const task = { key, abort: new AbortController(), promise: Promise.resolve({} as Record<string, unknown>) }
     this.loadingTabs.set(tab, task)
-    const signal = AbortSignal.any([task.abort.signal, AbortSignal.timeout(10_000)])
+    const signal = AbortSignal.any([task.abort.signal, AbortSignal.timeout(SERVER_TIMEOUT_MS)])
     const current = () => !signal.aborted && !this.authRejected && this.loadingTabs.get(tab) === task && this.tabKey(tab) === key
     let models: ModelCache | undefined
     task.promise = this.load(tab, signal, current, value => { models = value }).then(data => {
@@ -319,7 +320,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
     const pending = { key, promise: Promise.resolve(), abort: new AbortController() }
     this.pendingReload = pending
     const current = () => !pending.abort.signal.aborted && this.pendingReload === pending && this.view === view && this.tab === tab && this.backend.url === origin && this.backend.auth === auth && this.sessionEpoch === epoch
-    pending.promise = this.reloadData(tab, AbortSignal.any([pending.abort.signal, AbortSignal.timeout(10_000)]), current).finally(() => {
+    pending.promise = this.reloadData(tab, AbortSignal.any([pending.abort.signal, AbortSignal.timeout(SERVER_TIMEOUT_MS)]), current).finally(() => {
       if (this.pendingReload === pending) this.pendingReload = undefined
     })
     return pending.promise
@@ -373,7 +374,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
     }
   }
 
-  private async load(tab: Tab, signal = AbortSignal.timeout(10_000), current = () => true, modelsLoaded?: (models: ModelCache) => void): Promise<Record<string, unknown>> {
+  private async load(tab: Tab, signal = AbortSignal.timeout(SERVER_TIMEOUT_MS), current = () => true, modelsLoaded?: (models: ModelCache) => void): Promise<Record<string, unknown>> {
     const foreground = () => this.tab === tab && Boolean(this.view?.visible)
     const api = <T>(path: string) => this.read(() => this.backend.api<T>(path, 'GET', undefined, signal), signal, foreground)
     const chats = () => this.read(() => this.chat.list(), signal, foreground).catch(() => [] as ChatSummary[])
@@ -415,14 +416,15 @@ export class Dashboard implements vscode.WebviewViewProvider {
           if (name && !(error instanceof ApiError && (error.status === 404 || error.status === 405))) unread[name] = true
           return undefined
         })
-      const [indicators, goal, inbox, groupGoals] = await Promise.all([
+      const [indicators, goal, inbox, groupGoals, savings] = await Promise.all([
         optional<Indicators>(surface === 'ide' ? '/api/progress/indicators?surface=ide' : '/api/progress/indicators', 'indicators'),
         optional<WeeklyGoal>('/api/progress/goal'),
         optional<Inbox>('/api/progress/feedback', 'inbox'),
         // A team goal counts all tasks, like the person's own goal: it is not an IDE figure.
         surface === 'all' ? optional<Parameters<typeof teamGoals>[0]>('/api/progress/team-goals') : undefined,
+        optional<Savings>(surface === 'ide' ? '/api/progress/savings?surface=ide' : '/api/progress/savings'),
       ])
-      const mine = { ...learningView(surface, indicators, goal, inbox, unread), teamGoals: teamGoals(groupGoals) }
+      const mine = { ...learningView(surface, indicators, goal, inbox, unread, savings), teamGoals: teamGoals(groupGoals) }
       if (current()) this.awaitingFeedback = new Set(mine.pending.map(item => item.id))
       // Every figure failed: that is a backend problem, not an empty page.
       if (firstError && activity === undefined && progress === undefined && dashboard === undefined) throw firstError
@@ -517,7 +519,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
     const saved = this.tabData.get('analyse')
     const chatModel = vscode.workspace.getConfiguration('adaptai').get('chatModel', '')
     const current = () => this.view === view && !this.authRejected && this.sessionEpoch === epoch && this.backend.url === origin && this.backend.auth === auth && this.chat.current === selected && this.assistantVersion === version && vscode.workspace.getConfiguration('adaptai').get('chatModel', '') === chatModel
-    const signal = AbortSignal.timeout(10_000)
+    const signal = AbortSignal.timeout(SERVER_TIMEOUT_MS)
     try {
       const chats = await this.read(() => this.chat.list(), signal)
       const id = selected && chats.some(item => item.id === selected) ? selected : undefined
@@ -618,6 +620,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
     if (!answer) return
     if (answer.__extra === 'register') return this.register()
     if (answer.__extra === 'token') return this.signInWithToken()
+    if (!(await this.wakeServer())) return
     try {
       const result = await this.backend.signInWithPassword(String(answer.email).trim(), String(answer.password))
       this.signedIn(`Signed in as ${result.email}`, result)
@@ -625,6 +628,19 @@ export class Dashboard implements vscode.WebviewViewProvider {
       if (error instanceof ApiError && error.status === 404 && error.detail === 'use_supabase_auth') return this.signInWithToken(true)
       this.toast('err', explain(error))
     }
+  }
+
+  /**
+   * CFG-05: before a sign-in, waits for a sleeping server and says so after a few seconds. False, with a
+   * message, only when the server did not answer in time; any other failure is left to the sign-in itself.
+   */
+  private async wakeServer(): Promise<boolean> {
+    const state = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Connecting to AdaptAI…' }, progress =>
+      this.backend.wake(() => progress.report?.({ message: WAKING_TEXT })),
+    )
+    if (state !== 'timeout') return true
+    this.toast('err', NOT_AWAKE_TEXT)
+    return false
   }
 
   /** FIX-16: without an accepted Privacy Policy the backend gives no token, so the sign-in says what to do next. */
@@ -635,6 +651,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
 
   async signInWithToken(cloud = false): Promise<void> {
     await Promise.race([this.ready, new Promise(resolve => setTimeout(resolve, 6000))])
+    if (!(await this.wakeServer())) return
     if ((await this.backend.supportsTokens()) === false) {
       return this.toast('err', 'This backend does not have personal tokens yet (it answers 404 on /api/tokens), so the extension cannot sign in to it. Use a backend that runs the token module, or a local one.')
     }
@@ -673,6 +690,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
     if (!answer) return
     if (String(answer.password).length < 12) return this.toast('err', 'The password needs at least 12 characters.')
     if (answer.password !== answer.again) return this.toast('err', 'The two passwords are not the same.')
+    if (!(await this.wakeServer())) return
     try {
       const result = await this.backend.register(String(answer.email).trim(), String(answer.password))
       this.signedIn(`Account created. Signed in as ${result.email}`, result)
@@ -763,6 +781,36 @@ export class Dashboard implements vscode.WebviewViewProvider {
     await this.act(() => this.backend.api(`/api/evaluations/${encodeURIComponent(evaluation.id)}/consent`, 'POST', { accept, confirm_unknown_price: confirmUnknown }), accept ? 'The evaluation was started.' : 'Declined.')
   }
 
+  /** Five tasks the person judges: one dialog per answer; closing any of them stops the check. */
+  private async quickCheck(entry: Evaluation): Promise<void> {
+    if (!entry.configuration_id) return this.toast('err', 'Only a model you can use from a configuration can be tried.')
+    if (!(await this.confirm('Try this model yourself?', checkIntro(entry), 'Start'))) return
+    const external = isExternal(entry.provider)
+    let before = ''
+    try {
+      let check = await this.backend.api<ModelCheck>('/api/model-checks', 'POST', { configuration_id: entry.configuration_id, model: entry.provider === 'openrouter' ? entry.model : undefined, allow_external: external })
+      for (const task of check.items) {
+        this.toast('ok', `Task ${task.index + 1} of ${check.items.length}: waiting for ${entry.model}…`)
+        const reply = await this.backend.api<{ answer: string }>(`/api/model-checks/${encodeURIComponent(check.id)}/tasks/${task.index}/run`, 'POST', { allow_external: external }, AbortSignal.timeout(130_000), entry.provider)
+        const form = await this.ask({
+          title: `Task ${task.index + 1} of ${check.items.length} · ${task.capability}`,
+          text: `${before}TASK\n${task.prompt}\n\nANSWER\n${reply.answer}`,
+          fields: [{ name: 'verdict', label: 'Your judgement', type: 'select', value: 'unsure', options: [{ value: 'good', label: 'Good answer' }, { value: 'bad', label: 'Not good' }, { value: 'unsure', label: "I can't tell" }] }],
+          confirm: 'Send',
+          cancel: 'Stop',
+        })
+        if (!form) return
+        check = await this.backend.api<ModelCheck>(`/api/model-checks/${encodeURIComponent(check.id)}/tasks/${task.index}/verdict`, 'POST', { verdict: String(form.verdict) })
+        before = `${automaticText(check.items[task.index])}\n\n`
+      }
+      await this.confirm('Quick check done', `${before}${checkResult(check)}`, 'Close')
+    } catch (error) {
+      return this.toast('err', explain(error))
+    }
+    this.invalidateTabs()
+    await this.reload()
+  }
+
   private async redo(entry: Evaluation): Promise<void> {
     if (!entry.configuration_id) return this.toast('err', 'Only a model of one of your configurations can be evaluated again.')
     await this.act(() => this.backend.api('/api/evaluations/reevaluate', 'POST', { configuration_id: entry.configuration_id, model: entry.model }), 'A new evaluation was opened. A paid model asks for your consent first.')
@@ -792,7 +840,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
     }
     let catalogue: { models: CatalogueModel[] }
     try {
-      catalogue = await this.backend.api('/api/openrouter/models', 'GET', undefined, AbortSignal.timeout(20_000))
+      catalogue = await this.backend.api('/api/openrouter/models', 'GET', undefined, AbortSignal.timeout(SERVER_TIMEOUT_MS))
     } catch (error) {
       return this.toast('err', explain(error))
     }
@@ -1004,7 +1052,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
     type Item = { result: Analysis; candidate_id: string | null; created_at: string }
     let detail: { id: string; title: string; created_at: string; analyses: Item[] }
     try {
-      detail = await this.backend.api(`/api/sessions/${encodeURIComponent(id)}?limit=100`, 'GET', undefined, AbortSignal.timeout(10_000))
+      detail = await this.backend.api(`/api/sessions/${encodeURIComponent(id)}?limit=100`, 'GET', undefined, AbortSignal.timeout(SERVER_TIMEOUT_MS))
     } catch (error) {
       return this.toast('err', explain(error))
     }
@@ -1053,11 +1101,11 @@ export class Dashboard implements vscode.WebviewViewProvider {
       return this.reload()
     }
     try {
-      const options = await this.backend.api<LlmOptions>('/api/llm-options', 'GET', undefined, AbortSignal.timeout(10_000))
+      const options = await this.backend.api<LlmOptions>('/api/llm-options', 'GET', undefined, AbortSignal.timeout(SERVER_TIMEOUT_MS))
       if (value !== '__openrouter') return this.reload()
       const openrouter = options.options.find(item => item.provider === 'openrouter')
       if (!openrouter) return this.toast('err', 'Connect OpenRouter first: LLM config > Add a model.')
-      const catalogue = await this.backend.api<{ models: CatalogueModel[] }>('/api/openrouter/models', 'GET', undefined, AbortSignal.timeout(20_000))
+      const catalogue = await this.backend.api<{ models: CatalogueModel[] }>('/api/openrouter/models', 'GET', undefined, AbortSignal.timeout(SERVER_TIMEOUT_MS))
       const picked = await this.ask({
         title: `OpenRouter catalogue (${catalogue.models.length})`,
         text: 'Pick the OpenRouter model for your messages. A paid model costs money; the price is shown.',
@@ -1100,7 +1148,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
     const target = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file('adaptai-export.json'), filters: { JSON: ['json'] }, title: 'Export my AdaptAI data' })
     if (!target) return
     try {
-      const get = <T>(path: string) => this.backend.api<T>(path, 'GET', undefined, AbortSignal.timeout(20_000))
+      const get = <T>(path: string) => this.backend.api<T>(path, 'GET', undefined, AbortSignal.timeout(SERVER_TIMEOUT_MS))
       const sessions: unknown[] = []
       for (let offset = 0; offset < 1000; offset += 100) {
         const batch = await get<{ id: string }[]>(`/api/sessions?limit=100&offset=${offset}`)
@@ -1207,6 +1255,8 @@ export class Dashboard implements vscode.WebviewViewProvider {
         return this.openRouter()
       case 'evalConsent':
         return entry() ? this.consent(entry() as Evaluation) : undefined
+      case 'evalTry':
+        return entry() ? this.quickCheck(entry() as Evaluation) : undefined
       case 'evalRedo':
         return entry() ? this.redo(entry() as Evaluation) : undefined
       case 'evalDisagree':
@@ -2056,7 +2106,9 @@ function page(nonce: string, csp: string, tab: Tab): string {
     return card
   }
 
-  const pct = v => v == null ? 'n/a' : Math.round(v * (v <= 1 ? 100 : 1)) + '%'
+  // pct for a figure the server gives from 0 to 100; share for one it gives from 0 to 1.
+  const pct = v => v == null ? 'n/a' : Math.round(v) + '%'
+  const share = v => v == null ? 'n/a' : Math.round(v * 100) + '%'
   const NS = 'http://www.w3.org/2000/svg'
   function sv(tag, attrs, ...kids) { const e = document.createElementNS(NS, tag); for (const k in attrs || {}) e.setAttribute(k, attrs[k]); for (const kid of kids.flat()) if (kid != null) e.append(kid); return e }
   function svText(x, y, text) { const t = sv('text', { x, y, class: 'axis' }); t.textContent = text; return t }
@@ -2170,7 +2222,8 @@ function page(nonce: string, csp: string, tab: Tab): string {
       const dl = el('dl', { class: 'metrics' })
       const m = (k, v) => dl.append(el('div', null, el('dt', { text: k }), el('dd', { text: String(v) })))
       m('Solved', (o.resolved + o.resolved_with_refinement) + ' of ' + o.tasks); m('After refining', o.resolved_with_refinement); m('Followed the recommendation', o.followed + ' of ' + o.tasks)
-      m('Solved when following it', o.solved_rate_following == null ? 'n/a' : o.solved_rate_following + '%'); m('Solved with another model', o.solved_rate_not_following == null ? 'n/a' : o.solved_rate_not_following + '%'); m('Answers per task', o.mean_turns == null ? 'n/a' : o.mean_turns)
+      const rate = (hits, of, percent) => hits == null || of == null ? (percent == null ? 'n/a' : percent + '%') : of === 0 ? 'No tasks yet' : of < (o.min_rate_tasks || 5) ? hits + ' of ' + of + ' (too few for a rate)' : percent + '% (' + hits + ' of ' + of + ')'
+      m('Solved when following it', rate(o.solved_following, o.followed, o.solved_rate_following)); m('Solved with another model', rate(o.solved_not_following, o.not_followed, o.solved_rate_not_following)); m('Answers per task', o.mean_turns == null ? 'n/a' : o.mean_turns)
       S.append(dl)
       if (o.by_model.length) for (const x of o.by_model) S.append(row(x.model || 'Unknown model', x.solved + '/' + x.tasks + ' solved'))
       if (o.described_poorly > 0) S.append(el('p', { class: 'muted', text: o.described_poorly + ' not solved because the task was described poorly: the Coach can help before you send.' }))
@@ -2182,7 +2235,7 @@ function page(nonce: string, csp: string, tab: Tab): string {
     const V = { insufficient_history: 'Not enough history yet: it needs at least ' + (l ? l.min_sessions : 3) + ' sessions.', improving: 'Improving: your first descriptions are more complete than when you started.', declining: 'Less complete lately: your recent first descriptions leave more open than your early ones.', stable: 'Stable: your first descriptions are about as complete as when you started.' }
     L.append(el('p', { text: l ? (V[l.verdict] || l.verdict) : 'Not available.' }))
     if (l && l.points && l.points.length > 1) L.append(lineChart(l.points.map(x => x.completeness), 'Completeness of the first analysis of each session', l.points.map(x => x.date + ': ' + x.completeness + '% complete')), el('p', { class: 'muted', text: 'Completeness of the first analysis of each session, newest on the right.' }))
-    if (l && l.dimensions && l.dimensions.length) { const t = el('table'); t.append(el('tr', null, el('th', { text: 'Dimension' }), el('th', { text: 'Early' }), el('th', { text: 'Recent' }))); for (const x of l.dimensions) t.append(el('tr', null, el('td', { text: x.dimension }), el('td', { text: pct(x.early_rate) }), el('td', { text: pct(x.recent_rate) }))); L.append(t) }
+    if (l && l.dimensions && l.dimensions.length) { const t = el('table'); t.append(el('tr', null, el('th', { text: 'Dimension' }), el('th', { text: 'Early' }), el('th', { text: 'Recent' }))); for (const x of l.dimensions) t.append(el('tr', null, el('td', { text: x.dimension }), el('td', { text: share(x.early_rate) }), el('td', { text: share(x.recent_rate) }))); L.append(t) }
     out.push(L)
 
     const E = card('Patterns', 'What your choices reveal'); E.style.marginTop = '14px'
@@ -2338,7 +2391,7 @@ function page(nonce: string, csp: string, tab: Tab): string {
     if (d.configs.some(m => m.execution === 'client')) y.append(el('p', { class: 'notice', role: 'status' }, el('strong', { text: 'LM Studio on this computer: ' }), d.relay && d.relay.text ? d.relay.text : 'Not connected.'))
     const v = card('Evaluations', 'How models were evaluated'); v.append(el('div', { class: 'btns', style: 'margin-bottom:6px' }, btn('Add from the OpenRouter catalogue', 'openrouter')))
     if (!d.evaluations.length) v.append(el('p', { class: 'muted', text: 'Nothing evaluated yet.' }))
-    for (const e of d.evaluations) v.append(row(e.model, e.provider + ' · ' + e.text, e.consent ? btn('Decide', 'evalConsent', { id: e.key }, 'primary') : null, btn('Evaluate again', 'evalRedo', { id: e.key }), btn('I disagree', 'evalDisagree', { id: e.key }), e.picked ? btn('Remove', 'evalRemove', { id: e.key }, 'danger') : null))
+    for (const e of d.evaluations) v.append(row(e.model, e.provider + ' · ' + e.text, e.consent ? btn('Decide', 'evalConsent', { id: e.key }, 'primary') : null, btn('Try it yourself', 'evalTry', { id: e.key }), btn('Evaluate again', 'evalRedo', { id: e.key }), btn('I disagree', 'evalDisagree', { id: e.key }), e.picked ? btn('Remove', 'evalRemove', { id: e.key }, 'danger') : null))
     out.push(p, y, v); return out
   }
 
@@ -2439,7 +2492,7 @@ function page(nonce: string, csp: string, tab: Tab): string {
     if (d.signedOut) return main.append(el('div', { class: 'center' }, el('h1', { text: 'Sign in to use AdaptAI' }), d.urlProblem ? el('div', { class: 'err', role: 'alert', style: 'margin:0 auto 16px;max-width:560px', text: d.urlProblem }) : null, el('p', { class: 'lead', style: 'margin:0 auto 20px', text: 'Use your email and password once. Only a token is kept on this machine.' }), el('div', { class: 'btns', style: 'justify-content:center' }, el('button', { class: 'btn primary', text: 'Sign in', onclick: () => send('signIn') }), el('button', { class: 'btn', text: 'Create an account', onclick: () => send('register') }))))
     if (d.loading) return main.append(...intro('AdaptAI', { analysis: 'Analyse', analyse: 'Chat', progress: 'My progress', team: 'Team', profile: 'Profile', models: 'LLM config', shortcuts: 'Shortcuts' }[tab], 'Loading…'))
     if (d.failed) return main.append(el('div', { class: 'err', text: d.failed }), el('p'), el('button', { class: 'btn', text: 'Try again', onclick: () => send('ready', { force: true }) }))
-    if (connection && connection.online === false) main.append(el('div', { class: 'err', role: 'alert', text: 'The backend is not reachable. Check that it is running; this page loads again by itself when it is.' }), el('button', { class: 'btn small', text: 'Try again', onclick: () => send('ready', { force: true }) }))
+    if (connection && connection.online === false) main.append(el('div', { class: 'err', role: 'alert', text: 'The AdaptAI server is not reachable. The cloud server may be waking up (up to about a minute and a half); a local one must be running. This page loads again by itself when it answers.' }), el('button', { class: 'btn small', text: 'Try again', onclick: () => send('ready', { force: true }) }))
     if (d.refreshing) main.append(el('p', { class: 'muted', role: 'status', text: 'Updating…' }))
     if (d.refreshError && !(connection && connection.online === false)) main.append(el('div', { class: 'err', text: 'Could not update: ' + d.refreshError }), el('button', { class: 'btn small', text: 'Try again', onclick: () => send('ready', { force: true }) }))
     try {

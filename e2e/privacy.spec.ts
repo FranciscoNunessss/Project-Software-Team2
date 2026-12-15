@@ -26,6 +26,8 @@ test('Profile deletes the account after the email and password are typed, and th
   await card.getByLabel('Account password').fill('test-password-123')
   await confirm.click()
   await expect(page.getByLabel('Email address')).toBeVisible()
+  // C22: the sign-in page says the account was deleted.
+  await expect(page.getByRole('status')).toContainText('Your account and its data were deleted.')
   expect((await page.request.get('/api/auth/me')).status()).toBe(401)
   const login = await page.request.post('/api/auth/login', {
     data: { email, password: 'test-password-123' },
@@ -96,6 +98,8 @@ test('an account that has not accepted the policy is asked before the app opens'
   await registerOnly(page)
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Please review our Privacy Policy' })).toBeVisible()
+  // Round 3 (P7): the summary agrees with Privacy Policy 1.2 (chat messages are kept with each chat).
+  await expect(page.locator('.consent-card')).toContainText('Your chat messages and answers are kept with each chat')
   await expect(page.locator('[data-task-input]')).toHaveCount(0)
   const accept = page.getByRole('button', { name: 'Accept and continue' })
   await expect(accept).toBeDisabled()

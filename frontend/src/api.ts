@@ -146,6 +146,9 @@ export function notifyProgressChange() {
   try { window.localStorage.setItem('adaptai-progress-updated', String(Date.now())) } catch { /* Refresh on focus remains available. */ }
 }
 const errorMessages: Record<string, string> = {
+  model_check_daily_limit: 'You reached today\'s limit of quick checks. Try again tomorrow.',
+  model_check_task_already_answered: 'This task was already answered. Start a new check to ask again.',
+  model_check_not_found: 'This quick check no longer exists. Start a new one.',
   dispute_capped: 'This score is already the highest this request allows. Add detail to your message and analyse again.',
   task_paused: 'This task was analysed while learning was paused, so it already does not count.',
   exclusion_not_found: 'This task already counts for your learning.',
@@ -164,6 +167,8 @@ const errorMessages: Record<string, string> = {
   account_email_mismatch: 'That is not the email of this account.',
   email_already_registered: 'This email already has an account. Sign in to continue.',
   authentication_required: 'Your session has expired. Please sign in again.',
+  // Round-3 persona finding: the raw code "invalid origin" reached the sign-up form.
+  invalid_origin: 'This page is not allowed to talk to the AdaptAI server. Open AdaptAI from its usual address and try again.',
   authentication_unavailable: 'The sign-in service is temporarily unavailable. Please try again.',
   verified_email_required: 'Confirm your email address before signing in.',
   account_link_required: 'An existing AdaptAI account uses this email. Enter its previous password to keep your history.',
@@ -177,12 +182,14 @@ const errorMessages: Record<string, string> = {
   invalid_provider_output: 'The provider returned an invalid assessment. No recommendation was generated.',
   provider_model_unavailable: 'The configured model is unavailable. Check the model ID and account access.',
   provider_unsupported_request: 'The configured model does not support this request. Check structured output compatibility.',
-  provider_insufficient_credits: 'This model is paid and the OpenRouter API key has no credit or spending limit for it. Choose a free model, or raise the limit in your OpenRouter account.',
+  provider_insufficient_credits: 'This provider has insufficient credits for this model. Choose another model or check the provider account.',
   openrouter_catalogue_unavailable: 'The OpenRouter model catalogue could not be loaded. Check the connection and try again.',
   openrouter_catalogue_invalid: 'OpenRouter returned a catalogue the app could not read. Try again later.',
   model_not_found: 'This model is not in the OpenRouter catalogue. Reload the models and choose again.',
   model_not_compatible: 'This model cannot be used for task assessment: no provider offers it with structured output (JSON schema). Choose another model; it may still work in the chat.',
   model_override_not_supported: 'A model can only be chosen manually for OpenRouter.',
+  invalid_characters: 'The text contains a character AdaptAI cannot store (a NUL byte). Remove it and try again.',
+  invalid_value: 'One of the values is not valid. Check it and try again.',
   empty_answer: 'The model returned no text. Select Retry, or choose another model.',
   provider_unavailable: 'The assessment provider is unavailable. Check the connection or try again later.',
   previous_analysis_requires_session: 'Re-analysis needs its saved session. Start a new task and try again.',
@@ -204,14 +211,22 @@ export async function api<T>(path: string, body?: unknown, signal?: AbortSignal,
     signal: signal ?? AbortSignal.timeout(120000),
   })
   if (!response.ok) throw await failureOf(response)
-  return response.json()
+  // C52: an answer that is not JSON (a proxy page, a captive portal) gets a plain message,
+  // not the parser's "Unexpected token '<'".
+  return response.json().catch(() => { throw new ApiError(NOT_RESPONDING, response.status, 'unreadable_response') })
 }
+/** C52: fired when the server says the session ended, so the app can go back to sign-in. */
+export const SESSION_EXPIRED = 'adaptai-session-expired'
+const NOT_RESPONDING = 'AdaptAI is not responding right now. Try again in a moment.'
 async function failureOf(response: Response): Promise<ApiError> {
   const failure = await response.json().catch(() => ({}))
   const detail = typeof failure.detail === 'string' ? failure.detail : undefined
   // A newer policy version arrived while the app was open: reload to show the acceptance screen.
   if (detail === 'policy_acceptance_required') window.location.reload()
-  return new ApiError(detail ? errorMessages[detail] ?? detail.replace(/_/g, ' ') : 'Request failed', response.status, detail)
+  if (detail === 'authentication_required') window.dispatchEvent(new Event(SESSION_EXPIRED))
+  // C52: server errors and answers without a code read as "not responding", not "internal error".
+  if (response.status >= 500 && (!detail || detail === 'internal_error')) return new ApiError(NOT_RESPONDING, response.status, detail)
+  return new ApiError(detail ? errorMessages[detail] ?? detail.replace(/_/g, ' ') : NOT_RESPONDING, response.status, detail)
 }
 // Saves a file the API sends (e.g. a CSV export) under the name the server gives it.
 export async function downloadFile(path: string, fallbackName: string): Promise<void> {
@@ -267,6 +282,12 @@ export type OutcomeSummary = {
   tasks: number; skipped: number; resolved: number; resolved_with_refinement: number; not_resolved: number
   described_poorly: number; solved_rate_following: number | null; solved_rate_not_following: number | null
   followed: number; mean_turns: number | null; by_model: { model: string | null; tasks: number; solved: number }[]
+  solved_following?: number; not_followed?: number; solved_not_following?: number; min_rate_tasks?: number
+}
+export type MySavings = {
+  status: 'off' | 'unavailable' | 'not_enough' | 'incomplete' | 'measured'
+  calls?: number; unpriced?: number; min_calls?: number; reference_model?: string; prices_observed_on?: string
+  ratio_percent?: number | null; cost_usd?: number | null; top_cost_usd?: number | null
 }
 export const putOutcome = (analysisId: string, body: OutcomeInput) => api(`analyses/${analysisId}/outcome`, body, undefined, 'PUT')
 // WS4 L16: tasks run with a model, their answers (changeable) and the response rate.
@@ -296,7 +317,7 @@ export type ChatMessage = {
   /** The model the analysis of this message recommended (ADR-014). */
   recommended?: { name: string | null; provider: string | null; model: string | null; configuration_id: string | null; illustrative: boolean } | null
 }
-export type ChatSummary = { id: string; title: string; created_at: string; updated_at?: string; message_count: number }
+export type ChatSummary = { id: string; title: string; created_at: string; updated_at?: string; message_count: number; analysis_count?: number }
 export type Chat = ChatSummary & { messages: ChatMessage[] }
 export type ChatTurn = { title: string; message: ChatMessage; answer: ChatMessage }
 export type ChatTarget = { provider: 'auto'; configuration_id?: string; allow_external: boolean }
@@ -317,6 +338,9 @@ export async function deleteChat(id: string): Promise<void> {
 
 // Sends (or retries) and reads the Server-Sent Events as they arrive. Aborting the signal is
 // Stop: the server keeps the text received so far with status "stopped".
+/** C50: how long an answer stream may stay silent before it counts as interrupted. */
+export const STREAM_IDLE_MS = 60_000
+
 export async function streamChat(path: string, body: unknown, handlers: ChatHandlers, signal: AbortSignal): Promise<ChatTurn> {
   const response = await fetch(apiUrl(path), {
     method: 'POST', credentials: apiCredentials, signal,
@@ -332,7 +356,17 @@ export async function streamChat(path: string, body: unknown, handlers: ChatHand
   let buffer = ''
   let done: ChatTurn | null = null
   for (;;) {
-    const { value, done: finished } = await reader.read()
+    // C50: a connection that goes silent (cut by a proxy, a sleeping server, a lost network)
+    // must not leave the answer on "…" for ever. After STREAM_IDLE_MS without any byte the
+    // read is cancelled and the caller shows what the server stored.
+    let idle: ReturnType<typeof setTimeout> | undefined
+    const silent = new Promise<'idle'>(resolve => { idle = setTimeout(() => resolve('idle'), STREAM_IDLE_MS) })
+    const next = await Promise.race([reader.read(), silent]).finally(() => clearTimeout(idle))
+    if (next === 'idle') {
+      await reader.cancel().catch(() => undefined)
+      throw new ApiError('The answer was interrupted.', 0, 'stream_interrupted')
+    }
+    const { value, done: finished } = next
     if (finished) break
     buffer += value
     let end: number
@@ -348,7 +382,7 @@ export async function streamChat(path: string, body: unknown, handlers: ChatHand
       else if (event === 'done') done = payload
     }
   }
-  if (!done) throw new ApiError('The answer was interrupted.', 0)
+  if (!done) throw new ApiError('The answer was interrupted.', 0, 'stream_interrupted')
   return done
 }
 

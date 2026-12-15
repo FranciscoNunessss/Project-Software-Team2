@@ -78,6 +78,11 @@ requires the Supabase session and the previous AdaptAI password.
 
 ## 3. Render
 
+Optional IAedu/GPT-5.5 chat: configure the endpoint, channel and rotated secret key in
+the backend dashboard as described in [IAedu configuration](iaedu.md). Groq remains
+the default; IAedu stays hidden without complete configuration. Never copy secret
+values into a Blueprint, a report or chat. Live IAedu validation is still required.
+
 Web Service / Docker, Free plan, Frankfurt. Repository: Project-Software-Team2. Branch:
 `main`. Dockerfile: `backend/Dockerfile`; build context: repository root; health check:
 `/api/health`. Do not set Root Directory to `backend`: the Dockerfile also needs the

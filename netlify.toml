@@ -27,3 +27,5 @@
   [headers.values]
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
+    # C01: images only from this site; a model answer cannot make the browser fetch an outside URL.
+    Content-Security-Policy = "img-src 'self' data: blob:"

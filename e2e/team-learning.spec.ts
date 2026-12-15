@@ -39,6 +39,9 @@ test('the demo groups show how they learn, and a manager sets the team goal', as
   await group('Engineering').getByRole('button', { name: 'Dashboard' }).click()
   const panels = page.locator('[data-team-learning]')
   await expect(panels.locator('[data-learning-radar]')).toBeVisible()
+  // C42: the closed weeks end on the Sunday before the open week, not on its Monday.
+  const closed = (await page.getByText(/Closed weeks up to \d{4}-\d{2}-\d{2}/).first().innerText()).match(/\d{4}-\d{2}-\d{2}/)![0]
+  expect(new Date(`${closed}T00:00:00Z`).getUTCDay()).toBe(0)
   const objective = panels.locator('tr', { hasText: 'Objective' })
   await expect(objective).not.toContainText('Not enough members')
   await expect(objective.locator('td')).toHaveCount(6) // level, trend and 4 level counts

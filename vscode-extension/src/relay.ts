@@ -1,3 +1,4 @@
+import { SERVER_TIMEOUT_MS } from './core'
 import * as vscode from 'vscode'
 import { Backend } from './backend'
 
@@ -98,7 +99,7 @@ export class RelayAgent implements vscode.Disposable {
     this.checkedFor = target
     let needed = false
     try {
-      const configs = await this.backend.api<Array<{ enabled: boolean; execution?: string }>>('/api/llm-configs', 'GET', undefined, AbortSignal.timeout(8000))
+      const configs = await this.backend.api<Array<{ enabled: boolean; execution?: string }>>('/api/llm-configs', 'GET', undefined, AbortSignal.timeout(SERVER_TIMEOUT_MS))
       needed = configs.some(item => item.enabled && item.execution === 'client')
     } catch {
       return // the backend is not reachable now: keep what we have, the next refresh decides
@@ -181,7 +182,7 @@ export class RelayAgent implements vscode.Disposable {
             return abort.abort()
           }
           const events = pending.splice(0, pending.length)
-          const posted = await this.backend.call({ path: `/api/relay/jobs/${job.id}/events`, method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ events }) }, AbortSignal.timeout(20_000))
+          const posted = await this.backend.call({ path: `/api/relay/jobs/${job.id}/events`, method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ events }) }, AbortSignal.timeout(SERVER_TIMEOUT_MS))
           // The backend does not know the job any more (it timed out): stop wasting the model's time.
           if (posted.status === 404) abort.abort()
         }

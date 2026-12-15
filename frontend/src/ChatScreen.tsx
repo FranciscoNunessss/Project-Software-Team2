@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { usePageActive } from './PagePanel'
 import {
-  api, createChat, errorMessage, getChat, getChatSettings, notifyProgressChange, streamChat, candidateLabel, putOutcome, ApiError,
+  api, createChat, errorMessage, SESSION_EXPIRED, getChat, getChatSettings, notifyProgressChange, streamChat, candidateLabel, putOutcome, ApiError,
   type Analysis, type ChatMessage, type HistoryItem, type LLMOption, type LLMOptions, type OutcomeReason, type TaskOutcome,
 } from './api'
 import { AnalysisDrawer, type UseRecommended } from './AnalysisDrawer'
 import { ChatMarkdown } from './ChatMarkdown'
-import { ModelPicker } from './ModelPicker'
+import { ModelPicker, IAEDU_CHAT_NOTICE } from './ModelPicker'
 import { OpenRouterModelPicker } from './OpenRouterModelPicker'
 import { statusKey, statusOf, type ModelStatus } from './modelStatus'
 import { PromptCoachBubble } from './PromptCoachBubble'
@@ -33,7 +33,7 @@ function Bubble({ message, last, busy, onRetry, onShowAnalysis, fallback }: { me
       </div>
       {!mine && !pending && message.status !== 'complete' && (
         <div className="chat-note" role="status">
-          <span>{message.status === 'stopped' ? 'Stopped.' : errorMessage(message.error)}</span>
+          <span>{message.status === 'stopped' ? 'Stopped.' : chatErrorText(message)}</span>
           {last && <button type="button" className="chat-link" onClick={onRetry} disabled={busy}>Retry</button>}
           {last && fallback && message.status === 'failed' && LIMIT_ERRORS.has(message.error ?? '') && (
             <button type="button" className="chat-link" onClick={fallback.onUse} disabled={busy} data-send-with-assessor="">Send with {fallback.label}</button>
@@ -67,7 +67,17 @@ export function ChatScreen({ onConfigureModels, initialChatId, onNotAChat, title
 }) {
   const [chatId, setChatId] = useState<string | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
-  const [draft, setDraft] = useState('')
+  // C52: a message typed when the session expired comes back after signing in again.
+  const [draft, setDraft] = useState(() => {
+    try { const kept = window.sessionStorage.getItem(UNSENT_KEY) ?? ''; window.sessionStorage.removeItem(UNSENT_KEY); return kept } catch { return '' }
+  })
+  const draftNow = useRef(draft)
+  draftNow.current = draft
+  useEffect(() => {
+    const expired = () => { try { if (draftNow.current.trim()) window.sessionStorage.setItem(UNSENT_KEY, draftNow.current) } catch { /* Storage may be disabled. */ } }
+    window.addEventListener(SESSION_EXPIRED, expired)
+    return () => window.removeEventListener(SESSION_EXPIRED, expired)
+  }, [])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [options, setOptions] = useState<LLMOption[]>([])
@@ -91,6 +101,7 @@ export function ChatScreen({ onConfigureModels, initialChatId, onNotAChat, title
   const retries = useRef(new Map<string, number>())
   const [pending, setPending] = useState<OpenTask | null>(carriedTask ?? null)
   const [savingOutcome, setSavingOutcome] = useState(false)
+  const [outcomeNote, setOutcomeNote] = useState('')
   const current = openTask(messages)
   // Report the open task (if it has an answer) and the unanswered question, for App to carry.
   const answered = current?.answers.filter(item => item.status === 'complete').length ?? 0
@@ -119,6 +130,8 @@ export function ChatScreen({ onConfigureModels, initialChatId, onNotAChat, title
     setMessages(items => items.map(item => item.analysis_id === task.analysisId && item.role === 'user' ? { ...item, outcome } : item))
     setPending(item => item?.analysisId === task.analysisId ? null : item)
     setSavingOutcome(false); notifyProgressChange()
+    // C04: say that the answer was kept and where it can be changed.
+    setOutcomeNote(`Saved: ${OUTCOME_LABELS[outcome]}. You can change it in My progress.`)
   }
 
   const refreshList = onChatsChanged
@@ -210,13 +223,18 @@ export function ChatScreen({ onConfigureModels, initialChatId, onNotAChat, title
   // Send can analyse first (FR-16) and then needs the chat that analysis just created, before
   // the state update is visible to it.
   const createdChat = useRef<string | null>(null)
+  // C52: two quick clicks (Send twice, or Analyse then Send) share one creation, so they
+  // never make two chats.
+  const creating = useRef<Promise<string> | null>(null)
   const ensureChat = async () => {
     if (chatId) return chatId
     if (createdChat.current) return createdChat.current
-    const id = (await createChat()).id
-    createdChat.current = id
-    setChatId(id); onChatCreated(id)
-    return id
+    creating.current ??= createChat().then(created => {
+      createdChat.current = created.id
+      setChatId(created.id); onChatCreated(created.id)
+      return created.id
+    }).finally(() => { creating.current = null })
+    return creating.current
   }
 
   const [analysisError, setAnalysisError] = useState('')
@@ -278,8 +296,32 @@ export function ChatScreen({ onConfigureModels, initialChatId, onNotAChat, title
     } catch { setError('Could not open this analysis.') }
   }
 
-  // Shared by Send and Retry: streams the answer into the last bubble.
-  const run = async (id: string, path: string, body: unknown, optimistic: ChatMessage[]) => {
+  // C49, C50: after a failed or stopped answer, show what the server stored (with its real
+  // ids, so Retry works). When the question itself never reached the server, it goes back
+  // into the message box, so nothing the user typed is lost.
+  const recover = async (id: string, content: string | undefined, reason: string | null) => {
+    let stored: ChatMessage[]
+    try { stored = (await getChat(id)).messages } catch {
+      setMessages(items => items.filter(item => !item.id.startsWith('draft-')))
+      if (content !== undefined) setDraft(current => (current.trim() ? current : content))
+      setError(content !== undefined
+        ? 'AdaptAI is not responding. Your message is back in the message box: try again in a moment.'
+        : 'AdaptAI is not responding. Try again in a moment.')
+      return
+    }
+    setMessages(stored)
+    const lastQuestion = [...stored].reverse().find(item => item.role === 'user')
+    if (content !== undefined && lastQuestion?.content !== content) {
+      setDraft(current => (current.trim() ? current : content))
+      setError('Your message was not sent. It is back in the message box: press Send to try again.')
+      return
+    }
+    if (reason) setError(reason)
+  }
+
+  // Shared by Send and Retry: streams the answer into the last bubble. `content` is the text
+  // of a new question (Send), so it can be given back if the server never stored it.
+  const run = async (id: string, path: string, body: unknown, optimistic: ChatMessage[], content?: string) => {
     const controller = new AbortController()
     active.current = controller
     setBusy(true); setError('')
@@ -300,9 +342,12 @@ export function ChatScreen({ onConfigureModels, initialChatId, onNotAChat, title
         // Stop: the server kept what arrived; show the stored state.
         setMessages(current => current.map((item, index) =>
           index === current.length - 1 && item.role === 'assistant' ? { ...item, status: 'stopped' } : item))
+        await recover(id, content, null)
       } else {
-        setError(failure instanceof ApiError ? failure.message : 'The answer failed. Please retry.')
-        getChat(id).then(chat => setMessages(chat.messages)).catch(() => undefined)
+        const interrupted = failure instanceof ApiError && failure.detail === 'stream_interrupted'
+        await recover(id, content, interrupted
+          ? 'The answer was interrupted. What arrived is shown; press Retry if it is incomplete.'
+          : failure instanceof ApiError ? failure.message : 'The answer failed. Please retry.')
       }
     } finally {
       if (active.current === controller) active.current = null
@@ -311,9 +356,23 @@ export function ChatScreen({ onConfigureModels, initialChatId, onNotAChat, title
     }
   }
 
-  const send = async () => {
+  const sending = useRef(false)
+  // C17: the Coach's rewrite leaves blanks such as "[Which sources must it use?]". Sending
+  // them unfilled is allowed, but only after saying so once for this exact text.
+  const [blanks, setBlanks] = useState<string[]>([])
+  const blanksConfirmed = useRef('')
+  useEffect(() => { setBlanks([]) }, [draft])
+  const send = async (anyway = false) => {
     const content = draft.trim()
-    if (!content || busy || analysing || content.length > MAX_CHARS) return
+    if (!content || busy || analysing || sending.current || content.length > MAX_CHARS) return
+    if (anyway) blanksConfirmed.current = content
+    const unfilled = content === blanksConfirmed.current ? [] : unfilledBlanks(content)
+    setBlanks(unfilled)
+    if (unfilled.length > 0) return
+    sending.current = true
+    try { await sendNow(content) } finally { sending.current = false }
+  }
+  const sendNow = async (content: string) => {
     // The analysis goes with the message only if it was made from this exact text.
     let analysis = draftAnalysis && draftAnalysis.text === draft ? draftAnalysis.analysis : null
     // With "Always analyse before sending" a message without one is analysed first. If that
@@ -323,14 +382,16 @@ export function ChatScreen({ onConfigureModels, initialChatId, onNotAChat, title
     let id: string
     try { id = await ensureChat() } catch { setError('Could not create a chat.'); return }
     const analysisId = analysis?.id
-    setDraft(''); setDraftAnalysis(null)
+    setDraft(''); setDraftAnalysis(null); setOutcomeNote('')
     const question: ChatMessage = { ...placeholder('draft-question'), role: 'user', content, analysis_id: analysisId ?? null, completeness: analysis?.completeness ?? null }
-    await run(id, `chats/${id}/messages`, { content, ...target, analysis_id: analysisId }, [...messages, question, placeholder('draft-answer')])
+    await run(id, `chats/${id}/messages`, { content, ...target, analysis_id: analysisId }, [...messages, question, placeholder('draft-answer')], content)
     if (analysedNow && !analysis) setError(current => current || 'The analysis failed, so this message was sent without one.')
   }
   const retry = () => {
     const last = messages[messages.length - 1]
     if (!chatId || !last || last.role !== 'assistant') return
+    // A placeholder has no id on the server yet (Stop before the answer started): reload first.
+    if (last.id.startsWith('draft-')) { void recover(chatId, undefined, null); return }
     if (current) retries.current.set(current.analysisId, (retries.current.get(current.analysisId) ?? 0) + 1)
     run(chatId, `chats/${chatId}/messages/${last.id}/retry`, target, [...messages.slice(0, -1), placeholder(last.id)])
   }
@@ -370,9 +431,14 @@ export function ChatScreen({ onConfigureModels, initialChatId, onNotAChat, title
           {current && !busy && pending?.analysisId !== current.analysisId && current.answers.some(item => item.status === 'complete') && (
             <div className="chat-message theirs"><SolvedButton models={modelsLine(current)} disabled={savingOutcome} onAnswer={outcome => answerOutcome(current, outcome)} /></div>
           )}
+          {outcomeNote && <p className="chat-message theirs muted" role="status" data-outcome-saved="">{outcomeNote}</p>}
           <div ref={end} />
         </div>
         {(error || listError) && <p className="error-banner" role="alert">{error || listError}</p>}
+        {blanks.length > 0 && <p className="error-banner" role="alert" data-unfilled-blanks="">
+          Your task still has {blanks.length === 1 ? 'a blank' : 'blanks'} to fill in: {blanks.join(' ')}. Replace {blanks.length === 1 ? 'it' : 'them'} with your answer, or{' '}
+          <button type="button" className="chat-link" onClick={() => void send(true)} disabled={busy}>send anyway</button>.
+        </p>}
         {pending && (
           <OutcomeCard title={pending.title} models={modelsLine(pending)} disabled={savingOutcome} onAnswer={(outcome, reason) => answerOutcome(pending, outcome, reason)} />
         )}
@@ -403,10 +469,11 @@ export function ChatScreen({ onConfigureModels, initialChatId, onNotAChat, title
               </Button>
               {busy
                 ? <Button variant="secondary" onClick={stop} data-chat-stop="">Stop</Button>
-                : <Button onClick={send} disabled={analysing || !draft.trim() || modelsLoading || !selected || (usesRouter && !routerValue)} title={usesRouter && !routerValue ? 'Choose an OpenRouter model first' : undefined} data-chat-send="">Send</Button>}
+                : <Button onClick={() => void send()} disabled={analysing || !draft.trim() || modelsLoading || !selected || (usesRouter && !routerValue)} title={usesRouter && !routerValue ? 'Choose an OpenRouter model first' : undefined} data-chat-send="">Send</Button>}
             </div>
           </div>
         </section>
+        {selected?.provider === 'iaedu' && <p className="processing-notice" role="status" data-iaedu-notice="">{IAEDU_CHAT_NOTICE}</p>}
         {assessor
           ? (assessor.external || selected?.external) && <p className="processing-notice" data-processing-notice="">Selecting <strong>Analyse</strong> sends your text to <strong>{assessor.provider}</strong> (the project's assessor); <strong>Send</strong> sends it to <strong>{selected?.provider}</strong>. Messages are saved in this chat until you delete it.</p>
           : selected?.external && <p className="processing-notice">Selecting <strong>Analyse</strong> or <strong>Send</strong> sends your text to <strong>{selected.provider}</strong>. Messages are saved in this chat until you delete it.</p>}
@@ -426,8 +493,11 @@ export type TaskState = { open: OpenTask | null; pending: OpenTask | null }
 function modelsLine(task: OpenTask) {
   const used = [...task.answers].reverse().find(item => item.status === 'complete' && item.model)
   const models = new Set(task.answers.filter(item => item.model).map(item => item.model))
-  const usedText = used ? `You used ${used.model}${models.size > 1 ? ` (and ${models.size - 1} other)` : ''}` : 'Model used unknown'
   const best = task.recommended
+  const others = models.size > 1 ? ` (and ${models.size - 1} other)` : ''
+  // C15: one name for one model. When the answer came from the recommended model, say so.
+  if (used && best?.name && !best.illustrative && best.model === used.model) return `You used the recommended model, ${best.name}${others}`
+  const usedText = used ? `You used ${used.model}${others}` : 'Model used unknown'
   const bestText = !best?.name ? '' : best.illustrative ? ` · Recommended: ${best.name} (illustrative, not a real model)` : ` · Recommended: ${best.name}`
   return usedText + bestText
 }
@@ -445,6 +515,25 @@ function openTask(messages: ChatMessage[]): OpenTask | null {
 function titleFrom(text: string) {
   const line = text.split(/\s+/).join(' ')
   return line.length <= 60 ? line : `${line.slice(0, 59).trimEnd()}…`
+}
+
+const OUTCOME_LABELS: Record<TaskOutcome, string> = {
+  resolved: 'solved', resolved_with_refinement: 'solved after refining', not_resolved: 'not solved', skipped: 'skipped',
+}
+
+const UNSENT_KEY = 'adaptai-unsent-draft'
+
+/** C48: IAedu runs on the project's limited credits, so its quota errors say what to do. */
+/** C17: the Coach's question blanks, "[Which sources must it use?]", still in the text. */
+function unfilledBlanks(text: string): string[] {
+  return [...new Set(text.match(/\[[A-Z][^\]\n]{2,}\?\]/g) ?? [])]
+}
+
+function chatErrorText(message: ChatMessage): string {
+  if (message.provider === 'iaedu' && (message.error === 'provider_rate_limit' || message.error === 'provider_insufficient_credits')) {
+    return 'The IAedu project credits are used up for now. Answer with Groq instead, or try IAedu again later.'
+  }
+  return errorMessage(message.error)
 }
 
 function placeholder(id: string): ChatMessage {

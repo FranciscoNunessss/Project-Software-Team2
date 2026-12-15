@@ -7,6 +7,9 @@ type Created = Token & { token: string }
 const day = (seconds: number) => new Date(seconds * 1000).toLocaleDateString()
 
 /** Personal API tokens (ADR-013): lets a client that is not a browser, such as the VS Code extension, sign in as you. */
+/** The API address to show next to a new token, when the app talks to another origin. */
+const backendHint = (import.meta.env.VITE_API_ORIGIN ?? '').replace(/\/$/, '')
+
 export function ApiTokens() {
   const [tokens, setTokens] = useState<Token[]>()
   const [name, setName] = useState('VS Code')
@@ -56,6 +59,8 @@ export function ApiTokens() {
     {created && <div className="confidence-note" role="status" data-new-token="">
       <div><strong>Copy your new token now. It is not shown again.</strong>
         <p><code data-token-value="">{created.token}</code></p>
+        {/* C27: the next step, so the token is not left on screen with nowhere to go. */}
+        <p data-token-next-step="">Next: in VS Code, run <strong>AdaptAI: Sign in with a token</strong> and paste it. The extension uses the cloud server by default{backendHint ? ` (${backendHint})` : ''}.</p>
         <div className="history-actions"><button type="button" className="button button-secondary" onClick={() => void copy()}>{copied ? 'Copied' : 'Copy token'}</button>
           <button type="button" className="button button-secondary" onClick={() => setCreated(undefined)}>I have saved it</button></div></div>
     </div>}

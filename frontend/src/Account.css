@@ -11,7 +11,7 @@
 .auth-description { color: var(--color-muted); font-size: 14px; line-height: 1.65; margin-bottom: 28px; }
 .account-form { display: grid; gap: 10px; }
 .account-form label { font-size: 13px; font-weight: 600; color: var(--color-ink); }
-.account-form input { width: 100%; min-width: 0; min-height: 48px; border: 1px solid var(--color-line); border-radius: 9px; padding: 12px 14px; background: var(--color-surface); color: var(--color-ink); font-size: 16px; }
+.account-form input:not([type='checkbox']):not([type='radio']) { width: 100%; min-width: 0; min-height: 48px; border: 1px solid var(--color-line); border-radius: 9px; padding: 12px 14px; background: var(--color-surface); color: var(--color-ink); font-size: 16px; }
 .account-form input::placeholder { color: var(--color-muted); opacity: .8; }
 .password-label { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; }
 .password-label button, .auth-switch button { border: 0; background: none; padding: 4px 0; color: var(--color-ink); font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
@@ -35,5 +35,6 @@
   .auth-card h1 { font-size: 28px; }
   .auth-footer { padding-bottom: 20px; }
 }
-.auth-consent { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; line-height: 1.5; margin: 4px 0 8px; text-align: left; }
-.auth-consent input { margin-top: 3px; }
+.account-form .auth-consent, .auth-consent { display: flex; gap: 12px; align-items: flex-start; font-size: 13px; font-weight: 500; line-height: 1.5; margin: 6px 0 8px; text-align: left; color: var(--color-body); cursor: pointer; }
+.auth-consent input { margin-top: 1px; }
+.auth-consent .auth-policy-link { color: var(--color-ink); font-weight: 600; text-underline-offset: 3px; }

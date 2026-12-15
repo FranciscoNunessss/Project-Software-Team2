@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from app.catalogue import CAPABILITIES, Card, Catalogue
+from app.measurement import SUITE_VERSION
 from app.models import Profile
 
 POLICY_VERSION = "needs-capabilities-1"
@@ -261,11 +262,17 @@ def explain(needs: TaskNeeds, chosen: Evaluated, ordered: list[Evaluated]) -> st
             f"upper estimate ({wanted}): the recommendation is provisional."
         )
     else:
+        # C02: a user with no stronger model can do nothing with "falls short"; say it is the
+        # best available and what helps, with the levels kept for whoever wants them.
         text = (
-            f"None of your models covers this task. {chosen.card.name} falls short in the "
-            f"fewest needs: {_levels(chosen, chosen.shortfalls)} against "
-            + ", ".join(f"{name} {needs.needs[name].estimated}" for name in chosen.shortfalls)
-            + "."
+            f"{chosen.card.name} is the best of the models available to you for this task, "
+            "but it may struggle with "
+            + ", ".join(
+                f"{name} (the task needs {needs.needs[name].estimated}, "
+                f"the model has {chosen.card.level(name)})"
+                for name in chosen.shortfalls
+            )
+            + ". Adding the details asked above, or splitting the task, makes it easier."
         )
     cheaper = [item for item in ordered if item is not chosen and _price(item) < _price(chosen)]
     if cheaper:
@@ -329,7 +336,7 @@ def levels_from(card: Card) -> str | None:
     if all(rating.status == "calibrated" for rating in ratings):
         return "Calibrated by the team"
     if any(rating.status == "measured" for rating in ratings):
-        return "Measured by AdaptAI (measure-suite-1)"
+        return f"Measured by AdaptAI ({SUITE_VERSION})"
     sources = " ".join(rating.source or "" for rating in ratings)
     dates = sorted({rating.observed_on for rating in ratings if rating.observed_on})
     when = f" of {dates[-1]}" if dates else ""
@@ -400,12 +407,25 @@ def recommend(
         chosen, provisional = fallback(eligible)
         if chosen.status == "short":
             notes.append(
-                "None of your models covers "
+                "No model available to you fully covers "
                 + ", ".join(f"{name} {needs.needs[name].estimated}" for name in chosen.shortfalls)
-                + ": add a more capable model or split the task."
+                + ". Add the details asked above or split the task; if you have your own API "
+                "key, a stronger model can be added in LLM config."
             )
     if chosen.status != "covers":
         provisional = True
+    if chosen.status == "short":
+        tied = sorted(
+            item.card.name
+            for item in eligible
+            if item is not chosen
+            and all(item.card.level(name) == chosen.card.level(name) for name in CAPABILITIES)
+        )
+        if tied:
+            notes.append(
+                f"{chosen.card.name} and {', '.join(tied)} are rated the same, so price decided "
+                "between them. Only measuring them can tell them apart."
+            )
     notes.extend(extra_rules(needs))
     if illustrative:
         notes.append(

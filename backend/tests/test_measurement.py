@@ -1,4 +1,4 @@
-"""The automatic measurement suite (measure-suite-1): shape, graders and levels."""
+"""The automatic measurement suite (measure-suite-1.1): shape, graders and levels."""
 
 import json
 

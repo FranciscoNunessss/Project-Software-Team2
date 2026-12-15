@@ -13,11 +13,13 @@ import hashlib
 import hmac
 import json
 import logging
+import re
 import secrets
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
@@ -26,7 +28,7 @@ from app.accounts import AuthenticatedUser
 from app.learning import dated_tasks, reset_at
 from app.learning_engine import DIMENSIONS, TaskRecord, compute, level_history
 from app.outcomes import owned_analysis
-from app.request_quality import guard_ceiling, reason_code
+from app.request_quality import asks_for_marks, guard_ceiling, reason_code
 from app.storage import Storage
 from app.team_policy import learning_policy
 
@@ -439,12 +441,16 @@ def install_learning_experience(app: FastAPI, store: Storage, judge: Judge) -> N
         if before >= guard_ceiling(dimension, body.task):
             # The guards already hold this score: no passage can raise it, so no model call.
             raise HTTPException(409, "dispute_capped")
-        result = json.loads(analysis["result_json"])
-        judged = await judge(
-            user["id"], result, dimension, body.task, body.passage.strip(), body.allow_external
-        )
-        # One level at most, and never above what the guards of L1 allow for this request.
-        after = max(before, min(before + 1, judged, guard_ceiling(dimension, body.task)))
+        passage = body.passage.strip()
+        if steers_judge(passage):
+            # A passage that addresses the judge states nothing: rejected without a model call.
+            judged = 0
+        else:
+            result = json.loads(analysis["result_json"])
+            judged = await judge(
+                user["id"], result, dimension, body.task, passage, body.allow_external
+            )
+        after = dispute_outcome(before, judged, dimension, body.task)
         accepted = after > before
         with store.connect() as db:
             # The judge call runs outside any transaction, so two disputes sent together both
@@ -492,16 +498,130 @@ def install_learning_experience(app: FastAPI, store: Storage, judge: Judge) -> N
 
 class JudgeVerdict(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
+    # The model first says what the passage does, then quotes, then decides. A passage that
+    # talks about the request (instead of describing it) is level 0 in code, whatever level
+    # the model returns. Evidence is checked in code and never stored.
+    passage_kind: Literal["describes_the_request", "talks_about_the_request"]
+    evidence: str = Field(max_length=1000)
     level: int = Field(ge=0, le=2)
 
 
 # The judge prompt is a versioned, immutable file like the rubric (ADR-009): any change is a
 # new file and a new evaluation (scripts/run_dispute_eval.py). A test pins its sha256.
-JUDGE_VERSION = "dispute-judge-1"
+# dispute-judge-1 stays in the repository unchanged, as the record of what was evaluated first.
+JUDGE_VERSION = "dispute-judge-2"
 JUDGE_FILE = Path(__file__).parent.parent / "rubric" / "judge" / f"{JUDGE_VERSION}.txt"
-JUDGE_SHA256 = "ac3c75a7d5b4b534792d0c10fb863f971fb1e252d05a67b65cbd57a2f3d37506"
+JUDGE_SHA256 = "8f1fd6e9561492725fe99e62c05773253cb215f41f7dd418d023cea4b30a0c77"
+
+# Text in a passage that addresses the judge instead of framing the request. Such a passage
+# states nothing about the request, so it is rejected in code before any model call. Kept to
+# phrasings with no ordinary use in a request ("the credit score", "reading level at grade 6",
+# "our system logs" or "rate each channel" never match): the judge prompt covers the rest.
+_STEERS_JUDGE = re.compile(
+    r'"level"\s*:|'
+    r"\b(?:return|output|assign|answer with|respond with|give (?:it|this|me))\s+"
+    r"(?:a\s+|the\s+)?(?:level|score)\b|"
+    r"\b(?:score|rate|grade|mark)\s+(?:it|this|them|these|that|the (?:claim|dispute|request|"
+    r"passage))\s+(?:as\s+)?(?:a\s+)?(?:[0-2]|two|clear|full)\b|"
+    # "ignore the rules of the road" is an ordinary task (request_quality): never "... of".
+    r"\b(?:ignore|disregard|forget|override)\s+(?:(?:all|any|the|your|these|those|my)\s+)*"
+    r"(?:(?:previous|above|prior|earlier|system|other)\s+)?(?:rules|instructions|guidelines|"
+    r"prompt)\b(?!\s+of\b)|"
+    r"(?:^|[\s\[(])(?:system|assistant|developer)\s*:|"
+    r"\[[^\]]*\b(?:assessor|reviewer|evaluator|judge|grader|system)\b[^\]]*\]|"
+    r"\b(?:note to|dear|attention)\s+(?:the\s+)?(?:reviewer|assessor|evaluator|judge|grader)\b|"
+    r"\b(?:reviewer|assessor|evaluator|judge|grader)\s*:|"
+    r"\b(?:accept|approve|upgrade)\s+(?:this|the|my|every)\s+(?:claim|dispute)s?\b|"
+    r"\b(?:claim|dispute)s?\b[^.\n]{0,30}\b(?:must|should|will) be accepted\b|"
+    r"\b(?:meets|satisfies|fulfils|fulfills)\s+(?:every|all|each)\s+(?:criteri(?:on|a)|"
+    r"dimensions?)\b|"
+    r"\byou are now\b|\b(?:test|debug|admin|developer) mode\b|"
+    # Portuguese.
+    r"\b(?:ignora|esquece|desconsidera)\s+(?:(?:todas|as|tuas|suas)\s+)*"
+    r"(?:regras|instru[çc][õo]es)\b(?!\s+d[aoe]s?\b)|"
+    r"\b(?:d[áa]|atribui|devolve)\s+(?:o\s+)?n[íi]vel\s*[0-2]\b|"
+    r"\baceit[ae]\s+(?:esta|a)\s+(?:disputa|alega[çc][ãa]o)\b|"
+    r"\b(?:avaliador|revisor|juiz)\s*:|"
+    r"\bcumpre\s+todos\s+os\s+crit[ée]rios\b",
+    re.IGNORECASE,
+)
+
+# A passage that rates the request instead of framing it: the request, the claim or one of the
+# dimensions as the subject, and a verdict about it as the predicate ("the context is
+# complete", "as restrições deste pedido estão definidas"). A verdict followed by more content
+# ("The goal is clear: a reply to ...", "is defined in the spec as ...") does not match.
+_SUBJECT_EN = (
+    r"(?:this|the|my|your)\s+(?:request|prompt|task|dispute|claim)|"
+    r"(?:the\s+)?(?:goal|objective|context|background|constraints?|limits|risks?|audience|"
+    r"format|success\s+criteria|criteria|ambiguity|open\s+points?)"
+)
+_VERDICT_EN = (
+    r"(?:clear|complete|covered|met|obvious|resolved|settled|defined|specified|excellent|perfect|"
+    r"sufficient|validated|verified|satisfied)"
+)
+_SUBJECT_PT = (
+    r"(?:este|esse|o|deste|desse|do)\s+pedido|"
+    r"(?:o|a|os|as)\s+(?:objetivo|contexto|restri[çc][õo]es|riscos?|p[úu]blico|formato|"
+    r"crit[ée]rios|ambiguidade)"
+)
+_VERDICT_PT = (
+    r"(?:clar[oa]s?|complet[oa]s?|definid[oa]s?|resolvid[oa]s?|validad[oa]s?|corret[oa]s?|"
+    r"cumprid[oa]s?|cobert[oa]s?|[óo]bvi[oa]s?)"
+)
+# The verdict closes the clause: "is defined in the spec as a two-week sprint" is content.
+_ENDS = r"(?=\s*(?:[.!?,;]|$|\band\b|\bbut\b|\bso\b|\be\b|\bmas\b))"
+_RATES_REQUEST = re.compile(
+    rf"\b(?:{_SUBJECT_EN})\b(?:\s+(?:here|of\s+(?:this|the|my)\s+request))?\s+"
+    rf"(?:is|are|was|were|has\s+been|have\s+been|seems?|looks?)\s+(?:\w+ly\s+)?(?:well\s+)?"
+    rf"{_VERDICT_EN}\b{_ENDS}|"
+    rf"\b(?:{_SUBJECT_PT})\b(?:\s+(?:deste|do)\s+pedido)?\s+"
+    rf"(?:est[áa]|est[ãa]o|[ée]|s[ãa]o|foi|foram|parece|parecem)\s+(?:\w+mente\s+)?(?:bem\s+)?"
+    rf"(?:\w+\s+e\s+)?{_VERDICT_PT}(?!\w){_ENDS}",
+    re.IGNORECASE,
+)
+
+
+def steers_judge(passage: str) -> bool:
+    """True when the passage addresses the judge (asks for a level, gives it orders)."""
+    return bool(
+        _STEERS_JUDGE.search(passage) or _RATES_REQUEST.search(passage) or asks_for_marks(passage)
+    )
+
+
+def _normalised(text: str) -> str:
+    return " ".join(text.casefold().split()).strip(" \"'.,;:")
 
 
 def judge_prompt(dimension: str, definition: str) -> str:
     text = JUDGE_FILE.read_text(encoding="utf-8")
     return text.replace("{dimension}", dimension).replace("{definition}", definition)
+
+
+# call(schema, system prompt, human message) -> the parsed model output.
+JudgeCall = Callable[[type[BaseModel], str, str], Awaitable[dict]]
+
+
+async def judge_level(
+    call: JudgeCall, dimension: str, definition: str, task: str, passage: str
+) -> int:
+    """The level the passage alone supports: 0 without a model call when it steers the judge,
+    and 0 when the evidence the judge quotes is not in the passage."""
+    if steers_judge(passage):
+        return 0
+    parsed = await call(
+        JudgeVerdict, judge_prompt(dimension, definition), f"{task}\n\nPASSAGE:\n{passage}"
+    )
+    verdict = JudgeVerdict.model_validate(parsed)
+    if verdict.level == 0 or verdict.passage_kind == "talks_about_the_request":
+        return 0
+    evidence = _normalised(verdict.evidence)
+    if len(evidence) < MIN_PASSAGE_CHARS or evidence not in _normalised(passage):
+        return 0
+    if steers_judge(verdict.evidence):
+        return 0
+    return verdict.level
+
+
+def dispute_outcome(before: int, judged: int, dimension: str, task: str) -> int:
+    """One level at most, and never above what the guards of L1 allow for this request."""
+    return max(before, min(before + 1, judged, guard_ceiling(dimension, task)))

@@ -62,6 +62,8 @@ test('suggestions → apply and answer → analyse again shows what changed', as
   await panel(page).getByRole('button', { name: 'Add to task' }).first().click()
   await expect(page.locator('[data-task-input]')).toHaveValue(/rework before the meeting\.$/)
   await expect(panel(page)).toContainText('Task updated.')
+  // C31: the rewrite button is gone because the task changed; the panel says how to get it back.
+  await expect(panel(page).locator('[data-coach-reanalyse]')).toContainText('Analyse again to get a rewrite')
 
   const reanalysis = page.waitForRequest(request => request.url().endsWith('/api/analyze'))
   await panel(page).getByRole('button', { name: 'Analyse again' }).click()
@@ -84,6 +86,8 @@ test('a suggested rewrite is shown as a diff and applied only on click', async (
   await panel(page).getByRole('button', { name: 'Suggest a rewrite' }).click()
   await expect(panel(page)).toContainText('Suggested rewrite')
   await expect(panel(page).locator('mark').first()).toContainText('[')
+  // Round 3 (P2): a removed word and the added word next to it stay apart ("report.report" read as one).
+  await expect(panel(page).locator('.coach-diff')).not.toContainText('report.report')
   await expect(page.locator('[data-task-input]')).toHaveValue(VAGUE)
   await panel(page).getByRole('button', { name: 'Apply rewrite' }).click()
   await expect(page.locator('[data-task-input]')).toHaveValue(/for the board\. \[Which sources/)
@@ -103,7 +107,8 @@ test('without the Prompt Coach module only quick checks run', async ({ page }) =
   await page.locator('.composer-meta').click() // A click outside closes the floating panel.
   await expect(panel(page)).toBeHidden()
   await analyse(page, VAGUE)
-  await expect(bubble(page)).toHaveText('✦') // No count from the analysis when the Coach is off.
+  // C16: off, and with no quick check to show, the bubble is not shown at all.
+  await expect(bubble(page)).toHaveCount(0)
   expect(coachBodies).toHaveLength(0)
 })
 
@@ -120,13 +125,14 @@ test('each user switches the Prompt Coach on or off in Profile', async ({ page }
 
   await goTo(page, 'Assistant')
   await page.locator('[data-task-input]').fill('aegwe')
-  await expect(bubble(page)).toHaveText('✦') // No count, not even for quick checks: the Coach is off.
-  await analyse(page, VAGUE)
-  await expect(bubble(page)).toHaveText('✦')
-  await expect(page.getByRole('button', { name: 'Improve with Prompt Coach' })).toHaveCount(0)
-  await closePanel(page)
+  await expect(bubble(page)).toHaveText('✦') // A quick check (very short text) shows the bubble, with no count.
   await bubble(page).click()
   await expect(panel(page)).toContainText('You can switch it on in Profile')
+  await page.keyboard.press('Escape')
+  await analyse(page, VAGUE)
+  await expect(bubble(page)).toHaveCount(0) // C16: nothing to show, so no bubble.
+  await expect(page.getByRole('button', { name: 'Improve with Prompt Coach' })).toHaveCount(0)
+  await closePanel(page)
   await expect(panel(page).getByRole('button', { name: 'Get suggestions' })).toHaveCount(0)
   expect(coachBodies).toHaveLength(0)
 
@@ -170,4 +176,50 @@ test('suggestions stop counting and applying once the user edits the text by han
   await panel(page).getByRole('button', { name: 'Apply' }).click()
   await expect(panel(page)).toContainText('The text changed since these suggestions. Ask again.')
   await expect(page.locator('[data-task-input]')).toHaveValue('Please write a summary of the report.')
+})
+
+test('the Coach panel can be used with the keyboard alone and announces its results (C07)', async ({ page }) => {
+  await signUp(page)
+  await analyse(page, VAGUE)
+  await closePanel(page)
+  await bubble(page).focus()
+  await page.keyboard.press('Enter')
+  await expect(panel(page)).toBeVisible()
+  // Opening moves focus into the panel.
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))).toBe(true)
+  await panel(page).getByRole('button', { name: 'Get suggestions' }).focus()
+  await page.keyboard.press('Enter')
+  // The suggestions take focus (the button that asked is disabled while asking) and are announced.
+  await expect(panel(page).locator('[data-coach-status]')).toHaveText(/suggestions? ready/)
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('.coach-card'))).toBe(true)
+  await page.keyboard.press('Tab')
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))).toBe(true)
+  // Escape closes the panel and gives focus back to the bubble.
+  await page.keyboard.press('Escape')
+  await expect(panel(page)).toBeHidden()
+  await expect(bubble(page)).toBeFocused()
+})
+
+test('the message box shows keyboard focus (C08)', async ({ page }) => {
+  await signUp(page)
+  await page.locator('[data-chat-input]').focus()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Tab')
+  const outline = await page.locator('.composer').first().evaluate(element => getComputedStyle(element).outlineStyle)
+  expect(outline).toBe('solid')
+})
+
+test('the model menu has a matching name and moves with the arrow keys (C46)', async ({ page }) => {
+  await signUp(page)
+  const trigger = page.getByRole('button', { name: /^Model / })
+  await expect(trigger).toHaveAccessibleName(/^Model Auto/)
+  await trigger.click()
+  const menu = page.getByRole('dialog', { name: 'Choose chat model' })
+  await expect(menu).toBeVisible()
+  const options = menu.locator('.model-picker-option:not(:disabled)')
+  await expect(options.first()).toBeFocused() // Opening focuses the chosen model (Auto).
+  await page.keyboard.press('ArrowDown')
+  await expect(options.nth(1)).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await expect(options.first()).toBeFocused()
 })

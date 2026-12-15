@@ -16,19 +16,24 @@ function Answer({ item, onSaved }: { item: FeedbackItem; onSaved: () => void }) 
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
   const [askReason, setAskReason] = useState(false)
-  const save = async (outcome: TaskOutcome, reason: OutcomeReason | null = null) => {
+  const save = async (outcome: TaskOutcome, reason: OutcomeReason | null = null): Promise<boolean> => {
     setSaving(true); setFailed(false)
-    try { await putOutcome(item.analysis_id, { outcome, reason }); setAskReason(false); onSaved(); notifyProgressChange() }
-    catch { setFailed(true) }
+    try { await putOutcome(item.analysis_id, { outcome, reason }); setAskReason(false); onSaved(); notifyProgressChange(); return true }
+    catch { setFailed(true); return false }
     finally { setSaving(false) }
   }
+  // C37: "Not solved" is saved on the first click, so leaving the page keeps it; the reason
+  // is optional and only updates the same answer.
+  const notSolved = async () => { if (await save('not_resolved')) setAskReason(true) }
   if (askReason) {
     return (
-      <div className="feedback-actions" role="group" aria-label="What went wrong? (optional)">
+      <div className="feedback-actions" role="group" aria-label="Saved as not solved. What went wrong? (optional)" data-reason-picker="">
+        <span className="muted" role="status">Saved as not solved. What went wrong? (optional)</span>
         {(Object.keys(OUTCOME_REASONS) as OutcomeReason[]).map(key => (
           <button key={key} type="button" className="chip" disabled={saving} onClick={() => void save('not_resolved', key)}>{OUTCOME_REASONS[key]}</button>
         ))}
-        <button type="button" className="chip" disabled={saving} onClick={() => void save('not_resolved')}>No reason</button>
+        <button type="button" className="chat-link" disabled={saving} onClick={() => setAskReason(false)}>Done</button>
+        {failed && <span className="api-error" role="alert">Could not save.</span>}
       </div>
     )
   }
@@ -37,7 +42,7 @@ function Answer({ item, onSaved }: { item: FeedbackItem; onSaved: () => void }) 
       {(['resolved', 'resolved_with_refinement'] as TaskOutcome[]).map(outcome => (
         <button key={outcome} type="button" className={`chip${item.outcome === outcome ? ' selected' : ''}`} aria-pressed={item.outcome === outcome} disabled={saving} onClick={() => void save(outcome)}>{LABELS[outcome]}</button>
       ))}
-      <button type="button" className={`chip${item.outcome === 'not_resolved' ? ' selected' : ''}`} aria-pressed={item.outcome === 'not_resolved'} disabled={saving} onClick={() => setAskReason(true)}>{LABELS.not_resolved}</button>
+      <button type="button" className={`chip${item.outcome === 'not_resolved' ? ' selected' : ''}`} aria-pressed={item.outcome === 'not_resolved'} disabled={saving} onClick={() => void notSolved()}>{LABELS.not_resolved}</button>
       {item.outcome === null && <button type="button" className="chat-link" disabled={saving} onClick={() => void save('skipped')}>Skip</button>}
       {failed && <span className="api-error" role="alert">Could not save.</span>}
     </div>

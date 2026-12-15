@@ -32,3 +32,5 @@
 .coach mark { background: var(--coach-mark); color: inherit; border-radius: 3px; }
 .coach-foot { border-top: 1px solid var(--coach-line); padding: 10px 14px; display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
 @media (prefers-reduced-motion: reduce) { .coach-bubble { transition: none; } }
+/* C08: the Coach answer boxes show keyboard focus like every other field. */
+.composer .coach-answer:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 1px; }

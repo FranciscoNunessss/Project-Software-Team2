@@ -62,7 +62,16 @@ function diffWords(before: string, after: string): ReactNode[] {
     }
   }
   const out: ReactNode[] = []
+  // Round 3 (P2): a removed word right next to an added one read as one word ("explainWrite").
+  // A space goes between two changed words of different kinds that have no space between them.
+  let last: { kind: 'same' | 'ins' | 'del'; text: string } | null = null
   const word = (text: string, key: number, kind: 'same' | 'ins' | 'del') => {
+    const glued = last && last.kind !== 'same' && kind !== 'same' && last.kind !== kind && !/^\s+$/.test(last.text) && !/^\s+$/.test(text)
+    last = { kind, text }
+    const node = changed(text, key, kind)
+    return glued ? <span key={key}> {node}</span> : node
+  }
+  const changed = (text: string, key: number, kind: 'same' | 'ins' | 'del') => {
     const parts = text.split(/(\[[^\]]+\])/).map((part, index) =>
       /^\[[^\]]+\]$/.test(part) ? <mark key={index}>{part}</mark> : part)
     if (kind === 'ins') return <ins key={key}>{parts}</ins>
@@ -159,6 +168,32 @@ export function PromptCoachBubble({ analysis, analysisId, task, disabled, onTask
     setPlace({ below: !fitsAbove, maxHeight: Math.max(220, Math.min(520, fitsAbove ? above : below)) })
   }, [open, view])
 
+  // C07: keyboard and screen-reader users follow the panel. Opening it moves focus into it,
+  // new suggestions take focus (the button that asked is disabled while asking, which used to
+  // drop focus to the page), and closing it gives focus back to the bubble.
+  const panel = useRef<HTMLDivElement>(null)
+  const wasOpen = useRef(false)
+  const focusIn = (selector: string) => requestAnimationFrame(() => {
+    const target = panel.current?.querySelector<HTMLElement>(selector) ?? panel.current
+    target?.focus()
+  })
+  useEffect(() => {
+    if (open && !wasOpen.current) focusIn('.coach-body button, .coach-body textarea, .coach-foot button:not(:disabled)')
+    // Only when focus was inside the panel (it falls to the page as the panel goes); a click on
+    // another field keeps its focus.
+    if (!open && wasOpen.current && (!document.activeElement || document.activeElement === document.body)) bubbleRef.current?.focus()
+    wasOpen.current = open
+  }, [open])
+  useEffect(() => {
+    if (open && result) focusIn('.coach-card textarea, .coach-card button, .coach-foot button:not(:disabled)')
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- move focus only when the result changes
+  }, [result])
+  const announcement = busy ? 'Asking the Prompt Coach…'
+    : error ? error
+    : result?.status === 'nothing_to_improve' ? 'Nothing to improve.'
+    : result ? `${result.suggestions.length} ${result.suggestions.length === 1 ? 'suggestion' : 'suggestions'} ready.`
+    : ''
+
   // A floating panel: Escape or a click anywhere outside it (and outside the bubble) closes it.
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -240,7 +275,9 @@ export function PromptCoachBubble({ analysis, analysisId, task, disabled, onTask
   }
   const analyseAgain = () => { setOpen(false); onAnalyse() }
 
-  if (enabled === null) return <div className="coach"><div className="coach-field">{children}</div></div>
+  // C16: switched off in Profile, the bubble only appears when a quick check (personal data)
+  // has something to say.
+  if (enabled === null || (enabled === false && !open && !(task.trim() && checks.length > 0))) return <div className="coach"><div className="coach-field">{children}</div></div>
   const label = pending ? `Prompt Coach: ${pending} ${pending === 1 ? 'suggestion' : 'suggestions'}` : 'Prompt Coach'
 
   return (
@@ -253,7 +290,8 @@ export function PromptCoachBubble({ analysis, analysisId, task, disabled, onTask
       </button>
       </div>
       {open && (
-        <div className={place.below ? 'coach-panel below' : 'coach-panel'} role="dialog" aria-label="Prompt Coach" style={{ maxHeight: place.maxHeight }}>
+        <div ref={panel} tabIndex={-1} className={place.below ? 'coach-panel below' : 'coach-panel'} role="dialog" aria-label="Prompt Coach" style={{ maxHeight: place.maxHeight }}>
+          <p className="sr-only" role="status" aria-live="polite" data-coach-status="">{announcement}</p>
           {view === 'rewrite' && result?.rewrite ? (
             <>
               <div className="coach-head"><div><b>Suggested rewrite</b><small>Green is added, red removed, yellow is for you to fill in</small></div>
@@ -323,6 +361,11 @@ export function PromptCoachBubble({ analysis, analysisId, task, disabled, onTask
                   </>
                 )}
               </div>
+              {/* C31: after a suggestion changed the task, say how to get a rewrite instead of
+                  dropping the button without a word. */}
+              {enabled && base && !current && (
+                <p className="coach-foot muted" data-coach-reanalyse="">The task changed. Analyse again to get a rewrite or new suggestions.</p>
+              )}
               {enabled && base && current && (
                 <div className="coach-foot">
                   <button type="button" className="coach-btn" disabled={busy} onClick={() => ask('rewrite')}>Suggest a rewrite</button>

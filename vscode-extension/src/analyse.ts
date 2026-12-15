@@ -1,7 +1,7 @@
 import * as vscode from 'vscode'
 import { ApiError, Backend } from './backend'
 import type { Analysis, Coach, CoachMode, LlmOption, LlmOptions, OutcomeReason, OutcomeValue } from './api'
-import {
+import { SERVER_TIMEOUT_MS,
   analysisPlan,
   checkLmStudioModels,
   connectionLabel,
@@ -82,7 +82,7 @@ export type Result = {
 export function explain(error: unknown, provider?: string): string {
   if (error instanceof ApiError) return provider && error.status !== 0 ? describeFailure(error.status, error.detail, provider) : error.friendly
   if (error instanceof Error && error.name === 'AbortError') return 'Cancelled.'
-  if (error instanceof Error && error.name === 'TimeoutError') return 'The request timed out. The model may be busy or still loading; retry in a moment.'
+  if (error instanceof Error && error.name === 'TimeoutError') return 'The request timed out. The AdaptAI server may be waking up (it sleeps when idle) or the model may be busy; retry in a moment.'
   return `Could not reach the backend: ${error instanceof Error ? error.message : String(error)}`
 }
 
@@ -356,7 +356,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
   /** Tells the Learning views whether the Coach's proposal was used (ACC-01 to ACC-03). No text; never blocks Apply or Dismiss. */
   private async reportCoach(result: Result, accepted: boolean): Promise<void> {
     try {
-      await this.backend.api(`/api/prompt-coach/${encodeURIComponent(result.analysis.id)}/accepted`, 'PUT', { accepted }, AbortSignal.timeout(10_000))
+      await this.backend.api(`/api/prompt-coach/${encodeURIComponent(result.analysis.id)}/accepted`, 'PUT', { accepted }, AbortSignal.timeout(SERVER_TIMEOUT_MS))
     } catch (error) {
       // 404 and 405: a backend from before this endpoint (E0b).
       if (error instanceof ApiError && (error.status === 404 || error.status === 405)) return
@@ -912,7 +912,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
         model = analysis.assessment_model
         const mismatch = plan.manual ? servedBy(analysis, option) : undefined
         // The probe is not kept in the user's history.
-        if (analysis.session_id) await this.backend.api('/api/sessions/' + encodeURIComponent(analysis.session_id), 'DELETE', undefined, AbortSignal.timeout(5000)).catch(() => undefined)
+        if (analysis.session_id) await this.backend.api('/api/sessions/' + encodeURIComponent(analysis.session_id), 'DELETE', undefined, AbortSignal.timeout(SERVER_TIMEOUT_MS)).catch(() => undefined)
         if (mismatch) throw new ApiError(0, mismatch)
       }
       const ms = Date.now() - started

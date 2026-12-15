@@ -1,4 +1,5 @@
 import * as vscode from 'vscode'
+import { SERVER_TIMEOUT_MS } from './core'
 import { Backend } from './backend'
 import { explain } from './analyse'
 import { renderProgress, type ProgressData } from './progress'
@@ -37,7 +38,7 @@ export class ProgressReport implements vscode.TextDocumentContentProvider {
 
   async open(): Promise<void> {
     if (this.backend.auth === 'none') return void vscode.window.showInformationMessage('AdaptAI: sign in first.')
-    const get = <T>(path: string) => this.backend.api<T>(path, 'GET', undefined, AbortSignal.timeout(10_000)).catch(() => undefined)
+    const get = <T>(path: string) => this.backend.api<T>(path, 'GET', undefined, AbortSignal.timeout(SERVER_TIMEOUT_MS)).catch(() => undefined)
     const data: ProgressData = {
       progress: await get('/api/progress'),
       dashboard: await get('/api/progress/dashboard'),

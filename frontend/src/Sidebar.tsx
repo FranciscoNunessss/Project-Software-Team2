@@ -41,6 +41,10 @@ export type SidebarChats = {
 // Left sidebar, laid out like Claude's: New chat and the pages on top, then the chats,
 // with theme, sign out and API status at the bottom. On small screens it collapses to a
 // top bar and the whole sidebar slides in from the left.
+/** C14 hides empty drafts; round 3 (P3): a chat that was analysed but not sent is kept. */
+const shown = (chat: ChatSummary, activeId: string | null | undefined) =>
+  chat.message_count > 0 || (chat.analysis_count ?? 0) > 0 || chat.id === activeId
+
 export function Sidebar({ screen, onNavigate, dark, onToggleTheme, account, chats }: {
   screen: Screen
   onNavigate: (screen: Screen) => void
@@ -116,7 +120,8 @@ export function Sidebar({ screen, onNavigate, dark, onToggleTheme, account, chat
             <section className="sidebar-chats" aria-labelledby="sidebar-chats-title" data-chat-sidebar="">
               <h2 className="sidebar-section-title" id="sidebar-chats-title">Chats</h2>
               <ul className="chat-list">
-                {chats.list.map(chat => {
+                {/* C14: a chat that was only analysed (no message sent) is not listed, unless it is the open one. */}
+                {chats.list.filter(chat => shown(chat, chats.activeId)).map(chat => {
                   const active = chat.id === chats.activeId && screen === 'assistant'
                   const waiting = awaiting.has(chat.id)
                   return (
@@ -127,7 +132,7 @@ export function Sidebar({ screen, onNavigate, dark, onToggleTheme, account, chat
                     </li>
                   )
                 })}
-                {chats.list.length === 0 && <li className="chat-empty-list">No chats yet.</li>}
+                {!chats.list.some(chat => shown(chat, chats.activeId)) && <li className="chat-empty-list">No chats yet.</li>}
               </ul>
             </section>
           ) : <div className="sidebar-spacer" />}

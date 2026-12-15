@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from httpx import Client, Limits
 from langsmith import tracing_context
+from psycopg import DataError
 from psycopg.errors import ForeignKeyViolation
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -23,18 +24,20 @@ from app.evaluations import Ratings, install_evaluations, pending_for
 from app.evaluations import _router_snapshot as router_snapshot
 from app.evaluations import label as evaluation_label
 from app.evaluations import statuses as evaluation_statuses
+from app.iaedu import configured as iaedu_configured
 from app.learning import excluded_ids, install_learning
 from app.learning_experience import (
-    JudgeVerdict,
     educator_hint,
     expire_fingerprints,
     install_learning_experience,
-    judge_prompt,
+    judge_level,
     task_fingerprint,
 )
 from app.llm_config import ModelConfigurations, install_routes
 from app.llm_owner import OwnerMiddleware
+from app.model_checks import install_model_checks
 from app.models import AnalysisRequest, AnalysisResult, Decision
+from app.my_savings import install_my_savings
 from app.openrouter import CatalogueUnavailable, OpenRouterCatalogue, fetch_models
 from app.outcomes import install_outcomes, record_decision
 from app.privacy import install_privacy
@@ -187,6 +190,7 @@ def create_app(
     install_team_goals(app, store)
     install_team_consent(app, store, settings.team_member_view)
     install_learning(app, store)
+    install_my_savings(app, store, settings.my_savings)
     install_learning_experience(app, store, lambda *args: quality_judge(*args))
 
     @app.middleware("http")
@@ -219,6 +223,7 @@ def create_app(
         "openai": bool(settings.openai_model and settings.openai_api_key.get_secret_value()),
         "claude": bool(settings.claude_model and settings.anthropic_api_key.get_secret_value()),
         "groq": bool(settings.groq_model and settings.groq_api_key.get_secret_value()),
+        "iaedu": iaedu_configured(settings),
         # OpenRouter is never a project model: each user configures it with their own key.
         "openrouter": False,
         "ollama": bool(settings.ollama_model),
@@ -233,6 +238,7 @@ def create_app(
         "openai": "OpenAI",
         "claude": "Claude · Anthropic",
         "groq": "Groq",
+        "iaedu": "IAedu",
         "openrouter": "OpenRouter",
         "ollama": "Ollama · local",
         "lmstudio": "LM Studio · local",
@@ -242,11 +248,12 @@ def create_app(
         "openai": settings.openai_model,
         "claude": settings.claude_model,
         "groq": settings.groq_model,
+        "iaedu": settings.iaedu_model,
         "openrouter": None,
         "ollama": settings.ollama_model,
         "lmstudio": settings.lmstudio_model,
     }
-    external_providers = {"openai", "claude", "groq", "openrouter"}
+    external_providers = {"openai", "claude", "groq", "openrouter", "iaedu"}
 
     async def quality_judge(user_id, result, dimension, task, passage, allow_external):
         """WS4 L11: the restricted dispute judge, on the model that analysed the task."""
@@ -262,18 +269,19 @@ def create_app(
         if provider in external_providers and not allow_external:
             raise HTTPException(403, "external_processing_requires_consent")
         definition = active_rubric().request_quality or load_rubric("rubric-2.2").request_quality
-        try:
+
+        async def call(schema, prompt, human):
             parsed, _ = await structured_call(
-                provider,
-                provider_settings,
-                JudgeVerdict,
-                judge_prompt(dimension, definition.dimensions[dimension]),
-                f"{task}\n\nPASSAGE:\n{passage}",
-                "assessment",
+                provider, provider_settings, schema, prompt, human, "assessment"
+            )
+            return parsed
+
+        try:
+            return await judge_level(
+                call, dimension, definition.dimensions[dimension], task, passage
             )
         except ProviderFailure as exc:
             raise HTTPException(502, exc.code) from None
-        return JudgeVerdict.model_validate(parsed).level
 
     router_models = openrouter_catalogue or OpenRouterCatalogue(
         lambda: fetch_models(settings.timeout_seconds)
@@ -289,15 +297,44 @@ def create_app(
         router=router_models,
         **({"worker": settings.evaluations_worker} | (evaluation_options or {})),
     )
+    install_model_checks(app, store, configurations, enabled, router_models)
     install_retention(app, store, settings.retention_days)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(_request: Request, _exc: RequestValidationError):
         return JSONResponse(status_code=422, content={"detail": "Invalid request fields"})
 
+    @app.exception_handler(DataError)
+    async def invalid_value(_request: Request, exc: DataError):
+        # C25: a NUL byte (or another value PostgreSQL cannot store) in a field or path is the
+        # caller's error, not a crash.
+        detail = "invalid_characters" if "NUL" in str(exc) else "invalid_value"
+        return JSONResponse(status_code=422, content={"detail": detail})
+
+    @app.exception_handler(Exception)
+    async def internal_error(_request: Request, _exc: Exception):
+        # C25/C51: an unexpected failure answers in JSON with a code the app can show, instead
+        # of Starlette's plain-text "Internal Server Error". Starlette re-raises it after this
+        # answer, so the server log keeps the traceback.
+        return JSONResponse(status_code=500, content={"detail": "internal_error"})
+
     @app.get("/api/health")
     def health():
+        # Liveness only: the host's health check restarts the service on failure, so a database
+        # outage must not fail it. /api/health/ready says whether the database answers.
         return {"status": "ok"}
+
+    @app.get("/api/health/ready")
+    def ready():
+        # C51: readiness, for the app and for monitoring.
+        try:
+            with store.connect() as db:
+                db.execute("SELECT 1")
+        except Exception:
+            return JSONResponse(
+                status_code=503, content={"status": "unavailable", "database": "unavailable"}
+            )
+        return {"status": "ok", "database": "ok"}
 
     @app.get("/api/providers")
     def list_providers():
@@ -711,6 +748,9 @@ def create_app(
         actual_provider, actual_settings, actual_model, configuration_id = configurations.resolve(
             user["id"], resolve_body, enabled
         )
+        if actual_provider == "iaedu":
+            # IAedu has no enforced JSON schema. It is an optional chat model only.
+            raise HTTPException(422, "model_not_compatible")
         if body.model is not None:
             if actual_provider != "openrouter":
                 raise HTTPException(422, "model_override_not_supported")

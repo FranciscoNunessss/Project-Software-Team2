@@ -109,6 +109,7 @@ def gate_for(provider, settings):
         "openai": "openai_api_key",
         "openrouter": "openrouter_api_key",
         "claude": "anthropic_api_key",
+        "iaedu": "iaedu_api_key",
     }.get(provider)
     credential = getattr(settings, field).get_secret_value() if field else ""
     # Only a process-salted digest stays in memory. Never persist or log it.

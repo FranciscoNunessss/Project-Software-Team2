@@ -19,6 +19,36 @@ export function escapeHtml(value: unknown): string {
 
 export const LOCAL_HOSTS = ['127.0.0.1', 'localhost', '[::1]']
 
+/** The deployed app. `adaptai.backendUrl` overrides it, for example with a backend on this machine (CFG-03). Keep package.json in step. */
+export const DEFAULT_BACKEND_URL = 'https://adaptai-team2-api.onrender.com'
+
+/** How long a request to the backend may take. The free hosting sleeps and needs 30 s or more to wake (CFG-04). */
+export const SERVER_TIMEOUT_MS = 40_000
+
+/** After this long without an answer, the sign-in says the server may be waking (CFG-05). */
+export const WAKE_NOTICE_AFTER_MS = 3_000
+
+/** Shown while a sleeping server wakes (CFG-05). */
+export const WAKING_TEXT = 'The AdaptAI server is waking up (the free hosting sleeps when idle). This can take up to about a minute and a half.'
+
+/** Shown when the server did not answer in time, even after one more try (CFG-05). */
+/** C35: which sign-in to use: a token for the cloud server (the default), a password for a local one. */
+export const SIGN_IN_AGAIN = 'Run "AdaptAI: Sign in with a token" (cloud server) or "AdaptAI: Sign in" (local server).'
+
+/** True for a server on this computer, which the user starts; the cloud server sleeps and wakes. */
+export function isLocalBackend(url: string): boolean {
+  try { return ['localhost', '127.0.0.1', '[::1]', '::1'].includes(new URL(url).hostname) } catch { return false }
+}
+
+/** C34: what to say when the server does not answer, depending on where it runs. */
+export function offlineText(url: string): string {
+  return isLocalBackend(url)
+    ? `The backend at ${url} is not reachable. Start it, or change \`adaptai.backendUrl\`.`
+    : `The AdaptAI server at ${url} did not answer. The free hosting sleeps when idle and can take up to about a minute and a half to wake: try again in a minute. If it keeps failing, check \`adaptai.backendUrl\` or your connection.`
+}
+
+export const NOT_AWAKE_TEXT = 'The AdaptAI server did not answer in time. It may still be waking up: wait a few seconds and try again. If it keeps failing, check adaptai.backendUrl or your connection.'
+
 export type BackendUrl = { ok: true; url: string; origin: string; local: boolean } | { ok: false; reason: string }
 
 /**
@@ -201,6 +231,9 @@ const GENERIC: Record<string, string> = {
   relay_bad_response: 'The model on this computer sent an answer the backend could not read.',
   answer_truncated: 'The answer reached the length limit and was cut off. Select Continue to get the rest.',
   provider_output_truncated: 'The model stopped before finishing its answer. Retry, or pick another model.',
+  model_check_daily_limit: "You reached today's limit of quick checks. Try again tomorrow.",
+  model_check_task_already_answered: 'This task was already answered. Start a new check to ask again.',
+  model_check_not_found: 'This quick check no longer exists. Start a new one.',
   provider_authentication: 'The provider refused the credentials (API key missing, wrong or without access).',
   provider_insufficient_credits: 'The provider account has no credit left.',
   provider_rate_limit: 'The provider is rate limiting. Wait a moment and retry.',
@@ -231,7 +264,7 @@ const LM_STUDIO: Record<string, string> = {
 export function describeFailure(status: number, detail: string, provider?: string): string {
   if (status === 403 && detail === 'policy_acceptance_required')
     return 'Accept the current Privacy Policy first: open AdaptAI in the browser, sign in and accept it, then try again.'
-  if (status === 401) return 'You are signed out, or the token was revoked or expired. Run "AdaptAI: Sign in".'
+  if (status === 401) return `You are signed out, or the token was revoked or expired. ${SIGN_IN_AGAIN}`
   if (provider === 'lmstudio' && LM_STUDIO[detail]) return LM_STUDIO[detail]
   if (provider === 'groq' && detail === 'provider_unavailable') return 'Groq could not be reached or failed. Check your connection and the API key, then retry.'
   if (status === 422) return `The backend rejected the request as invalid (${detail}).`

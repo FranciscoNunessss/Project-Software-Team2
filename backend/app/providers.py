@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     anthropic_api_key: SecretStr = SecretStr("")
     groq_model: str = "openai/gpt-oss-20b"
     groq_api_key: SecretStr = SecretStr("")
+    # IAedu is a server-configured agent, selectable only in the chat. The channel
+    # chooses its underlying model; no token quota or usage is reported by the API.
+    iaedu_model: str = "gpt-5.5"
+    iaedu_endpoint: str = ""
+    iaedu_channel_id: str = ""
+    iaedu_api_key: SecretStr = SecretStr("")
     # OpenRouter is never a project model: these fields only carry a user's personal
     # configuration (their own key and model) into the adapter.
     openrouter_model: str = ""
@@ -53,6 +59,12 @@ class Settings(BaseSettings):
     evaluations_worker: bool = True
     # ADR-016 (Proposed): the individual view with consent stays off until the client confirms.
     team_member_view: bool = False
+    # FR-30: each user's own cost against the top model. Off until the Privacy Policy says so.
+    my_savings: bool = False
+    # A second model that judges the open tasks of the quick test (app/judge.py). Both are needed;
+    # the key is for evaluations only, never the production key. Empty: no judge, no quick test.
+    judge_groq_api_key: SecretStr = SecretStr("")
+    judge_model: str = ""
     # Days without activity after which a session is deleted (app/retention.py); 0 = never.
     retention_days: int = Field(default=0, ge=0)
     # The project's own OpenRouter key, only for evaluating models no public source rates
@@ -90,6 +102,8 @@ SERVER_MODEL_PROVIDERS = ("openai", "claude", "groq", "ollama", "lmstudio")
 
 def server_models(settings: Settings, provider: str) -> list[str]:
     """The server's models for a provider: ``*_models`` when set, else the single ``*_model``."""
+    if provider == "iaedu":
+        return [settings.iaedu_model] if settings.iaedu_model else []
     if provider not in SERVER_MODEL_PROVIDERS:
         return []
     listed = [item.strip() for item in getattr(settings, f"{provider}_models").split(",")]
@@ -245,6 +259,7 @@ def _model_id(provider: str, settings: Settings) -> str:
         "claude": settings.claude_model,
         "ollama": settings.ollama_model,
         "lmstudio": settings.lmstudio_model,
+        "iaedu": settings.iaedu_model,
     }[provider]
 
 
@@ -341,8 +356,14 @@ def chat_model(provider: str, settings: Settings, max_tokens: int):
     """A plain chat model for free-text answers (optional chat module, ADR-011)."""
     from app.llm_runtime import MeteredModel
 
+    if provider == "iaedu":
+        from app.iaedu import IAeduChat
+
+        model = IAeduChat(settings)
+    else:
+        model = _build_model(provider, settings, max_tokens, None)
     return MeteredModel(
-        _build_model(provider, settings, max_tokens, None),
+        model,
         settings,
         provider,
         _model_id(provider, settings),
@@ -449,8 +470,15 @@ class LangChainProvider:
 
     async def assess(self, task: str) -> Assessment:
         # rubric-2.2 and later also ask for request quality (WS4 L1), in the same call.
-        schema = ProfileWithQuality if active_rubric().request_quality is not None else Profile
+        asks_quality = active_rubric().request_quality is not None
+        schema = ProfileWithQuality if asks_quality else Profile
         parsed, usage = await structured_call(
             self.provider, self.settings, schema, ASSESSMENT_PROMPT, task, "assessment"
         )
+        if not asks_quality:
+            # Profile keeps request_quality optional (stored analyses may carry it), so its schema
+            # still offers the field and a model sometimes fills it in unasked. Without the rubric's
+            # request-quality anchors those scores grade nothing: drop them, or a few random tasks
+            # count as assessed and My progress shows a radar with no levels.
+            parsed = {**parsed, "request_quality": None}
         return Assessment(profile=Profile.model_validate(parsed), usage=usage)

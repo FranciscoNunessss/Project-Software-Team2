@@ -48,12 +48,35 @@ test('levels, trend, confidence and patterns with what the evidence can claim', 
   await expect(section.locator('[data-pattern="improving_dimension"]')).toContainText('Context you gave improved from Developing to Proficient')
 })
 
+test('a measured saving is shown with what it was compared with', async ({ page }) => {
+  await page.route('**/api/progress/savings**', route => route.fulfill({ json: {
+    status: 'measured', calls: 6, unpriced: 0, min_calls: 5, reference_model: 'claude-sonnet-5-5', prices_observed_on: '2026-11-06',
+    ratio_percent: 12.5, cost_usd: 0.01, top_cost_usd: 0.08,
+  } }))
+  await signUp(page)
+  await goTo(page, 'My progress')
+  const savings = page.locator('[data-top-savings]')
+  await expect(savings).toContainText('87.5%')
+  await expect(savings).toContainText('not what you paid')
+})
+
 test('the range picker asks for the chosen range', async ({ page }) => {
   await signUp(page)
   await goTo(page, 'My progress')
   const asked = page.waitForRequest(request => request.url().includes('/api/progress/indicators?last=10'))
   await page.locator('[data-learning-range]').selectOption({ label: 'Last 10 tasks' })
   await asked
+})
+
+test('the source picker asks for the tasks of one surface, together with the range', async ({ page }) => {
+  await signUp(page)
+  await goTo(page, 'My progress')
+  const asked = page.waitForRequest(request => request.url().includes('/api/progress/indicators?surface=ide'))
+  await page.locator('[data-learning-surface]').selectOption({ label: 'VS Code only' })
+  await asked
+  const both = page.waitForRequest(request => request.url().includes('/api/progress/indicators?last=10&surface=ide'))
+  await page.locator('[data-learning-range]').selectOption({ label: 'Last 10 tasks' })
+  await both
 })
 
 test('with tasks but no request-quality assessment it says so instead of the tour', async ({ page }) => {
@@ -71,4 +94,19 @@ test('with tasks but no request-quality assessment it says so instead of the tou
   await expect(section.locator('[data-learning-tour]')).toHaveCount(0)
   await expect(section.getByText('of 5 tasks so far')).toHaveCount(0)
   await expect(section.locator('[data-pattern="model_switching"]')).toBeVisible()
+})
+
+test('analysed tasks without enough scores keep the tour instead of an empty radar', async ({ page }) => {
+  const one = { level: null, level_raw: null, tasks: 1, confidence: null, confidence_reasons: ['few_tasks'] }
+  await page.route('**/api/progress/indicators**', route => route.fulfill({ json: {
+    version: 'learning-engine-2', tasks: 8, overall_level: null, overall_level_raw: null,
+    dimensions: Object.fromEntries(['objective', 'context', 'constraints', 'risks', 'ambiguity', 'success_criteria', 'audience_format'].map(name => [name, one])),
+    patterns: [], range: { last: null, days: null }, feedback: { answered: 3, solved: 3 }, assessed_tasks: 1, previous: null,
+  } }))
+  await signUp(page)
+  await goTo(page, 'My progress')
+  const section = page.locator('[data-my-learning]')
+  await expect(section.locator('[data-learning-tour]')).toContainText('You have 1 of 5 assessed tasks so far')
+  await expect(section.locator('[data-learning-radar]')).toHaveCount(0)
+  await expect(section.locator('[data-learning-table]')).toHaveCount(0)
 })

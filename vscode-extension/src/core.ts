@@ -29,9 +29,24 @@ export const SERVER_TIMEOUT_MS = 40_000
 export const WAKE_NOTICE_AFTER_MS = 3_000
 
 /** Shown while a sleeping server wakes (CFG-05). */
-export const WAKING_TEXT = 'The AdaptAI server is waking up (the free hosting sleeps when idle). This can take up to a minute.'
+export const WAKING_TEXT = 'The AdaptAI server is waking up (the free hosting sleeps when idle). This can take up to about a minute and a half.'
 
 /** Shown when the server did not answer in time, even after one more try (CFG-05). */
+/** C35: which sign-in to use: a token for the cloud server (the default), a password for a local one. */
+export const SIGN_IN_AGAIN = 'Run "AdaptAI: Sign in with a token" (cloud server) or "AdaptAI: Sign in" (local server).'
+
+/** True for a server on this computer, which the user starts; the cloud server sleeps and wakes. */
+export function isLocalBackend(url: string): boolean {
+  try { return ['localhost', '127.0.0.1', '[::1]', '::1'].includes(new URL(url).hostname) } catch { return false }
+}
+
+/** C34: what to say when the server does not answer, depending on where it runs. */
+export function offlineText(url: string): string {
+  return isLocalBackend(url)
+    ? `The backend at ${url} is not reachable. Start it, or change \`adaptai.backendUrl\`.`
+    : `The AdaptAI server at ${url} did not answer. The free hosting sleeps when idle and can take up to about a minute and a half to wake: try again in a minute. If it keeps failing, check \`adaptai.backendUrl\` or your connection.`
+}
+
 export const NOT_AWAKE_TEXT = 'The AdaptAI server did not answer in time. It may still be waking up: wait a few seconds and try again. If it keeps failing, check adaptai.backendUrl or your connection.'
 
 export type BackendUrl = { ok: true; url: string; origin: string; local: boolean } | { ok: false; reason: string }
@@ -249,7 +264,7 @@ const LM_STUDIO: Record<string, string> = {
 export function describeFailure(status: number, detail: string, provider?: string): string {
   if (status === 403 && detail === 'policy_acceptance_required')
     return 'Accept the current Privacy Policy first: open AdaptAI in the browser, sign in and accept it, then try again.'
-  if (status === 401) return 'You are signed out, or the token was revoked or expired. Run "AdaptAI: Sign in".'
+  if (status === 401) return `You are signed out, or the token was revoked or expired. ${SIGN_IN_AGAIN}`
   if (provider === 'lmstudio' && LM_STUDIO[detail]) return LM_STUDIO[detail]
   if (provider === 'groq' && detail === 'provider_unavailable') return 'Groq could not be reached or failed. Check your connection and the API key, then retry.'
   if (status === 422) return `The backend rejected the request as invalid (${detail}).`

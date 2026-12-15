@@ -14,6 +14,8 @@ test('a token is shown once, works as a bearer credential and stops working when
   const shown = card.locator('[data-token-value]')
   await expect(shown).toContainText('adaptai_pat_')
   const token = (await shown.innerText()).trim()
+  // C27: the next step is on screen with the token.
+  await expect(card.locator('[data-token-next-step]')).toContainText('AdaptAI: Sign in with a token')
   await expect(card.locator('[data-token-row]')).toHaveCount(1)
   await expect(card.locator('[data-token-row]')).toContainText('VS Code on my laptop')
   await expect(card.locator('[data-token-row]')).toContainText('never used')

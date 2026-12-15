@@ -429,7 +429,7 @@
           {
             "id": "signIn",
             "title": "Sign in",
-            "description": "Connect to your AdaptAI server.\n[Sign in](command:adaptai.signIn)\n[Sign in with a token](command:adaptai.signInWithToken)",
+            "description": "Connect to the AdaptAI cloud server with a token from the web app (the default), or sign in to a local server with your password.\n[Sign in with a token](command:adaptai.signInWithToken)\n[Sign in to a local server](command:adaptai.signIn)",
             "media": { "markdown": "media/walkthrough/sign-in.md" },
             "completionEvents": ["onCommand:adaptai.signIn", "onCommand:adaptai.signInWithToken"]
           },

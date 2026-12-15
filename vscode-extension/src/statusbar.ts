@@ -1,4 +1,4 @@
-import { SERVER_TIMEOUT_MS } from './core'
+import { offlineText, SERVER_TIMEOUT_MS, SIGN_IN_AGAIN } from './core'
 import * as vscode from 'vscode'
 import { Backend, type Status } from './backend'
 import { levelName, type Level } from './learning'
@@ -73,15 +73,15 @@ export class StatusBar implements vscode.Disposable {
     this.item.text = status.online ? '$(sparkle) AdaptAI' : '$(warning) AdaptAI'
     this.item.backgroundColor = status.online ? undefined : new vscode.ThemeColor('statusBarItem.warningBackground')
     const who = status.rejected
-      ? 'The stored token was rejected (revoked or expired). Run "AdaptAI: Sign in".'
+      ? `The stored token was rejected (revoked or expired). ${SIGN_IN_AGAIN}`
       : status.foreign
-        ? `Your saved sign-in belongs to ${status.foreign}, so it is not used here. Run "AdaptAI: Sign in".`
+        ? `Your saved sign-in belongs to ${status.foreign}, so it is not used here. ${SIGN_IN_AGAIN}`
         : status.email
           ? `Signed in as ${status.email} (${status.auth === 'token' ? 'token' : 'session'})`
           : 'Not signed in'
     const offline = status.problem
       ? `The backend address cannot be used: ${status.problem}\n\nChange \`adaptai.backendUrl\`.`
-      : `The backend at ${status.url} is not reachable.\n\nStart it, or change \`adaptai.backendUrl\`. Click to open AdaptAI anyway.`
+      : `${offlineText(status.url)}\n\nClick to open AdaptAI anyway.`
     if (status.problem) this.item.text = '$(error) AdaptAI'
     const figures = signedIn(status) && this.figures?.email === status.email ? this.figures : undefined
     const level = levelName(figures?.level)

@@ -2,6 +2,7 @@ import * as fs from 'node:fs'
 import * as vscode from 'vscode'
 import { ANALYSIS_SCHEME, Analyser, DIFF_SCHEME, explain } from './analyse'
 import { ApiError, Backend } from './backend'
+import { offlineText, WAKING_TEXT } from './core'
 import { ChatService, registerParticipant } from './chat'
 import { ChangeDiff, CHANGE_SCHEME } from './changediff'
 import { CodeAssist } from './codeassist'
@@ -91,9 +92,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand('adaptai.openApp', () => dashboard.open()),
     vscode.commands.registerCommand('adaptai.openSettings', () => vscode.commands.executeCommand('workbench.action.openSettings', '@ext:adaptai-dev.adaptai')),
     vscode.commands.registerCommand('adaptai.checkConnection', async () => {
+      // C34: like the sign-in, wait for a sleeping cloud server and say so after a few seconds.
+      await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Checking the AdaptAI server…' }, progress =>
+        backend.wake(() => progress.report?.({ message: WAKING_TEXT })),
+      )
       const status = await statusBar.refresh()
       if (status.online) void vscode.window.showInformationMessage(`AdaptAI: backend connected (${status.url}).`)
-      else void vscode.window.showWarningMessage(`AdaptAI: the backend at ${status.url} is not reachable.`, 'Open settings').then(choice => {
+      else void vscode.window.showWarningMessage(`AdaptAI: ${offlineText(status.url)}`, 'Open settings').then(choice => {
         if (choice) void vscode.commands.executeCommand('adaptai.openSettings')
       })
     }),

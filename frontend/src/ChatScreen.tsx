@@ -278,8 +278,32 @@ export function ChatScreen({ onConfigureModels, initialChatId, onNotAChat, title
     } catch { setError('Could not open this analysis.') }
   }
 
-  // Shared by Send and Retry: streams the answer into the last bubble.
-  const run = async (id: string, path: string, body: unknown, optimistic: ChatMessage[]) => {
+  // C49, C50: after a failed or stopped answer, show what the server stored (with its real
+  // ids, so Retry works). When the question itself never reached the server, it goes back
+  // into the message box, so nothing the user typed is lost.
+  const recover = async (id: string, content: string | undefined, reason: string | null) => {
+    let stored: ChatMessage[]
+    try { stored = (await getChat(id)).messages } catch {
+      setMessages(items => items.filter(item => !item.id.startsWith('draft-')))
+      if (content !== undefined) setDraft(current => (current.trim() ? current : content))
+      setError(content !== undefined
+        ? 'AdaptAI is not responding. Your message is back in the message box: try again in a moment.'
+        : 'AdaptAI is not responding. Try again in a moment.')
+      return
+    }
+    setMessages(stored)
+    const lastQuestion = [...stored].reverse().find(item => item.role === 'user')
+    if (content !== undefined && lastQuestion?.content !== content) {
+      setDraft(current => (current.trim() ? current : content))
+      setError('Your message was not sent. It is back in the message box: press Send to try again.')
+      return
+    }
+    if (reason) setError(reason)
+  }
+
+  // Shared by Send and Retry: streams the answer into the last bubble. `content` is the text
+  // of a new question (Send), so it can be given back if the server never stored it.
+  const run = async (id: string, path: string, body: unknown, optimistic: ChatMessage[], content?: string) => {
     const controller = new AbortController()
     active.current = controller
     setBusy(true); setError('')
@@ -300,9 +324,12 @@ export function ChatScreen({ onConfigureModels, initialChatId, onNotAChat, title
         // Stop: the server kept what arrived; show the stored state.
         setMessages(current => current.map((item, index) =>
           index === current.length - 1 && item.role === 'assistant' ? { ...item, status: 'stopped' } : item))
+        await recover(id, content, null)
       } else {
-        setError(failure instanceof ApiError ? failure.message : 'The answer failed. Please retry.')
-        getChat(id).then(chat => setMessages(chat.messages)).catch(() => undefined)
+        const interrupted = failure instanceof ApiError && failure.detail === 'stream_interrupted'
+        await recover(id, content, interrupted
+          ? 'The answer was interrupted. What arrived is shown; press Retry if it is incomplete.'
+          : failure instanceof ApiError ? failure.message : 'The answer failed. Please retry.')
       }
     } finally {
       if (active.current === controller) active.current = null
@@ -325,12 +352,14 @@ export function ChatScreen({ onConfigureModels, initialChatId, onNotAChat, title
     const analysisId = analysis?.id
     setDraft(''); setDraftAnalysis(null)
     const question: ChatMessage = { ...placeholder('draft-question'), role: 'user', content, analysis_id: analysisId ?? null, completeness: analysis?.completeness ?? null }
-    await run(id, `chats/${id}/messages`, { content, ...target, analysis_id: analysisId }, [...messages, question, placeholder('draft-answer')])
+    await run(id, `chats/${id}/messages`, { content, ...target, analysis_id: analysisId }, [...messages, question, placeholder('draft-answer')], content)
     if (analysedNow && !analysis) setError(current => current || 'The analysis failed, so this message was sent without one.')
   }
   const retry = () => {
     const last = messages[messages.length - 1]
     if (!chatId || !last || last.role !== 'assistant') return
+    // A placeholder has no id on the server yet (Stop before the answer started): reload first.
+    if (last.id.startsWith('draft-')) { void recover(chatId, undefined, null); return }
     if (current) retries.current.set(current.analysisId, (retries.current.get(current.analysisId) ?? 0) + 1)
     run(chatId, `chats/${chatId}/messages/${last.id}/retry`, target, [...messages.slice(0, -1), placeholder(last.id)])
   }

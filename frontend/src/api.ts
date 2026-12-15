@@ -326,6 +326,9 @@ export async function deleteChat(id: string): Promise<void> {
 
 // Sends (or retries) and reads the Server-Sent Events as they arrive. Aborting the signal is
 // Stop: the server keeps the text received so far with status "stopped".
+/** C50: how long an answer stream may stay silent before it counts as interrupted. */
+export const STREAM_IDLE_MS = 60_000
+
 export async function streamChat(path: string, body: unknown, handlers: ChatHandlers, signal: AbortSignal): Promise<ChatTurn> {
   const response = await fetch(apiUrl(path), {
     method: 'POST', credentials: apiCredentials, signal,
@@ -341,7 +344,17 @@ export async function streamChat(path: string, body: unknown, handlers: ChatHand
   let buffer = ''
   let done: ChatTurn | null = null
   for (;;) {
-    const { value, done: finished } = await reader.read()
+    // C50: a connection that goes silent (cut by a proxy, a sleeping server, a lost network)
+    // must not leave the answer on "…" for ever. After STREAM_IDLE_MS without any byte the
+    // read is cancelled and the caller shows what the server stored.
+    let idle: ReturnType<typeof setTimeout> | undefined
+    const silent = new Promise<'idle'>(resolve => { idle = setTimeout(() => resolve('idle'), STREAM_IDLE_MS) })
+    const next = await Promise.race([reader.read(), silent]).finally(() => clearTimeout(idle))
+    if (next === 'idle') {
+      await reader.cancel().catch(() => undefined)
+      throw new ApiError('The answer was interrupted.', 0, 'stream_interrupted')
+    }
+    const { value, done: finished } = next
     if (finished) break
     buffer += value
     let end: number
@@ -357,7 +370,7 @@ export async function streamChat(path: string, body: unknown, handlers: ChatHand
       else if (event === 'done') done = payload
     }
   }
-  if (!done) throw new ApiError('The answer was interrupted.', 0)
+  if (!done) throw new ApiError('The answer was interrupted.', 0, 'stream_interrupted')
   return done
 }
 

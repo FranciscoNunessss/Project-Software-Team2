@@ -143,6 +143,48 @@ test('answers are rendered as Markdown and raw HTML is not', async ({ page }) =>
   expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined()
 })
 
+test('images in an answer are never loaded, only offered as a link (C01)', async ({ page }) => {
+  const fetched: string[] = []
+  page.on('request', request => { if (request.url().includes('127.0.0.1:9')) fetched.push(request.url()) })
+  await openChat(page)
+  await page.locator('[data-chat-input]').fill('Answer in markdown please')
+  await page.locator('[data-chat-send]').click()
+  const answer = page.locator('[data-chat-message="assistant"]').last()
+  await expect(answer.getByRole('link', { name: 'Image: pixel (not loaded)' })).toBeVisible()
+  await expect(answer.locator('img')).toHaveCount(0)
+  // A link whose unsafe scheme was removed is plain text, not a link.
+  await expect(answer.getByText('bad', { exact: true })).toBeVisible()
+  await expect(answer.getByRole('link', { name: 'bad' })).toHaveCount(0)
+  expect(fetched).toEqual([])
+})
+
+test('a failed Send gives the message back instead of losing it (C49)', async ({ page }) => {
+  await openChat(page)
+  await page.route(/\/api\/chats\/[^/]+\/messages$/, route => route.fulfill({ status: 500, json: { detail: 'internal_error' } }), { times: 1 })
+  await page.locator('[data-chat-input]').fill('Keep this text')
+  await page.locator('[data-chat-send]').click()
+  await expect(page.getByRole('alert')).toContainText('Your message was not sent')
+  await expect(page.locator('[data-chat-input]')).toHaveValue('Keep this text')
+  await expect(page.locator('[data-chat-message="user"]')).toHaveCount(0)
+  await page.locator('[data-chat-send]').click()
+  await expect(page.locator('[data-chat-message="assistant"]').last()).toHaveText(/Fake answer: Keep this text/)
+})
+
+test('an answer cut mid-stream shows what the server stored, not an endless "…" (C50)', async ({ page }) => {
+  await openChat(page)
+  await page.route(/\/api\/chats\/[^/]+\/messages$/, async route => {
+    // The server answers in full; the connection is cut after the first event.
+    const response = await route.fetch()
+    const body = await response.text()
+    await route.fulfill({ response, body: body.slice(0, body.indexOf('\n\n') + 2) })
+  }, { times: 1 })
+  await page.locator('[data-chat-input]').fill('Explain caching.')
+  await page.locator('[data-chat-send]').click()
+  await expect(page.getByRole('alert')).toContainText('The answer was interrupted')
+  await expect(page.locator('[data-chat-message="assistant"]').last()).toHaveText(/Fake answer: Explain caching\./)
+  await expect(page.locator('[data-chat-input]')).toHaveValue('')
+})
+
 test('without the chat module the Assistant page is shown', async ({ page }) => {
   await page.route('**/api/features', route => route.fulfill({ json: { prompt_coach: true, chat: false } }))
   await signUp(page)

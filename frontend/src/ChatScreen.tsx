@@ -357,9 +357,18 @@ export function ChatScreen({ onConfigureModels, initialChatId, onNotAChat, title
   }
 
   const sending = useRef(false)
-  const send = async () => {
+  // C17: the Coach's rewrite leaves blanks such as "[Which sources must it use?]". Sending
+  // them unfilled is allowed, but only after saying so once for this exact text.
+  const [blanks, setBlanks] = useState<string[]>([])
+  const blanksConfirmed = useRef('')
+  useEffect(() => { setBlanks([]) }, [draft])
+  const send = async (anyway = false) => {
     const content = draft.trim()
     if (!content || busy || analysing || sending.current || content.length > MAX_CHARS) return
+    if (anyway) blanksConfirmed.current = content
+    const unfilled = content === blanksConfirmed.current ? [] : unfilledBlanks(content)
+    setBlanks(unfilled)
+    if (unfilled.length > 0) return
     sending.current = true
     try { await sendNow(content) } finally { sending.current = false }
   }
@@ -426,6 +435,10 @@ export function ChatScreen({ onConfigureModels, initialChatId, onNotAChat, title
           <div ref={end} />
         </div>
         {(error || listError) && <p className="error-banner" role="alert">{error || listError}</p>}
+        {blanks.length > 0 && <p className="error-banner" role="alert" data-unfilled-blanks="">
+          Your task still has {blanks.length === 1 ? 'a blank' : 'blanks'} to fill in: {blanks.join(' ')}. Replace {blanks.length === 1 ? 'it' : 'them'} with your answer, or{' '}
+          <button type="button" className="chat-link" onClick={() => void send(true)} disabled={busy}>send anyway</button>.
+        </p>}
         {pending && (
           <OutcomeCard title={pending.title} models={modelsLine(pending)} disabled={savingOutcome} onAnswer={(outcome, reason) => answerOutcome(pending, outcome, reason)} />
         )}
@@ -456,7 +469,7 @@ export function ChatScreen({ onConfigureModels, initialChatId, onNotAChat, title
               </Button>
               {busy
                 ? <Button variant="secondary" onClick={stop} data-chat-stop="">Stop</Button>
-                : <Button onClick={send} disabled={analysing || !draft.trim() || modelsLoading || !selected || (usesRouter && !routerValue)} title={usesRouter && !routerValue ? 'Choose an OpenRouter model first' : undefined} data-chat-send="">Send</Button>}
+                : <Button onClick={() => void send()} disabled={analysing || !draft.trim() || modelsLoading || !selected || (usesRouter && !routerValue)} title={usesRouter && !routerValue ? 'Choose an OpenRouter model first' : undefined} data-chat-send="">Send</Button>}
             </div>
           </div>
         </section>
@@ -508,6 +521,11 @@ const OUTCOME_LABELS: Record<TaskOutcome, string> = {
 const UNSENT_KEY = 'adaptai-unsent-draft'
 
 /** C48: IAedu runs on the project's limited credits, so its quota errors say what to do. */
+/** C17: the Coach's question blanks, "[Which sources must it use?]", still in the text. */
+function unfilledBlanks(text: string): string[] {
+  return [...new Set(text.match(/\[[A-Z][^\]\n]{2,}\?\]/g) ?? [])]
+}
+
 function chatErrorText(message: ChatMessage): string {
   if (message.provider === 'iaedu' && (message.error === 'provider_rate_limit' || message.error === 'provider_insufficient_credits')) {
     return 'The IAedu project credits are used up for now. Answer with Groq instead, or try IAedu again later.'

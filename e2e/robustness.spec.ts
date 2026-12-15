@@ -1,0 +1,39 @@
+import { expect, test } from '@playwright/test'
+import { signUp } from './helpers'
+
+// PR E: robustness fixes from the persona runs (C17, C25, C51).
+
+test('an unfilled Coach blank is flagged once, then "send anyway" sends it (C17)', async ({ page }) => {
+  await signUp(page)
+  const input = page.locator('[data-chat-input]')
+  await input.fill('Summarise the report. [Which sources must it use?]')
+  await page.locator('[data-chat-send]').click()
+  const warning = page.locator('[data-unfilled-blanks]')
+  await expect(warning).toContainText('[Which sources must it use?]')
+  await expect(page.locator('[data-chat-message="user"]')).toHaveCount(0)
+  await expect(input).toHaveValue('Summarise the report. [Which sources must it use?]')
+  await warning.getByRole('button', { name: 'send anyway' }).click()
+  await expect(page.locator('[data-chat-message="assistant"]').last()).toHaveText(/Fake answer/)
+  await expect(warning).toHaveCount(0)
+})
+
+test('ordinary square brackets are not treated as blanks (C17)', async ({ page }) => {
+  await signUp(page)
+  await page.locator('[data-chat-input]').fill('What does [1, 2, 3].map(x => x * 2) return?')
+  await page.locator('[data-chat-send]').click()
+  await expect(page.locator('[data-chat-message="assistant"]').last()).toHaveText(/Fake answer/)
+})
+
+test('a server failure while loading the account is not shown as a sign-out (C51)', async ({ page }) => {
+  await signUp(page)
+  await page.route('**/api/auth/me', route => route.fulfill({ status: 500, contentType: 'text/plain', body: 'Internal Server Error' }))
+  await page.reload()
+  const card = page.locator('[data-account-unreachable]')
+  await expect(card).toContainText('AdaptAI is not responding right now.')
+  await expect(card).toContainText('You have not been signed out.')
+  await expect(page.getByLabel('Email address')).toHaveCount(0)
+  await page.unroute('**/api/auth/me')
+  await card.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.locator('[data-chat-input]')).toBeVisible()
+})
+

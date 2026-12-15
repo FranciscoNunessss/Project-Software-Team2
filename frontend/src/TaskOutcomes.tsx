@@ -20,7 +20,8 @@ export function TaskOutcomes() {
     hits === undefined || of === undefined ? (percent === null ? 'n/a' : `${percent}%`)
       : of === 0 ? 'No tasks yet'
       : of < min ? `${hits} of ${of} (too few for a rate)`
-      : `${percent}% (${hits} of ${of})`
+      // C39: the percentage is rounded here, as in the tile at the top, so 5 of 8 reads 63% in both.
+      : `${Math.round((100 * hits) / of)}% (${hits} of ${of})`
   return (
     <section className="card task-outcomes" aria-labelledby="outcomes-title" data-task-outcomes="">
       <div className="card-heading"><div><p className="eyebrow">Feedback</p><h2 id="outcomes-title">Your solved tasks</h2></div></div>

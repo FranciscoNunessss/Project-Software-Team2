@@ -286,4 +286,9 @@ disputes a day and the minimum group of five. Account deletion already removes a
 When token metering (I2) or Coach-use records (E0b) land, the policy must be raised to 1.1 so
 everyone is asked to accept it again.
 
+15 December 2026: version 1.2. Section 3 now says chat messages and answers are kept with each chat
+until the chat or the account is deleted (this was already the behaviour), and section 8 lists the
+browser storage added by the persona-run fixes (`adaptai-returning` in localStorage; the account-deleted
+notice and the unsent draft after a session expiry in sessionStorage). Everyone is asked to accept again.
+
 `model_checks` (migration 022) holds, per quick check a user ran, the provider, the model, the configuration id, the task ids and the verdicts (the user's and the automatic one). The model's answers and the user's text are not stored. A user can delete a check; deleting the account removes all of them (`ON DELETE CASCADE`).

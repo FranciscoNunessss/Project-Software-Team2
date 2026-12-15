@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**AdaptAI · Version 1.1 · Last updated: 6 December 2026**
+**AdaptAI · Version 1.2 · Last updated: 15 December 2026**
 
 ## 1. Introduction
 
@@ -122,7 +122,8 @@ Some model providers are located outside the European Economic Area, most common
 ## 8. Cookies and browser storage
 
 - **Sign-in cookie** (strictly necessary; HttpOnly; SameSite=Lax) in local mode. In cloud mode, the Supabase session token is kept in your browser's storage.
-- **Preference storage** in your browser: your chosen colour theme, the last page you viewed, and a timestamp used to refresh the progress page across tabs.
+- **Preference storage** in your browser: your chosen colour theme, the last page you viewed, a timestamp used to refresh the progress page across tabs, and a flag saying that this browser has signed in before (to greet you with "Welcome back").
+- **Tab storage** (cleared when you close the tab): a one-time notice after you delete your account and, if your session expires while you are typing, the unsent message, so it is back in the message box after you sign in again.
 
 We do not use analytics, advertising or tracking cookies. Because the items above are strictly necessary or purely functional, we do not show a cookie banner.
 
@@ -163,3 +164,5 @@ AdaptAI is not intended for anyone under the age of 16, and you confirm that you
 ## 13. Changes to this policy
 
 We will update this page whenever the product or its data handling changes, and we will revise the version and date at the top. When a change is material, the app will ask you to read and accept the new version before you continue, and we will keep a record of the version you accepted and when. Until you have accepted the current version, the service refuses data requests, including those from tools that use your personal token, such as the VS Code extension; accepting in the browser lets them work again.
+
+**What changed in version 1.2 (15 December 2026):** section 3 now says that chat messages and answers are kept with each chat until you delete it or your account; section 8 lists the new browser storage items above. Nothing else changed in what we collect or who receives it.

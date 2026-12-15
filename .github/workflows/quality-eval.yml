@@ -26,12 +26,12 @@ on:
         type: boolean
         default: false
       provider:
-        description: "groq (default) or openrouter (same model through OpenRouter, when the Groq quota is used up)"
+        description: "groq (default) or openrouter (free model ids only, e.g. openai/gpt-oss-20b:free)"
         type: choice
         options: [groq, openrouter]
         default: groq
       model:
-        description: "Model id for that provider (default: the model production assesses with)"
+        description: "Model id (default: the model production assesses with; on openrouter add :free)"
         type: string
         default: openai/gpt-oss-20b
 permissions:
@@ -69,6 +69,13 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --locked
+      - name: Refuse paid OpenRouter models (zero-spend policy)
+        if: env.EVAL_PROVIDER == 'openrouter'
+        run: |
+          case "$EVAL_MODEL" in
+            *:free) echo "OpenRouter free model: $EVAL_MODEL" ;;
+            *) echo "::error title=Paid model refused::On OpenRouter only ':free' model ids are allowed (got $EVAL_MODEL)."; exit 1 ;;
+          esac
       - name: Run the evaluation
         run: |
           mode="--subset"

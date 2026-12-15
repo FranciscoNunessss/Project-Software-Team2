@@ -318,7 +318,9 @@ def install_chat(
         with store.connect() as db:
             rows = db.execute(
                 "SELECT s.id, s.title, s.created_at, count(m.id) AS message_count, "
-                "coalesce(max(m.created_at), s.created_at) AS updated_at "
+                "coalesce(max(m.created_at), s.created_at) AS updated_at, "
+                # Round 3 (P3): a chat that was only analysed still has something to reopen.
+                "(SELECT count(*) FROM analyses a WHERE a.session_id=s.id) AS analysis_count "
                 "FROM sessions s JOIN chat_sessions c ON c.session_id=s.id "
                 "LEFT JOIN chat_messages m ON m.session_id=s.id WHERE s.user_id=%s "
                 "GROUP BY s.id ORDER BY updated_at DESC, s.sequence_id DESC",

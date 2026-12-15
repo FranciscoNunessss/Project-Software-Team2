@@ -317,7 +317,7 @@ export type ChatMessage = {
   /** The model the analysis of this message recommended (ADR-014). */
   recommended?: { name: string | null; provider: string | null; model: string | null; configuration_id: string | null; illustrative: boolean } | null
 }
-export type ChatSummary = { id: string; title: string; created_at: string; updated_at?: string; message_count: number }
+export type ChatSummary = { id: string; title: string; created_at: string; updated_at?: string; message_count: number; analysis_count?: number }
 export type Chat = ChatSummary & { messages: ChatMessage[] }
 export type ChatTurn = { title: string; message: ChatMessage; answer: ChatMessage }
 export type ChatTarget = { provider: 'auto'; configuration_id?: string; allow_external: boolean }

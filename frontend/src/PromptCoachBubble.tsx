@@ -352,6 +352,11 @@ export function PromptCoachBubble({ analysis, analysisId, task, disabled, onTask
                   </>
                 )}
               </div>
+              {/* C31: after a suggestion changed the task, say how to get a rewrite instead of
+                  dropping the button without a word. */}
+              {enabled && base && !current && (
+                <p className="coach-foot muted" data-coach-reanalyse="">The task changed. Analyse again to get a rewrite or new suggestions.</p>
+              )}
               {enabled && base && current && (
                 <div className="coach-foot">
                   <button type="button" className="coach-btn" disabled={busy} onClick={() => ask('rewrite')}>Suggest a rewrite</button>

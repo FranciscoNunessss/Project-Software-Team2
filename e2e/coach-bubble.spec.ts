@@ -62,6 +62,8 @@ test('suggestions → apply and answer → analyse again shows what changed', as
   await panel(page).getByRole('button', { name: 'Add to task' }).first().click()
   await expect(page.locator('[data-task-input]')).toHaveValue(/rework before the meeting\.$/)
   await expect(panel(page)).toContainText('Task updated.')
+  // C31: the rewrite button is gone because the task changed; the panel says how to get it back.
+  await expect(panel(page).locator('[data-coach-reanalyse]')).toContainText('Analyse again to get a rewrite')
 
   const reanalysis = page.waitForRequest(request => request.url().endsWith('/api/analyze'))
   await panel(page).getByRole('button', { name: 'Analyse again' }).click()

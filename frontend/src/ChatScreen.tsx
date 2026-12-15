@@ -493,8 +493,11 @@ export type TaskState = { open: OpenTask | null; pending: OpenTask | null }
 function modelsLine(task: OpenTask) {
   const used = [...task.answers].reverse().find(item => item.status === 'complete' && item.model)
   const models = new Set(task.answers.filter(item => item.model).map(item => item.model))
-  const usedText = used ? `You used ${used.model}${models.size > 1 ? ` (and ${models.size - 1} other)` : ''}` : 'Model used unknown'
   const best = task.recommended
+  const others = models.size > 1 ? ` (and ${models.size - 1} other)` : ''
+  // C15: one name for one model. When the answer came from the recommended model, say so.
+  if (used && best?.name && !best.illustrative && best.model === used.model) return `You used the recommended model, ${best.name}${others}`
+  const usedText = used ? `You used ${used.model}${others}` : 'Model used unknown'
   const bestText = !best?.name ? '' : best.illustrative ? ` · Recommended: ${best.name} (illustrative, not a real model)` : ` · Recommended: ${best.name}`
   return usedText + bestText
 }

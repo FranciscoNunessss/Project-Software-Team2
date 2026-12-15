@@ -1,5 +1,6 @@
 """C25 and C51 from the persona runs: bad characters, unexpected errors, readiness."""
 
+import pytest
 from app.main import create_app
 from app.providers import Settings
 from fastapi.testclient import TestClient
@@ -40,3 +41,16 @@ def test_readiness_checks_the_database_and_liveness_does_not():
     client = TestClient(create_app(Settings(_env_file=None)))
     assert client.get("/api/health").json() == {"status": "ok"}
     assert client.get("/api/health/ready").json() == {"status": "ok", "database": "ok"}
+
+
+def test_an_unexpected_error_is_re_raised_for_the_server_log():
+    # The JSON answer must not swallow the error: the server (uvicorn) logs the traceback.
+    app = create_app(Settings(_env_file=None))
+
+    @app.get("/api/boom")
+    def boom():
+        raise RuntimeError("boom-for-the-log")
+
+    with pytest.raises(RuntimeError, match="boom-for-the-log"):
+        TestClient(app).get("/api/boom")
+

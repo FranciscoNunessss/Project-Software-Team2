@@ -305,16 +305,17 @@ def create_app(
         return JSONResponse(status_code=422, content={"detail": "Invalid request fields"})
 
     @app.exception_handler(DataError)
-    async def invalid_characters(_request: Request, _exc: DataError):
+    async def invalid_value(_request: Request, exc: DataError):
         # C25: a NUL byte (or another value PostgreSQL cannot store) in a field or path is the
         # caller's error, not a crash.
-        return JSONResponse(status_code=422, content={"detail": "invalid_characters"})
+        detail = "invalid_characters" if "NUL" in str(exc) else "invalid_value"
+        return JSONResponse(status_code=422, content={"detail": detail})
 
     @app.exception_handler(Exception)
-    async def internal_error(_request: Request, exc: Exception):
+    async def internal_error(_request: Request, _exc: Exception):
         # C25/C51: an unexpected failure answers in JSON with a code the app can show, instead
-        # of Starlette's plain-text "Internal Server Error". It is still logged.
-        logging.getLogger(__name__).error("Unhandled error", exc_info=exc)
+        # of Starlette's plain-text "Internal Server Error". Starlette re-raises it after this
+        # answer, so the server log keeps the traceback.
         return JSONResponse(status_code=500, content={"detail": "internal_error"})
 
     @app.get("/api/health")

@@ -171,3 +171,34 @@ test('suggestions stop counting and applying once the user edits the text by han
   await expect(panel(page)).toContainText('The text changed since these suggestions. Ask again.')
   await expect(page.locator('[data-task-input]')).toHaveValue('Please write a summary of the report.')
 })
+
+test('the Coach panel can be used with the keyboard alone and announces its results (C07)', async ({ page }) => {
+  await signUp(page)
+  await analyse(page, VAGUE)
+  await closePanel(page)
+  await bubble(page).focus()
+  await page.keyboard.press('Enter')
+  await expect(panel(page)).toBeVisible()
+  // Opening moves focus into the panel.
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))).toBe(true)
+  await panel(page).getByRole('button', { name: 'Get suggestions' }).focus()
+  await page.keyboard.press('Enter')
+  // The suggestions take focus (the button that asked is disabled while asking) and are announced.
+  await expect(panel(page).locator('[data-coach-status]')).toHaveText(/suggestions? ready/)
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('.coach-card'))).toBe(true)
+  await page.keyboard.press('Tab')
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))).toBe(true)
+  // Escape closes the panel and gives focus back to the bubble.
+  await page.keyboard.press('Escape')
+  await expect(panel(page)).toBeHidden()
+  await expect(bubble(page)).toBeFocused()
+})
+
+test('the message box shows keyboard focus (C08)', async ({ page }) => {
+  await signUp(page)
+  await page.locator('[data-chat-input]').focus()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Tab')
+  const outline = await page.locator('.composer').first().evaluate(element => getComputedStyle(element).outlineStyle)
+  expect(outline).toBe('solid')
+})

@@ -159,6 +159,32 @@ export function PromptCoachBubble({ analysis, analysisId, task, disabled, onTask
     setPlace({ below: !fitsAbove, maxHeight: Math.max(220, Math.min(520, fitsAbove ? above : below)) })
   }, [open, view])
 
+  // C07: keyboard and screen-reader users follow the panel. Opening it moves focus into it,
+  // new suggestions take focus (the button that asked is disabled while asking, which used to
+  // drop focus to the page), and closing it gives focus back to the bubble.
+  const panel = useRef<HTMLDivElement>(null)
+  const wasOpen = useRef(false)
+  const focusIn = (selector: string) => requestAnimationFrame(() => {
+    const target = panel.current?.querySelector<HTMLElement>(selector) ?? panel.current
+    target?.focus()
+  })
+  useEffect(() => {
+    if (open && !wasOpen.current) focusIn('.coach-body button, .coach-body textarea, .coach-foot button:not(:disabled)')
+    // Only when focus was inside the panel (it falls to the page as the panel goes); a click on
+    // another field keeps its focus.
+    if (!open && wasOpen.current && (!document.activeElement || document.activeElement === document.body)) bubbleRef.current?.focus()
+    wasOpen.current = open
+  }, [open])
+  useEffect(() => {
+    if (open && result) focusIn('.coach-card textarea, .coach-card button, .coach-foot button:not(:disabled)')
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- move focus only when the result changes
+  }, [result])
+  const announcement = busy ? 'Asking the Prompt Coach…'
+    : error ? error
+    : result?.status === 'nothing_to_improve' ? 'Nothing to improve.'
+    : result ? `${result.suggestions.length} ${result.suggestions.length === 1 ? 'suggestion' : 'suggestions'} ready.`
+    : ''
+
   // A floating panel: Escape or a click anywhere outside it (and outside the bubble) closes it.
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -253,7 +279,8 @@ export function PromptCoachBubble({ analysis, analysisId, task, disabled, onTask
       </button>
       </div>
       {open && (
-        <div className={place.below ? 'coach-panel below' : 'coach-panel'} role="dialog" aria-label="Prompt Coach" style={{ maxHeight: place.maxHeight }}>
+        <div ref={panel} tabIndex={-1} className={place.below ? 'coach-panel below' : 'coach-panel'} role="dialog" aria-label="Prompt Coach" style={{ maxHeight: place.maxHeight }}>
+          <p className="sr-only" role="status" aria-live="polite" data-coach-status="">{announcement}</p>
           {view === 'rewrite' && result?.rewrite ? (
             <>
               <div className="coach-head"><div><b>Suggested rewrite</b><small>Green is added, red removed, yellow is for you to fill in</small></div>

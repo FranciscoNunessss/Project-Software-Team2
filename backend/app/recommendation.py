@@ -262,11 +262,17 @@ def explain(needs: TaskNeeds, chosen: Evaluated, ordered: list[Evaluated]) -> st
             f"upper estimate ({wanted}): the recommendation is provisional."
         )
     else:
+        # C02: a user with no stronger model can do nothing with "falls short"; say it is the
+        # best available and what helps, with the levels kept for whoever wants them.
         text = (
-            f"None of your models covers this task. {chosen.card.name} falls short in the "
-            f"fewest needs: {_levels(chosen, chosen.shortfalls)} against "
-            + ", ".join(f"{name} {needs.needs[name].estimated}" for name in chosen.shortfalls)
-            + "."
+            f"{chosen.card.name} is the best of the models available to you for this task, "
+            "but it may struggle with "
+            + ", ".join(
+                f"{name} (the task needs {needs.needs[name].estimated}, "
+                f"the model has {chosen.card.level(name)})"
+                for name in chosen.shortfalls
+            )
+            + ". Adding the details asked above, or splitting the task, makes it easier."
         )
     cheaper = [item for item in ordered if item is not chosen and _price(item) < _price(chosen)]
     if cheaper:
@@ -401,9 +407,10 @@ def recommend(
         chosen, provisional = fallback(eligible)
         if chosen.status == "short":
             notes.append(
-                "None of your models covers "
+                "No model available to you fully covers "
                 + ", ".join(f"{name} {needs.needs[name].estimated}" for name in chosen.shortfalls)
-                + ": add a more capable model or split the task."
+                + ". Add the details asked above or split the task; if you have your own API "
+                "key, a stronger model can be added in LLM config."
             )
     if chosen.status != "covers":
         provisional = True

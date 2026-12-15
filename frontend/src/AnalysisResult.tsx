@@ -84,7 +84,7 @@ export function ProfileCard({ analysis }: { analysis: Analysis }) {
       </div>
       <p className="confidence-note">{analysis.profile.explanation}</p>
       <div className="profile-row">
-        <strong>Required modalities</strong>
+        <strong>Required modalities</strong>{' '}
         <span>{analysis.profile.modality.required?.join(', ') ?? 'Not determined'}</span>
         <p className="muted">Confidence: {analysis.profile.modality.confidence}</p>
         <p className="muted">{analysis.profile.modality.evidence}</p>
@@ -139,6 +139,14 @@ function shortText(candidate: Candidate) {
   return STATUS_LABELS[candidate.status ?? 'short']
 }
 
+/** C03: one plain sentence first, for people who do not read levels. */
+function summary(best: Candidate): string {
+  const needs = (best.shortfalls ?? []).map(need => NEED_LABELS[need].toLowerCase())
+  if (best.status === 'covers') return `${best.name} can handle everything this task needs, and it is the cheapest of your models that can.`
+  if (best.status === 'covers_as_described') return `${best.name} fits this task as you wrote it. Answering the questions above makes the recommendation surer.`
+  return `${best.name} is the best of your models for this task${needs.length ? `, but it may struggle with ${needs.join(', ')}` : ''}. Answering the questions above, or splitting the task, helps.`
+}
+
 /** The recommended model, how it covers each need of the task, and the alternatives (ADR-014). */
 function UseButton({ use }: { use?: UseRecommended }) {
   if (!use) return null
@@ -158,8 +166,9 @@ export function ModelRecommendationCard({ analysis, useRecommended }: { analysis
           <h2>{best.name}</h2>
           <p className="muted">{[best.label && best.label !== best.name ? best.label : null, costText(best)].filter(Boolean).join(' · ')}</p>
         </div>
-        <span className={`status-pill status-${best.status}`}>{STATUS_LABELS[best.status ?? 'short']}</span>
+        <span className={`status-pill status-${best.status === 'short' ? 'best' : best.status}`} data-status-pill="">{best.status === 'short' ? 'Best available for you' : STATUS_LABELS[best.status ?? 'short']}</span>
       </div>
+      <p className="recommendation-summary" data-recommendation-summary="">{summary(best)}</p>
       <UseButton use={useRecommended} />
       {coverage.length > 0 && (
         <table className="coverage-table">
@@ -171,15 +180,22 @@ export function ModelRecommendationCard({ analysis, useRecommended }: { analysis
                 <th scope="row">{NEED_LABELS[entry.need]}</th>
                 <td>{needText(entry)}</td>
                 <td>{entry.capability ?? 'n/a'}{entry.provisional && <span className="provisional-mark" title="Not reviewed by the team yet"> *</span>}</td>
-                <td>{entry.state === 'covers' ? 'Yes' : entry.state === 'covers_as_described' ? 'As described' : 'No'}</td>
+                <td>{entry.state === 'covers' ? 'Yes' : entry.state === 'covers_as_described' ? 'As described' : 'Not fully'}</td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
-      {coverage.some(entry => entry.provisional) && <p className="muted">{best.illustrative ? '* Illustrative level of a demo model, not a real measurement.' : '* Level from public benchmarks or the automatic measurement, not reviewed by the team yet.'}</p>}
-      {best.levels_from && <p className="muted" data-levels-from="">Levels from: {best.levels_from}</p>}
-      {analysis.assessment_model && <p className="muted" data-assessed-by="">Task assessed by {analysis.assessment_model} (the project's assessor; your chat model answers)</p>}
+      {(coverage.some(entry => entry.provisional) || best.levels_from || analysis.assessment_model) && (
+        // C03: one collapsed note instead of several disclaimers in a row.
+        <details className="about-levels" data-about-levels="">
+          <summary>About these levels</summary>
+          <p className="muted">Levels go from 1 (low) to 3 (high). The task levels are an estimate from your message; the model levels come from public benchmarks or our own measurements.</p>
+          {coverage.some(entry => entry.provisional) && <p className="muted">{best.illustrative ? '* Illustrative level of a demo model, not a real measurement.' : '* Level from public benchmarks or the automatic measurement, not reviewed by the team yet.'}</p>}
+          {best.levels_from && <p className="muted" data-levels-from="">Levels from: {best.levels_from}</p>}
+          {analysis.assessment_model && <p className="muted" data-assessed-by="">Task assessed by {analysis.assessment_model} (the project's assessor; your chat model answers)</p>}
+        </details>
+      )}
       {(analysis.notes ?? []).length > 0 && (
         <ul className="recommendation-notes">{(analysis.notes ?? []).map(note => <li key={note}>{note}</li>)}</ul>
       )}

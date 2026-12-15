@@ -91,6 +91,7 @@ export function ChatScreen({ onConfigureModels, initialChatId, onNotAChat, title
   const retries = useRef(new Map<string, number>())
   const [pending, setPending] = useState<OpenTask | null>(carriedTask ?? null)
   const [savingOutcome, setSavingOutcome] = useState(false)
+  const [outcomeNote, setOutcomeNote] = useState('')
   const current = openTask(messages)
   // Report the open task (if it has an answer) and the unanswered question, for App to carry.
   const answered = current?.answers.filter(item => item.status === 'complete').length ?? 0
@@ -119,6 +120,8 @@ export function ChatScreen({ onConfigureModels, initialChatId, onNotAChat, title
     setMessages(items => items.map(item => item.analysis_id === task.analysisId && item.role === 'user' ? { ...item, outcome } : item))
     setPending(item => item?.analysisId === task.analysisId ? null : item)
     setSavingOutcome(false); notifyProgressChange()
+    // C04: say that the answer was kept and where it can be changed.
+    setOutcomeNote(`Saved: ${OUTCOME_LABELS[outcome]}. You can change it in My progress.`)
   }
 
   const refreshList = onChatsChanged
@@ -350,7 +353,7 @@ export function ChatScreen({ onConfigureModels, initialChatId, onNotAChat, title
     let id: string
     try { id = await ensureChat() } catch { setError('Could not create a chat.'); return }
     const analysisId = analysis?.id
-    setDraft(''); setDraftAnalysis(null)
+    setDraft(''); setDraftAnalysis(null); setOutcomeNote('')
     const question: ChatMessage = { ...placeholder('draft-question'), role: 'user', content, analysis_id: analysisId ?? null, completeness: analysis?.completeness ?? null }
     await run(id, `chats/${id}/messages`, { content, ...target, analysis_id: analysisId }, [...messages, question, placeholder('draft-answer')], content)
     if (analysedNow && !analysis) setError(current => current || 'The analysis failed, so this message was sent without one.')
@@ -399,6 +402,7 @@ export function ChatScreen({ onConfigureModels, initialChatId, onNotAChat, title
           {current && !busy && pending?.analysisId !== current.analysisId && current.answers.some(item => item.status === 'complete') && (
             <div className="chat-message theirs"><SolvedButton models={modelsLine(current)} disabled={savingOutcome} onAnswer={outcome => answerOutcome(current, outcome)} /></div>
           )}
+          {outcomeNote && <p className="chat-message theirs muted" role="status" data-outcome-saved="">{outcomeNote}</p>}
           <div ref={end} />
         </div>
         {(error || listError) && <p className="error-banner" role="alert">{error || listError}</p>}
@@ -475,6 +479,10 @@ function openTask(messages: ChatMessage[]): OpenTask | null {
 function titleFrom(text: string) {
   const line = text.split(/\s+/).join(' ')
   return line.length <= 60 ? line : `${line.slice(0, 59).trimEnd()}…`
+}
+
+const OUTCOME_LABELS: Record<TaskOutcome, string> = {
+  resolved: 'solved', resolved_with_refinement: 'solved after refining', not_resolved: 'not solved', skipped: 'skipped',
 }
 
 function placeholder(id: string): ChatMessage {

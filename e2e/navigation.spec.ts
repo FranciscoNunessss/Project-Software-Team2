@@ -100,3 +100,15 @@ test('signing out clears every preserved page before another account signs in', 
   await navigate(page, 'Profile')
   await expect(page.getByLabel('Your preferences', { exact: true })).toHaveValue('')
 })
+
+test('a first visit explains AdaptAI; "Welcome back" is only for people who signed in before (C05)', async ({ page }) => {
+  await page.goto('/')
+  await page.evaluate(() => window.localStorage.removeItem('adaptai-returning'))
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Pick the right AI model for each task.' })).toBeVisible()
+  await expect(page.locator('[data-auth-description]')).toContainText('recommends one of your models')
+  await expect(page.getByRole('button', { name: 'Create an account', exact: true })).toBeVisible()
+  await signUp(page)
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Welcome back.' })).toBeVisible()
+})

@@ -5,18 +5,19 @@ import './TaskOutcome.css'
 // Feedback per task (ADR-014): asked once per task, at the end, never per answer. Since the
 // revision of 24 Nov 2026 the answer can be changed later in My progress (FeedbackInbox).
 
-/** A quiet "Task solved" under the answers of the open task. */
+/**
+ * C04: under the answers of the open task, ask plainly whether it solved the task. The old
+ * "✓ Task solved" link read like a status and had no "No". "No" is saved at once (C37); the
+ * reason can be added later in My progress.
+ */
 export function SolvedButton({ models, disabled, onAnswer }: { models?: string; disabled: boolean; onAnswer: (outcome: TaskOutcome) => void }) {
-  const [asking, setAsking] = useState(false)
-  if (!asking) {
-    return <button type="button" className="chat-link task-solved" onClick={() => setAsking(true)} disabled={disabled} data-task-solved="">✓ Task solved</button>
-  }
   return (
-    <div className="task-refine" role="group" aria-label="Did you need to refine it?" data-task-refine="">
-      {models && <span className="task-models" data-task-models="">{models}.</span>}
-      <span>Did you need to refine it?</span>
-      <button type="button" className="chat-link" disabled={disabled} onClick={() => onAnswer('resolved_with_refinement')}>Yes</button>
-      <button type="button" className="chat-link" disabled={disabled} onClick={() => onAnswer('resolved')}>No</button>
+    <div className="task-solved-question" role="group" aria-label="Did this solve your task?" data-task-solved="">
+      <span className="task-solved-label">Did this solve your task?</span>
+      <button type="button" className="chip" disabled={disabled} onClick={() => onAnswer('resolved')}>Yes</button>
+      <button type="button" className="chip" disabled={disabled} onClick={() => onAnswer('resolved_with_refinement')}>Yes, after refining</button>
+      <button type="button" className="chip" disabled={disabled} onClick={() => onAnswer('not_resolved')}>No</button>
+      {models && <span className="task-models muted" data-task-models="">{models}.</span>}
     </div>
   )
 }

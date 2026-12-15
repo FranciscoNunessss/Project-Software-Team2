@@ -41,6 +41,11 @@
 .status-covers { background: var(--status-ok-bg); color: var(--status-ok-ink); border-color: var(--status-ok-line); }
 .status-covers_as_described { background: var(--status-warn-bg); color: var(--status-warn-ink); border-color: var(--status-warn-line); }
 .status-short { background: var(--status-bad-bg); color: var(--status-bad-ink); border-color: var(--status-bad-line); }
+/* C02: the best model the user has, even if it does not cover every need: not an error. */
+.status-best { background: var(--status-warn-bg); color: var(--status-warn-ink); border-color: var(--status-warn-line); }
+.recommendation-summary { margin: 8px 0; font-size: 14px; line-height: 1.45; }
+.about-levels, .technical-details { margin-top: 8px; }
+.about-levels summary, .technical-details summary { cursor: pointer; font-size: 12.5px; color: var(--color-muted, inherit); }
 .coverage-table { width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 6px; }
 .coverage-table th, .coverage-table td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--color-line); }
 .coverage-table thead th { color: var(--color-muted); font-weight: 500; font-size: 10px; }

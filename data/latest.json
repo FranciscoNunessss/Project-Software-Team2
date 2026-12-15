@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-15T10:19:17.994Z",
+  "generatedAt": "2026-12-15T13:04:51.215Z",
   "date": "2026-12-15",
   "repo": "FranciscoNunessss/Project-Software-Team2",
   "branch": "develop",
@@ -88,7 +88,7 @@
         "O2",
         "O3"
       ],
-      "progress": 60.4,
+      "progress": 60.2,
       "status": "behind",
       "keyResultIds": [
         "KR3.1",
@@ -385,7 +385,7 @@
       "unit": "% disclosed",
       "direction": "higher",
       "baseline": 0,
-      "current": 95.6,
+      "current": 95.7,
       "target": 100,
       "dueMilestone": "Final Delivery",
       "dueWeek": 15,
@@ -396,10 +396,10 @@
           "target": 100
         }
       ],
-      "progress": 95.6,
+      "progress": 95.7,
       "expected": 100,
       "status": "on-track",
-      "note": "87 of 91 pull requests merged since week 7 disclose AI use (AI co-author trailer, or the description names the tool or says none was used).",
+      "note": "88 of 92 pull requests merged since week 7 disclose AI use (AI co-author trailer, or the description names the tool or says none was used).",
       "updated": "2026-12-15",
       "source": "auto",
       "evidence": [
@@ -487,7 +487,7 @@
       "unit": "% of pull requests",
       "direction": "higher",
       "baseline": 0,
-      "current": 52.4,
+      "current": 51.6,
       "target": 100,
       "dueMilestone": "Final Delivery",
       "dueWeek": 15,
@@ -498,10 +498,10 @@
           "target": 100
         }
       ],
-      "progress": 52.4,
+      "progress": 51.6,
       "expected": 100,
       "status": "behind",
-      "note": "33 of 63 AI-assisted pull requests merged since week 11 have at least one written finding by someone other than the author (50 findings in all; bots and \"LGTM\" do not count).",
+      "note": "33 of 64 AI-assisted pull requests merged since week 11 have at least one written finding by someone other than the author (50 findings in all; bots and \"LGTM\" do not count).",
       "updated": "2026-12-15",
       "source": "auto",
       "evidence": [
@@ -509,6 +509,12 @@
           "kind": "pr",
           "title": "#141 docs(privacy): raise the Privacy Policy to 1.2 (chat retention, browser storage)",
           "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/141",
+          "meta": "no written finding by a reviewer"
+        },
+        {
+          "kind": "pr",
+          "title": "#140 fix(ux): small interface fixes from the persona runs (C15, C31, C36, C40, C42)",
+          "url": "https://github.com/FranciscoNunessss/Project-Software-Team2/pull/140",
           "meta": "no written finding by a reviewer"
         },
         {
@@ -698,7 +704,7 @@
         "checked": 0
       },
       "completion": 100,
-      "lastModified": "2026-12-14T14:51:45Z",
+      "lastModified": "2026-12-15T13:02:17Z",
       "stale": false
     },
     {

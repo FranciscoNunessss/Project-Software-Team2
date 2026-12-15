@@ -266,7 +266,9 @@ export function PromptCoachBubble({ analysis, analysisId, task, disabled, onTask
   }
   const analyseAgain = () => { setOpen(false); onAnalyse() }
 
-  if (enabled === null) return <div className="coach"><div className="coach-field">{children}</div></div>
+  // C16: switched off in Profile, the bubble only appears when a quick check (personal data)
+  // has something to say.
+  if (enabled === null || (enabled === false && !open && !(task.trim() && checks.length > 0))) return <div className="coach"><div className="coach-field">{children}</div></div>
   const label = pending ? `Prompt Coach: ${pending} ${pending === 1 ? 'suggestion' : 'suggestions'}` : 'Prompt Coach'
 
   return (

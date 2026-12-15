@@ -103,7 +103,8 @@ test('without the Prompt Coach module only quick checks run', async ({ page }) =
   await page.locator('.composer-meta').click() // A click outside closes the floating panel.
   await expect(panel(page)).toBeHidden()
   await analyse(page, VAGUE)
-  await expect(bubble(page)).toHaveText('✦') // No count from the analysis when the Coach is off.
+  // C16: off, and with no quick check to show, the bubble is not shown at all.
+  await expect(bubble(page)).toHaveCount(0)
   expect(coachBodies).toHaveLength(0)
 })
 
@@ -120,13 +121,14 @@ test('each user switches the Prompt Coach on or off in Profile', async ({ page }
 
   await goTo(page, 'Assistant')
   await page.locator('[data-task-input]').fill('aegwe')
-  await expect(bubble(page)).toHaveText('✦') // No count, not even for quick checks: the Coach is off.
-  await analyse(page, VAGUE)
-  await expect(bubble(page)).toHaveText('✦')
-  await expect(page.getByRole('button', { name: 'Improve with Prompt Coach' })).toHaveCount(0)
-  await closePanel(page)
+  await expect(bubble(page)).toHaveText('✦') // A quick check (very short text) shows the bubble, with no count.
   await bubble(page).click()
   await expect(panel(page)).toContainText('You can switch it on in Profile')
+  await page.keyboard.press('Escape')
+  await analyse(page, VAGUE)
+  await expect(bubble(page)).toHaveCount(0) // C16: nothing to show, so no bubble.
+  await expect(page.getByRole('button', { name: 'Improve with Prompt Coach' })).toHaveCount(0)
+  await closePanel(page)
   await expect(panel(page).getByRole('button', { name: 'Get suggestions' })).toHaveCount(0)
   expect(coachBodies).toHaveLength(0)
 
@@ -201,4 +203,19 @@ test('the message box shows keyboard focus (C08)', async ({ page }) => {
   await page.keyboard.press('Tab')
   const outline = await page.locator('.composer').first().evaluate(element => getComputedStyle(element).outlineStyle)
   expect(outline).toBe('solid')
+})
+
+test('the model menu has a matching name and moves with the arrow keys (C46)', async ({ page }) => {
+  await signUp(page)
+  const trigger = page.getByRole('button', { name: /^Model / })
+  await expect(trigger).toHaveAccessibleName(/^Model Auto/)
+  await trigger.click()
+  const menu = page.getByRole('dialog', { name: 'Choose chat model' })
+  await expect(menu).toBeVisible()
+  const options = menu.locator('.model-picker-option:not(:disabled)')
+  await expect(options.first()).toBeFocused() // Opening focuses the chosen model (Auto).
+  await page.keyboard.press('ArrowDown')
+  await expect(options.nth(1)).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await expect(options.first()).toBeFocused()
 })

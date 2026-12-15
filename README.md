@@ -463,7 +463,8 @@ changes. Selecting it opens a floating panel above the bubble that names where t
 would be sent, asks the Coach only on click (edits, questions or a rewrite shown as a
 diff), changes the task only on click, and offers **Analyse again** to see what changed.
 With the user's switch off the bubble runs quick local checks only (very short text,
-emails, phone numbers) and sends nothing. The switch itself is `PromptCoachToggle.tsx`
+emails, phone numbers) and sends nothing; it is shown only while one of those checks has
+something to say. The switch itself is `PromptCoachToggle.tsx`
 in Profile.
 
 Tests of the module carry the `prompt_coach` pytest marker. CI runs the backend suite and

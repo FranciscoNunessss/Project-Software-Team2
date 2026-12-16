@@ -472,6 +472,12 @@ def build_coach_graph(
             if exc.status_code in (404, 409):
                 raise HTTPException(409, "model_configuration_changed") from None
             raise
+        analysed_with = result.get("assessment_model")
+        if provider == "openrouter" and analysed_with:
+            # The analysis may have used a model picked for that one request (ADR-014), which the
+            # saved configuration does not hold: the Coach asks that same model.
+            settings = settings.model_copy(update={"openrouter_model": analysed_with})
+            model = analysed_with
         if (
             resolved_id != configuration_id
             or provider != stored_provider

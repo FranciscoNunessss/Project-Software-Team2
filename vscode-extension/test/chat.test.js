@@ -270,7 +270,7 @@ test('/analyse runs inside the chat session, shows the result, and a later messa
     const out = sink()
     await chat.analyse('Compare two API designs', out, live())
     assert.match(out.out.text, /^# AdaptAI · Groq · llama-test/)
-    assert.deepEqual(out.out.buttons.map(item => item.title), ['Task solved?', 'Use this model in the chat', 'Send it to the chat'])
+    assert.deepEqual(out.out.buttons.map(item => item.title), ['Did this solve your task?', 'Use this model in the chat', 'Send it to the chat'])
     assert.deepEqual(out.out.buttons[0].arguments, ['a1'])
     const [analyze] = server.hits.filter(hit => hit.url === '/api/analyze').map(hit => JSON.parse(hit.body))
     assert.equal(analyze.session_id, 'chat-1', 'the analysis belongs to the chat, as in the app')
@@ -414,4 +414,33 @@ test('with an OpenRouter chat model and no assessor, the analysis uses a model o
   } finally {
     await server.close()
   }
+})
+
+const IAEDU = { id: 'server:iaedu', provider: 'iaedu', label: 'IAedu', model: 'gpt-5.5', source: 'server', external: true }
+
+test('iae_01 choosing IAedu shows the latency and credit notice before the message leaves', async () => {
+  reset()
+  config.chatModel = 'server:iaedu'
+  const asked = []
+  ui.warning = (message, _o, buttons) => (asked.push(message), buttons[0])
+  const { server, chat, state } = await backendStub({ options: { ...OPTIONS, options: [...OPTIONS.options, IAEDU] } })
+  const progress = []
+  await chat.send('Hello', { markdown: () => {}, progress: text => progress.push(text) }, live())
+  assert.match(asked[0], /may respond more slowly than Groq.*limited credits/)
+  assert.ok(progress.some(text => /limited credits/.test(text)), 'shown also when the confirmation is off')
+  assert.equal(state.messages[0].body.configuration_id, 'server:iaedu')
+  await server.close()
+})
+
+test('iae_02 IAedu is never picked by itself and never analyses a task', async () => {
+  reset()
+  const only = { ...OPTIONS, assessment: null, auto_configuration_id: null, options: [IAEDU, ...OPTIONS.options] }
+  const { server, chat, analyser, state } = await backendStub({ options: only })
+  await chat.send('Hello', { markdown: () => {}, progress: () => {} }, live())
+  assert.ok(state.messages[0], 'a message was sent with another model')
+  assert.notEqual(state.messages[0].body.configuration_id, 'server:iaedu')
+  config.chatModel = 'server:iaedu'
+  assert.notEqual(analyser.chatModel(only)?.provider, 'iaedu')
+  assert.equal(require('../dist/core.js').canAssess('iaedu'), false)
+  await server.close()
 })

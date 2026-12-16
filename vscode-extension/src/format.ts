@@ -28,6 +28,19 @@ const STATE: Record<CoverageState, string> = {
   short: 'Falls short',
 }
 
+/** One plain sentence first, for people who do not read levels (the web app's words). */
+export function plainSummary(analysis: Analysis): string {
+  const best = analysis.recommendation
+  const name = modelName(best)
+  const needs = (best.shortfalls ?? []).map(need => (NEED_LABEL[need as Need] ?? need).toLowerCase())
+  if (best.status === 'covers') return `${name} can handle everything this task needs, and it is the cheapest of your models that can.`
+  if (best.status === 'covers_as_described') return `${name} fits this task as you wrote it. Answering the questions above makes the recommendation surer.`
+  return `${name} is the best of your models for this task${needs.length ? `, but it may struggle with ${needs.join(', ')}` : ''}. Answering the questions above, or splitting the task, helps.`
+}
+
+/** How the recommended model stands: "Falls short" is kept for the alternatives only. */
+const bestState = (state: CoverageState): string => (state === 'short' ? 'Best available for you' : STATE[state])
+
 /** Table cells and inline text cannot hold a pipe or a line break. */
 const cell = (value: unknown): string => String(value ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ')
 
@@ -46,7 +59,7 @@ const legacyTier = (candidate: Candidate): string | undefined => (candidate.capa
 
 function coverageTable(coverage: Coverage[]): string {
   if (!coverage.length) return ''
-  const rows = coverage.map(item => `| ${NEED_LABEL[item.need] ?? item.need} | ${level(item.estimated)}${item.top !== item.estimated ? ` to ${level(item.top)}` : ''} | ${level(item.capability)} | ${STATE[item.state]}${item.provisional ? ' (provisional level)' : ''} |`)
+  const rows = coverage.map(item => `| ${NEED_LABEL[item.need] ?? item.need} | ${level(item.estimated)}${item.top !== item.estimated ? ` to ${level(item.top)}` : ''} | ${level(item.capability)} | ${item.state === 'short' ? 'Not fully' : STATE[item.state]}${item.provisional ? ' (provisional level)' : ''} |`)
   return ['| Need | Task needs | Model level | Result |', '| --- | --- | --- | --- |', ...rows].join('\n')
 }
 
@@ -157,10 +170,10 @@ export function renderAnalysis(analysis: Analysis, extra: { task?: string; sourc
   if (analysis.mode === 'demonstration') out.push('> **Demonstration mode.** No model assessed this task; the profile below is a fixed example.', '')
   if (analysis.recommendation_provisional) out.push('> **Provisional.** Some needs are undetermined or the evidence is weak, so the recommendation may change once the task is clearer.', '')
   out.push('## Recommended model', '')
-  out.push(`**${modelName(model)}**${model.status ? ` · ${STATE[model.status]}` : ''}`, '')
+  out.push(`**${modelName(model)}**${model.status ? ` · ${bestState(model.status)}` : ''}`, '')
+  if (model.status) out.push(plainSummary(analysis), '')
   const facts = [price(model), model.levels_from ? `levels from ${model.levels_from}` : '', model.calibrated ? 'calibrated by the team' : 'not calibrated', model.illustrative ? 'illustrative catalogue entry, not a real model' : ''].filter(Boolean)
   out.push(facts.join(' · '), '')
-  if (model.shortfalls?.length) out.push(`Falls short on: ${model.shortfalls.join(', ')}.`, '')
   const coverage = coverageTable(model.coverage ?? [])
   if (coverage) out.push(coverage, '')
   out.push('## Why', '', analysis.rationale, '')

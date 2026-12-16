@@ -151,6 +151,14 @@ function figureTiles(data: GroupDashboard, totals: Figures): Tile[] {
   return tiles
 }
 
+/** `until` is the Monday of the open week, so the closed weeks end the day before. */
+function lastClosedDay(until: string): string {
+  const day = new Date(`${until}T00:00:00Z`)
+  if (Number.isNaN(day.getTime())) return until
+  day.setUTCDate(day.getUTCDate() - 1)
+  return day.toISOString().slice(0, 10)
+}
+
 const goalProgress = (goal: Goal) => (goal.enough_members ? `${goal.met} of ${goal.tasks} tasks this week met it.` : 'Progress appears once at least 5 members have tasks this week.')
 const goalText = (code: string) => GOAL_TEXT[code] ?? code
 
@@ -162,7 +170,7 @@ function learningPanel(data: GroupLearning, goal: TeamGoal): TeamLearningPanel {
   const any = items.some(entry => entry.item)
   const trend = (now: number, before: number | null) => (before === null ? '—' : now > before ? '↑ up' : now < before ? '↓ down' : '→ same')
   return {
-    lead: `Closed weeks up to ${data.until}. Each number needs at least ${data.min_group_size} people behind it.`,
+    lead: `Closed weeks up to ${lastClosedDay(data.until)}. Each number needs at least ${data.min_group_size} people behind it.`,
     axes: any ? items.map(({ name, item }) => ({ name, level: item?.median ?? 0, word: levelName(item?.median) ?? 'Not enough members' })) : null,
     radarNote: any ? '' : `Not assessed yet: fewer than ${data.min_group_size} members have a level on any dimension.`,
     rows: any
@@ -254,7 +262,7 @@ function mirror(answer: Answer<MemberView>, consented: boolean): NonNullable<Tea
     error: '',
     summary: `${data.tasks} counted task${data.tasks === 1 ? '' : 's'} · level ${levelName(data.overall_level) ?? 'not available yet'}`,
     axes: items.some(entry => entry.item?.level) ? items.map(({ name, item }) => ({ name, level: item?.level ?? 0, word: levelName(item?.level) ?? '—' })) : null,
-    rows: items.map(({ name, item }) => ({ name, level: levelName(item?.level) ?? '—', basis: item?.tasks ? `${item.tasks} tasks` : '—' })),
+    rows: items.map(({ name, item }) => ({ name, level: levelName(item?.level) ?? '—', basis: item?.tasks ? `${item.tasks} ${item.tasks === 1 ? 'task' : 'tasks'}` : '—' })),
     patterns: data.patterns.map(p => `${p.kind === 'improve' ? 'To work on: ' : 'Going well: '}${memberPattern(p)}`),
   }
 }

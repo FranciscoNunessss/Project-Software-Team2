@@ -22,7 +22,7 @@ const DASHBOARD = {
   weeks: [{ week: '2026-11-16', open: false, enough_members: true, ...TOTALS, est_cost_eur: 12.5 }, { week: '2026-11-23', open: true, enough_members: false }],
 }
 const LEARNING = {
-  min_group_size: 5, until: '2026-11-22', enough_members: true,
+  min_group_size: 5, until: '2026-11-23', enough_members: true,
   dimensions: {
     objective: { enough: true, median: 3, previous: 2, distribution: [0, 1, 4, 1] },
     context: { enough: false },

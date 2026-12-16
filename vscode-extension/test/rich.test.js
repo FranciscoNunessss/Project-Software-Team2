@@ -14,9 +14,9 @@ test('the recommended model card says what the web card says', () => {
   assert.equal(rich.heading, 'Provisional recommendation')
   assert.equal(rich.name, 'gemma4-12b-qat-uncensored-hauhaucs-balanced')
   assert.equal(rich.sub, 'LM Studio · gemma4-12b-qat-uncensored-hauhaucs-balanced · Low cost · local')
-  assert.equal(rich.statusText, 'Falls short')
+  assert.equal(rich.statusText, 'Best available for you')
   assert.deepEqual(rich.coverage.map(c => [c.need, c.task, c.level, c.covers]), [
-    ['Reasoning', '3', 1, 'No'],
+    ['Reasoning', '3', 1, 'Not fully'],
     ['Context', '2', 2, 'Yes'],
     ['Domain knowledge', '2', 3, 'Yes'],
     ['Reliability', '2', 3, 'Yes'],

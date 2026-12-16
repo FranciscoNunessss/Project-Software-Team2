@@ -190,6 +190,11 @@ export function otherAssessors(options: LlmOptions, detail: string): LlmOption[]
     })
 }
 
+/** The same choices for the Prompt Coach, without the model that has just failed. */
+export function otherModels(options: LlmOptions, reason: string, failed: Pick<LlmOption, 'id' | 'model'>): LlmOption[] {
+  return otherAssessors(options, reason).filter(item => !(item.id === failed.id && item.model === failed.model))
+}
+
 /** The same request, sent to a model the user chose. */
 export function planWith(body: Record<string, unknown>, option: LlmOption): { body: Record<string, unknown>; via: LlmOption; manual: boolean } {
   const { expected_configuration_id, expected_provider, expected_model, ...rest } = body

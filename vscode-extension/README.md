@@ -101,6 +101,7 @@ When you **Apply** or **Dismiss** a Coach proposal shown as a diff, the extensio
 * The `@adaptai` participant needs VS Code's chat view; it was run through code and a real backend, not with a person typing in the view.
 * Text over 8000 characters is cut (the API limit) and the result says so.
 * The Groq free tier allows about two analyses a minute; the error says "rate limiting" and Retry works later.
+* When the model that analyses, or answers the Prompt Coach, is rate limited, out of credit, too slow or unavailable, the extension lists your own models (cheap ones for OpenRouter). The text goes to another model only if you pick it. The Coach part needs a backend that returns why it failed.
 * Not published to the Marketplace. Install the `.vsix`.
 
 ## Develop and test

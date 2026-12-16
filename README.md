@@ -456,6 +456,12 @@ file imports it, and `backend/tests/test_features.py` enforces that. `GET /api/f
 `GET`/`PUT /api/prompt-coach/settings` read and change the user's switch; with it off,
 `POST /api/prompt-coach` answers 403 `prompt_coach_disabled` without calling a model.
 
+`POST /api/prompt-coach` uses the model of the analysis. When that model cannot answer, the
+response carries the general suggestions and `fallback_reason` (an error code such as
+`provider_rate_limit`). The request may then name one of the user's own configurations
+(`configuration_id`, and `model` for OpenRouter only); an external one still needs consent.
+The VS Code extension offers this choice; the web app does not.
+
 In the Assistant, a bubble on the task field (`PromptCoachBubble.tsx`) is the Coach's
 entry point. After an analysis it shows how many dimensions were left uncertain, using
 the same priority as the backend and no model call; the count disappears when the text

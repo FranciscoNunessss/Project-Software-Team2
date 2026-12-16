@@ -159,6 +159,14 @@ suggestions, quotes, replacements, rewrite or open questions, whatever the memor
 conversation-saving settings are. If the user applies a suggestion and analyses again, that new
 task follows the ordinary rules above (stored as text only with "Save task text and AI responses").
 
+16 December 2026: another model for the Prompt Coach and the analysis
+
+When the model of the analysis cannot answer (rate limit, no credit, time limit, unavailable),
+the VS Code extension offers the user's own models. The text goes to the model the user picks,
+which may be a different provider from the one of the analysis, and only after that choice; an
+external provider still needs consent. Escape sends it nowhere else. What is stored does not
+change: nothing from the Coach, and an analysis follows the ordinary rules.
+
 1 November 2026: Prompt Coach switch per user
 
 The server flag `ADAPTAI_PROMPT_COACH_ENABLED` is gone. Each user switches the Prompt Coach on or

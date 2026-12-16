@@ -63,7 +63,7 @@ test('the analysis names the recommended model, its price, where its levels come
 
 test('coverage, needs, alternatives, notes, tips and questions are all there, as in the app', () => {
   const md = format.renderAnalysis(analysis())
-  assert.match(md, /\| Tools \| High \| Medium \| Falls short \|/)
+  assert.match(md, /\| Tools \| High \| Medium \| Not fully \|/)
   assert.match(md, /## What the task needs/)
   assert.match(md, /Not determined \(assumed Medium to High\)/)
   assert.match(md, /## Alternatives/)

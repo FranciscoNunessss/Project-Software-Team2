@@ -58,7 +58,7 @@ function followedSentence(o: NonNullable<ProgressData['outcomes']>): string {
   // A server without the sample counts: its rates, with the one count it gives.
   if (o.not_followed === undefined) return `Following the recommendation: solved ${percent(o.solved_rate_following)} of ${o.followed} tasks; not following it: ${percent(o.solved_rate_not_following)}.`
   const sampled = (hits: number, of: number, rate: number | null) =>
-    of === 0 ? 'no tasks yet' : of < (o.min_rate_tasks ?? 5) ? `${hits} of ${of} (too few for a rate)` : `${percent(rate)} (${hits} of ${of})`
+    of === 0 ? 'no tasks yet' : of < (o.min_rate_tasks ?? 5) ? `${hits} of ${of} (too few for a rate)` : `${percent(rate === null ? null : (100 * hits) / of)} (${hits} of ${of})`
   return `Solved when following the recommendation: ${sampled(o.solved_following ?? 0, o.followed, o.solved_rate_following)}; when not following it: ${sampled(o.solved_not_following ?? 0, o.not_followed, o.solved_rate_not_following)}.`
 }
 
@@ -72,7 +72,7 @@ export function renderProgress(data: ProgressData): string {
   const o = data.outcomes
   out.push('## Your solved tasks', '')
   if (o && o.tasks + o.skipped > 0) {
-    out.push(`${o.tasks} answered, ${o.skipped} skipped: ${o.resolved} solved · ${o.resolved_with_refinement} solved after refining · ${o.not_resolved} not solved (${o.described_poorly} because the task was described poorly).`)
+    out.push(`${o.tasks} answered, ${o.skipped} skipped: ${o.resolved} solved at once · ${o.resolved_with_refinement} solved after refining · ${o.resolved + o.resolved_with_refinement} solved in total · ${o.not_resolved} not solved (${o.described_poorly} because the task was described poorly).`)
     out.push('', `${followedSentence(o)}${o.mean_turns != null ? ` Mean turns per task: ${o.mean_turns}.` : ''}`, '')
     if (o.by_model.length) out.push('| Model used | Tasks | Solved |', '| --- | --- | --- |', ...o.by_model.map(item => `| ${(item.model ?? 'unknown').replace(/\|/g, '\\|')} | ${item.tasks} | ${item.solved} |`), '')
   } else out.push('No answers yet: after an analysis, say whether the model solved the task.', '')
@@ -94,6 +94,6 @@ export function renderProgress(data: ProgressData): string {
     for (const item of c.saved.suggestions) out.push(`- **${item.title}:** ${item.explanation} *Practice:* ${item.action}`)
     out.push('')
   } else out.push(c.generating ? 'Generating…' : c.automatic_enabled ? 'None yet: they appear after more analyses.' : 'Automatic suggestions are off. Switch them on in the AdaptAI Profile view.', '')
-  if (c?.error) out.push(`_Last attempt failed: ${c.error}_`, '')
+  if (c?.error && c.automatic_enabled !== false) out.push(`_Last attempt failed: ${c.error}_`, '')
   return out.join('\n') + '\n'
 }

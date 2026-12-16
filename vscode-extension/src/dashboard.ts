@@ -6,12 +6,12 @@ import type { ChatMessage, ChatService, ChatSummary } from './chat'
 import type { Analysis, Candidate, CoachMode, LlmOptions } from './api'
 import { CAPABILITIES, PROVIDERS, automaticText, checkIntro, checkResult, consentText, describeEvaluation, isExternal, type CatalogueModel, type Evaluation, type ModelCheck, type PersonalConfig } from './models'
 import { CONSENT, type ProgressReport, type Settings } from './profile'
-import { SERVER_TIMEOUT_MS, describeFailure, passageIn } from './core'
+import { IAEDU_CHAT_NOTICE, SERVER_TIMEOUT_MS, describeFailure, passageIn } from './core'
 import { buildMessage, splitMessage, type SelectionView } from './codemsg'
 import { describeSelection, readSelection } from './selection'
 import type { RelayAgent } from './relay'
 import { NOT_AWAKE_TEXT, WAKING_TEXT } from './core'
-import { assessedBy, modelName, price, qualityView, summaryLine } from './format'
+import { assessedBy, modelName, price, qualityView, summaryLine, plainSummary } from './format'
 import type { Result } from './analyse'
 import { beginTiming, markFirstData, markStartup } from './diagnostics'
 import { DIMENSION_LABELS, DISPUTE_REFUSALS, learningView, type Inbox, type Indicators, type Surface, type Unread, type WeeklyGoal, type Savings } from './learning'
@@ -33,6 +33,16 @@ const RESULT_ACTIONS = new Set(['adaptai.copySummary', 'adaptai.taskOutcome', 'a
 const TAB_TTL_MS = 15_000
 
 /** One short status per model for the picker: the rules of the web app's modelStatus.tsx. */
+const STATUS_HINTS: Record<string, string> = {
+  measured: 'AdaptAI measured this model with its own test tasks.',
+  public: 'Levels estimated from a public ranking of AI models; AdaptAI has not measured it yet.',
+  provisional: 'Levels estimated from published benchmarks or similar models; AdaptAI has not measured it yet.',
+  evaluating: 'AdaptAI is measuring this model now.',
+  consent: 'AdaptAI can measure this model once you allow it in LLM config.',
+  failed: 'AdaptAI could not measure this model; its levels are estimates.',
+  none: 'AdaptAI has no levels for this model yet.',
+}
+
 function statusOf(entry: Evaluation | undefined): { state: string; text: string } {
   const status = entry?.evaluation?.status
   if (status === 'queued' || status === 'running') return { state: 'evaluating', text: `Evaluating ${entry?.evaluation?.progress}/${entry?.evaluation?.total}` }
@@ -557,10 +567,51 @@ export class Dashboard implements vscode.WebviewViewProvider {
     await this.reload()
   }
 
+  /** The last analysed task of the chat that has an answer and no feedback yet. */
+  private openTask(messages: ChatMessage[]): { id: string; models: string } | undefined {
+    let index = -1
+    messages.forEach((item, position) => { if (item.role === 'user' && item.analysis_id) index = position })
+    const question = messages[index]
+    if (!question?.analysis_id || question.outcome) return undefined
+    const answers = messages.slice(index + 1).filter(item => item.role === 'assistant')
+    const used = [...answers].reverse().find(item => item.status === 'complete' && item.model)
+    if (!answers.some(item => item.status === 'complete')) return undefined
+    const models = new Set(answers.filter(item => item.model).map(item => item.model))
+    const best = question.recommended
+    const others = models.size > 1 ? ` (and ${models.size - 1} other)` : ''
+    let text = used ? `You used ${used.model}${others}` : 'Model used unknown'
+    if (used && best?.name && !best.illustrative && best.model === used.model) text = `You used the recommended model, ${best.name}${others}`
+    else if (best?.name) text += ` · Recommended: ${best.name}${best.illustrative ? ' (illustrative, not a real model)' : ''}`
+    return { id: question.analysis_id, models: text }
+  }
+
+  /** Saves the answer to the question under the chat, with what happened in the chat (no text). */
+  private async taskSolved(id: string, outcome: string): Promise<void> {
+    const chat = this.chat.current
+    if (!chat || !['resolved', 'resolved_with_refinement', 'not_resolved'].includes(outcome)) return
+    const saved = await this.act(async () => {
+      const detail = await this.backend.api<{ messages: ChatMessage[] }>(`/api/chats/${encodeURIComponent(chat)}`)
+      const start = detail.messages.findIndex(item => item.role === 'user' && item.analysis_id === id)
+      if (start < 0) return
+      const answers = detail.messages.slice(start + 1).filter(item => item.role === 'assistant')
+      const done = answers.filter(item => item.status === 'complete' && item.model)
+      const last = done[done.length - 1]
+      await this.backend.api(`/api/analyses/${encodeURIComponent(id)}/outcome`, 'PUT', {
+        outcome, reason: null, provider: last?.provider ?? null, model: last?.model ?? null,
+        turns: answers.filter(item => item.status === 'complete').length,
+        switched_model: new Set(done.map(item => `${item.provider}/${item.model}`)).size > 1,
+        stops: answers.filter(item => item.status === 'stopped').length,
+      })
+    }, `Saved: ${outcome === 'resolved' ? 'solved' : outcome === 'resolved_with_refinement' ? 'solved after refining' : 'not solved'}. You can change it in My progress on the web.`)
+    if (saved) this.onLearningChange?.()
+  }
+
   private conversation(chats: ChatSummary[], current: string | undefined, detail?: { messages: ChatMessage[] }): Record<string, unknown> {
     return {
-      chats: chats.map(item => ({ id: item.id, title: item.title, count: item.message_count, at: item.updated_at ?? item.created_at })),
+      // An empty draft is not listed; a chat that was only analysed still has something to reopen.
+      chats: chats.filter(item => item.message_count > 0 || item.analysis_count !== 0 || item.id === current).map(item => ({ id: item.id, title: item.title, count: item.message_count, at: item.updated_at ?? item.created_at })),
       current,
+      ask: this.openTask(detail?.messages ?? []),
       messages: (detail?.messages ?? []).map(item => ({ role: item.role, ...(item.role === 'user' ? splitMessage(item.content) : { text: item.content }), who: item.role === 'user' ? 'You' : `AdaptAI${item.model ? ` · ${item.provider ?? ''} ${item.model}` : ''}`, cut: item.error === 'answer_truncated', error: item.error ? describeFailure(502, item.error, item.provider ?? undefined) : item.status === 'failed' ? 'This answer failed.' : item.status === 'stopped' ? 'Stopped by you.' : '' })),
     }
   }
@@ -761,7 +812,12 @@ export class Dashboard implements vscode.WebviewViewProvider {
 
   private async testModel(config: PersonalConfig): Promise<void> {
     this.toast('ok', `Testing ${config.label}…`)
-    await this.act(() => this.backend.api(`/api/llm-configs/${encodeURIComponent(config.id)}/test`, 'POST', undefined, AbortSignal.timeout(90_000), config.provider), `${config.label} answered. This only proves one short request worked.`)
+    let checked: string | undefined
+    const ok = await this.act(async () => {
+      checked = (await this.backend.api<{ checked?: string }>(`/api/llm-configs/${encodeURIComponent(config.id)}/test`, 'POST', undefined, AbortSignal.timeout(90_000), config.provider))?.checked
+    })
+    // The web app's words: without a default model only the OpenRouter key is checked.
+    if (ok) this.toast('ok', checked === 'key' ? `${config.label}: the key is valid (no model was called).` : `${config.label} answered. This only proves one short request worked.`)
   }
 
   private async consent(entry: Evaluation): Promise<void> {
@@ -969,7 +1025,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
       title: 'Did the recommended model solve the task?',
       text: 'It feeds My progress and the calibration of the catalogue. No text is stored with it.',
       fields: [
-        { name: 'outcome', label: 'Outcome', type: 'cards', value: 'resolved', options: [{ value: 'resolved', label: 'Solved' }, { value: 'resolved_with_refinement', label: 'Solved after refining' }, { value: 'not_resolved', label: 'Not solved' }, { value: 'skipped', label: 'Skip' }] },
+        { name: 'outcome', label: 'Outcome', type: 'cards', value: 'resolved', options: [{ value: 'resolved', label: 'Yes' }, { value: 'resolved_with_refinement', label: 'Yes, after refining' }, { value: 'not_resolved', label: 'No' }, { value: 'skipped', label: 'Skip' }] },
         { name: 'reason', label: 'If not solved, why?', type: 'select', value: '', options: [{ value: '', label: 'No reason' }, { value: 'quality', label: 'The model fell short' }, { value: 'instructions', label: 'It ignored my instructions' }, { value: 'description', label: 'I described the task poorly' }, { value: 'other', label: 'Something else' }] },
       ],
       confirm: 'Save',
@@ -1319,6 +1375,8 @@ export class Dashboard implements vscode.WebviewViewProvider {
         return this.exportData()
       case 'choose':
         return this.choose(str('analysis'), str('candidate'))
+      case 'taskSolved':
+        return this.taskSolved(str('id'), str('outcome'))
       case 'chatSend': {
         const typed = str('text').slice(0, 8000)
         if (!typed.trim() || this.streaming) return
@@ -1343,6 +1401,7 @@ export class Dashboard implements vscode.WebviewViewProvider {
           if (analyse) await this.chat.analyse(typed.replace(/^\/analy[sz]e\s+/i, ''), sink, abort.signal)
           else await this.chat.send(text, sink, abort.signal, this.chatOverride, selection ? { code: true } : undefined)
         } finally {
+          if (!analyse && !this.chat.kept) this.post({ type: 'restoreDraft', text: typed })
           this.streaming = undefined
           await this.refreshAssistant()
         }
@@ -1427,6 +1486,7 @@ const changeText = (value: unknown): string => (value === null || value === unde
 const TIP_LABELS: Record<string, string> = { reasoning: 'Reasoning', context: 'Context', ambiguity: 'Ambiguity', domain: 'Domain', risk: 'Risk', tools: 'Tools', modality: 'Modality' }
 const NEED_LABELS: Record<string, string> = { reasoning: 'Reasoning', context: 'Context', domain: 'Domain knowledge', reliability: 'Reliability', tools: 'Tools' }
 const STATUS_LABELS: Record<string, string> = { covers: 'Covers the task', covers_as_described: 'Covers it as described', short: 'Falls short' }
+const bestStatus = (status: string): string => (status === 'short' ? 'Best available for you' : STATUS_LABELS[status])
 const COST_LABELS: Record<string, string> = { low: 'Low cost', medium: 'Medium cost', high: 'High cost' }
 
 /** The cost line the web app writes under a model name. */
@@ -1450,7 +1510,8 @@ export function richResult(result: Result): unknown {
     name: m.name,
     sub: [m.label && m.label !== m.name ? m.label : '', costText(m)].filter(Boolean).join(' · '),
     status: m.status ?? 'short',
-    statusText: STATUS_LABELS[m.status ?? 'short'],
+    statusText: bestStatus(m.status ?? 'short'),
+    summary: plainSummary(a),
     price: price(m),
     illustrative: Boolean(m.illustrative),
     usable: Boolean(m.configuration_id) && !m.illustrative,
@@ -1459,7 +1520,7 @@ export function richResult(result: Result): unknown {
       task: entry.estimated === entry.top ? String(entry.top) : `${entry.estimated}–${entry.top}`,
       level: entry.capability ?? 'n/a',
       provisional: entry.provisional,
-      covers: entry.state === 'covers' ? 'Yes' : entry.state === 'covers_as_described' ? 'As described' : 'No',
+      covers: entry.state === 'covers' ? 'Yes' : entry.state === 'covers_as_described' ? 'As described' : 'Not fully',
       state: entry.state,
     })),
     footnote: (m.coverage ?? []).some(entry => entry.provisional) ? (m.illustrative ? '* Illustrative level of a demo model, not a real measurement.' : '* Level from public benchmarks or the automatic measurement, not reviewed by the team yet.') : '',
@@ -1628,7 +1689,10 @@ function page(nonce: string, csp: string, tab: Tab): string {
   .info { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--muted); color: var(--muted); font-size: 10px; cursor: help; }
   .note { margin-top: 14px; padding: 10px; border-radius: 8px; background: var(--soft); color: var(--muted); font-size: 11.5px; line-height: 1.5; }
   .warnnote { margin: 10px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--soft); border-left: 3px solid var(--muted); font-size: 12px; line-height: 1.5; }
-  .pill.st-covers { background: var(--accent); color: var(--on-accent); } .pill.st-short { border: 1px solid var(--muted); }
+  .pill.st-covers { background: var(--accent); color: var(--on-accent); } .pill.st-short { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); border: 1px solid var(--warn); }
+  .ask { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; font-size: 12px; }
+  .summary { margin: 10px 0 0; } details.about { margin-top: 8px; font-size: 12px; } details.about > summary { cursor: pointer; color: var(--muted); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .live { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; min-height: 0; } .hint { display: flex; gap: 8px; align-items: flex-start; max-width: 100%; padding: 7px 11px; border-radius: 10px; background: var(--soft); border: 1px solid var(--line); font-size: 12px; line-height: 1.45; } .hint b { display: block; font-size: 12px; } .hint.warn { border-color: var(--muted); } .hint.ok { color: var(--muted); background: none; border-style: dashed; }
   .newchat { width: 100%; margin: 0 0 8px; justify-content: flex-start; }
   .assist { display: block; } .assist-main { display: flex; flex-direction: column; min-height: calc(100vh - 80px); position: relative; }
@@ -1737,19 +1801,21 @@ function page(nonce: string, csp: string, tab: Tab): string {
     if (r.guidance.length) out.push(el('section', { class: 'card' }, el('h3', { text: 'Assessment guidance' }), el('ul', null, r.guidance.map(q => el('li', { text: q })))))
 
     const tier = el('section', { class: 'card' }, el('p', { class: 'eyebrow', text: 'Recommended model' }),
-      el('div', { class: 'ch' }, el('div', null, el('h2', { text: r.name }), el('p', { class: 'muted', text: r.sub })), el('span', { class: 'pill st-' + r.status, text: r.statusText })))
+      el('div', { class: 'ch' }, el('div', null, el('h2', { text: r.name }), el('p', { class: 'muted', text: r.sub })), el('span', { class: 'pill st-' + r.status, text: r.statusText })), el('p', { class: 'summary', text: r.summary }))
     if (r.usable) tier.append(el('div', { class: 'btns', style: 'margin-top:10px' }, btn('Use this model', 'result', { command: 'adaptai.useModel', id: r.id }, 'primary')))
     else tier.append(el('p', { class: 'muted', style: 'margin-top:8px', text: r.illustrative ? 'Illustrative: not a real model' : 'Not among your models' }))
     if (r.illustrative) tier.append(el('p', { class: 'warnnote', text: 'None of your models is classified yet, so AdaptAI shows an example. Add a model in LLM config and let it be evaluated to get a real recommendation.' }))
     if (r.coverage.length) { const t = el('table', { class: 'cov', style: 'margin-top:12px' }); t.append(el('tr', null, el('th', { text: 'Need' }), el('th', { text: 'Task' }), el('th', { text: 'Model' }), el('th', { text: 'Covers' }))); for (const c of r.coverage) t.append(el('tr', null, el('td', { text: c.need }), el('td', { text: c.task }), el('td', { text: String(c.level) + (c.provisional ? ' *' : '') }), el('td', { text: c.covers }))); tier.append(t) }
-    if (r.footnote) tier.append(el('p', { class: 'muted', text: r.footnote }))
-    if (r.levelsFrom) tier.append(el('p', { class: 'muted', text: 'Levels from: ' + r.levelsFrom }))
-    if (r.assessedBy) tier.append(el('p', { class: 'muted', text: r.assessedBy }))
+    if (r.footnote || r.levelsFrom || r.assessedBy) tier.append(el('details', { class: 'about' }, el('summary', { text: 'About these levels' }),
+      el('p', { class: 'muted', text: 'Levels go from 1 (low) to 3 (high). The task levels are an estimate from your message; the model levels come from public benchmarks or our own measurements.' }),
+      r.footnote ? el('p', { class: 'muted', text: r.footnote }) : null,
+      r.levelsFrom ? el('p', { class: 'muted', text: 'Levels from: ' + r.levelsFrom }) : null,
+      r.assessedBy ? el('p', { class: 'muted', text: r.assessedBy }) : null))
     if (r.notes.length) tier.append(el('ul', { class: 'why' }, r.notes.map(n => el('li', null, el('span', { class: 'tick', text: '!' }), el('span', { text: n })))))
     tier.append(el('h3', { text: 'Why this model', style: 'margin-top:14px' }), el('p', { text: r.rationale }))
     if (r.alternatives.length) { tier.append(el('h3', { text: 'Other models you can use', style: 'margin-top:14px' })); for (const a of r.alternatives) tier.append(el('div', { class: 'row' }, el('div', { class: 'w' }, el('div', { text: a.name }), el('p', { class: 'muted', text: a.short + (a.cost ? ' · ' + a.cost : '') })))) }
     if (r.suggestion) tier.append(el('div', { class: 'banner', style: 'margin-top:14px;display:block' }, el('p', { class: 'eyebrow', text: 'Also on OpenRouter' }), el('p', null, el('strong', { text: r.suggestion.name }), ' ' + r.suggestion.reason + '.'), el('p', { class: 'muted', text: r.suggestion.sub })))
-    tier.append(el('div', { class: 'btns', style: 'margin-top:12px' }, btn('Task solved?', 'result', { command: 'adaptai.taskOutcome', id: r.id }), btn('Full report', 'open', { id: r.id }), btn('Copy summary', 'result', { command: 'adaptai.copySummary', id: r.id })))
+    tier.append(el('div', { class: 'btns', style: 'margin-top:12px' }, btn('Did this solve your task?', 'result', { command: 'adaptai.taskOutcome', id: r.id }), btn('Full report', 'open', { id: r.id }), btn('Copy summary', 'result', { command: 'adaptai.copySummary', id: r.id })))
     out.push(tier)
 
     if (r.quality) {
@@ -1788,7 +1854,7 @@ function page(nonce: string, csp: string, tab: Tab): string {
       el('p', { class: 'muted', text: 'Confidence labels are qualitative and uncalibrated.' }))
     out.push(profile)
     for (const w of r.warnings) out.push(el('p', { class: 'note', text: w }))
-    out.push(el('p', { class: 'muted', text: r.meta }))
+    out.push(el('details', { class: 'about' }, el('summary', { text: 'Technical details' }), el('p', { class: 'muted', text: r.meta })))
     return out
   }
 
@@ -1918,6 +1984,8 @@ function page(nonce: string, csp: string, tab: Tab): string {
   let pop = null
   let lastData = null
   const MAXC = 8000
+  const IAEDU_NOTICE = ${JSON.stringify(IAEDU_CHAT_NOTICE)}
+  const STATUS_HINTS = ${JSON.stringify(STATUS_HINTS)}
   const SYMBOLS = { demo: 'D', openrouter: 'R', lmstudio: 'S' }
 
   function modelPop(d, sel) {
@@ -1926,10 +1994,11 @@ function page(nonce: string, csp: string, tab: Tab): string {
     box.append(el('h4', { text: 'Chat model' }))
     box.append(el('button', { class: 'opt', type: 'button', 'aria-pressed': !sel, disabled: !d.autoId, onclick: () => choose('') }, el('span', { class: 'sym', text: '✦' }), el('span', null, el('b', null, 'Auto ', el('span', { class: 'badge', text: 'Default' })), el('small', { text: d.auto ? 'Uses the project ' + (d.auto.provider === 'groq' ? 'Groq' : d.auto.label) + ' model' : 'Project model is unavailable' }), d.auto && d.auto.model ? el('small', { text: d.auto.model }) : null)))
     for (const [source, title] of [['personal', 'Your models'], ['server', 'Project models']]) {
-      const items = d.options.filter(o => o.source === source)
+      // IAedu (slower, limited credits) comes after the other models.
+      const items = d.options.filter(o => o.source === source).sort((a, b) => Number(a.provider === 'iaedu') - Number(b.provider === 'iaedu'))
       if (!items.length) continue
       box.append(el('h4', { text: title }))
-      for (const o of items) box.append(el('button', { class: 'opt', type: 'button', 'aria-pressed': !!(sel && sel.id === o.id), onclick: () => choose(o.id) }, el('span', { class: 'sym', text: SYMBOLS[o.provider] || o.provider.slice(0, 1).toUpperCase() }), el('span', null, el('b', null, o.model || o.label, el('span', { class: 'badge is-' + o.status.state, text: o.status.text })), el('small', { text: o.label + ' · ' + (o.external ? 'External' : 'Local') }))))
+      for (const o of items) box.append(el('button', { class: 'opt', type: 'button', 'aria-pressed': !!(sel && sel.id === o.id), onclick: () => choose(o.id) }, el('span', { class: 'sym', text: SYMBOLS[o.provider] || o.provider.slice(0, 1).toUpperCase() }), el('span', null, el('b', null, o.model || o.label, el('span', { class: 'badge is-' + o.status.state, title: STATUS_HINTS[o.status.state], text: o.status.text }), el('span', { class: 'sr', text: '. ' + STATUS_HINTS[o.status.state] })), el('small', { text: o.label + ' · ' + (o.external ? 'External' : 'Local') }), o.provider === 'iaedu' ? el('small', { text: 'Slower; limited project credits.' }) : null)))
     }
     box.append(el('div', { class: 'popfoot' }, el('button', { type: 'button', text: 'Manage models ↗', onclick: () => { pop = null; tab = 'models'; mark(); send('tab', { tab: 'models' }) } }), el('small', { class: 'muted', text: ' Add your own providers in LLM config.' })))
     return box
@@ -2024,6 +2093,9 @@ function page(nonce: string, csp: string, tab: Tab): string {
     msgs.addEventListener('scroll', () => { follow = nearEnd(msgs) })
     live = d.streaming && streamMessages ? { raw: streamMessages[streamMessages.length - 1].text, el: msgs.lastElementChild } : null
     col.append(msgs)
+    if (d.ask && !d.streaming) col.append(el('div', { class: 'ask', role: 'group', 'aria-label': 'Did this solve your task?' }, el('strong', { text: 'Did this solve your task?' }),
+      ...[['Yes', 'resolved'], ['Yes, after refining', 'resolved_with_refinement'], ['No', 'not_resolved']].map(([label, outcome]) => el('button', { class: 'btn small', type: 'button', text: label, onclick: () => send('taskSolved', { id: d.ask.id, outcome }) })),
+      el('span', { class: 'muted', text: d.ask.models + '.' })))
     const lastMsg = messages[messages.length - 1]
     if (lastMsg && lastMsg.role === 'assistant' && lastMsg.error) col.append(el('div', { class: 'banner' }, el('span', { text: lastMsg.error }), lastMsg.cut ? el('button', { class: 'btn small primary', text: 'Continue', onclick: () => send('chatSend', { text: 'Continue exactly where you stopped.' }) }) : el('button', { class: 'btn small', text: 'Retry', onclick: () => send('chatRetry') })))
     if (d.continuing) col.append(el('div', { class: 'banner' }, el('span', { text: 'The next analysis continues ' + d.continuing + ' and is compared with the last one.' }), btn('Stop continuing', 'continueClear')))
@@ -2051,7 +2123,7 @@ function page(nonce: string, csp: string, tab: Tab): string {
     const busy = !!(d.analysing || d.streaming || d.coachBusy)
     const needText = !area.value.trim() && !draft.trim()
     const modelTitle = !sel ? 'Auto' : sel.model || sel.label
-    const trigger = el('button', { class: 'trigger', type: 'button', 'aria-label': 'Chat model: ' + modelTitle, 'aria-expanded': pop === 'model', onclick: () => { pop = pop === 'model' ? null : 'model'; renderTab() } }, el('b', { text: 'Model' }), el('span', { text: modelTitle }), sel && sel.status && sel.status.state !== 'none' ? el('small', { class: 'pill st-' + sel.status.state, text: sel.status.text }) : null, '▾')
+    const trigger = el('button', { class: 'trigger', type: 'button', 'aria-label': 'Chat model: ' + modelTitle, 'aria-expanded': pop === 'model', onclick: () => { pop = pop === 'model' ? null : 'model'; renderTab() } }, el('b', { text: 'Model' }), el('span', { text: modelTitle }), sel && sel.status && sel.status.state !== 'none' ? el('small', { class: 'pill st-' + sel.status.state, title: STATUS_HINTS[sel.status.state], text: sel.status.text }) : null, '▾')
     const router = usesRouter ? el('button', { class: 'trigger', type: 'button', onclick: () => send('chatOverride', { value: '__openrouter' }) }, el('b', { text: 'OpenRouter' }), el('span', { text: d.override && d.override.openrouter ? d.override.label.replace('OpenRouter · ', '') : 'Choose a model' }), '▾') : null
     const analyseBtn = el('button', { class: 'btn', type: 'button', text: d.analysing ? 'Analysing…' : 'Analyse', disabled: busy || needText, onclick: () => { if (!area.value.trim()) return; drawerOpen = true; pop = null; send('analyse', { text: area.value }); renderTab() } })
     const sendBtn = el('button', { class: 'btn primary', id: 'sendbtn', type: 'button', text: 'Send', hidden: !!d.streaming, disabled: busy || needText || (usesRouter && !(d.override && d.override.openrouter)), title: usesRouter && !(d.override && d.override.openrouter) ? 'Choose an OpenRouter model first' : '', onclick: () => sendNow(area) })
@@ -2079,6 +2151,7 @@ function page(nonce: string, csp: string, tab: Tab): string {
     const external = d.assessment ? (d.assessment.external || (sel && sel.external)) : (sel && sel.external) || (!sel && d.auto && d.auto.provider !== 'lmstudio')
     if (d.assessment && (d.assessment.external || (sel && sel.external))) col.append(el('p', { class: 'notice' }, 'Selecting ', el('strong', { text: 'Analyse' }), ' sends your text to ', el('strong', { text: d.assessment.provider }), ' (the project assessor); ', el('strong', { text: 'Send' }), ' sends it to ', el('strong', { text: sel ? sel.provider : d.auto ? d.auto.provider : 'the chat model' }), '. Messages are saved in this chat until you delete it.'))
     else if (!d.assessment && sel && sel.external) col.append(el('p', { class: 'notice' }, 'Selecting ', el('strong', { text: 'Analyse' }), ' or ', el('strong', { text: 'Send' }), ' sends your text to ', el('strong', { text: sel.provider }), '. Messages are saved in this chat until you delete it.'))
+    if (sel && sel.provider === 'iaedu') col.append(el('p', { class: 'notice', role: 'status', text: IAEDU_NOTICE }))
     wrap.append(col)
     if (drawerOpen) { wrap.append(el('div', { class: 'drawer-backdrop', onclick: () => { drawerOpen = false; renderTab() } }), drawerEl(d, area)) }
     setTimeout(hints, 0)
@@ -2204,7 +2277,7 @@ function page(nonce: string, csp: string, tab: Tab): string {
 
   function progressTab(d) {
     const head = intro('My progress', 'Your judgement over time.', 'Computed by the backend from your saved metadata. Agreement measures how often your choice matched the recommendation, not whether it was right.')
-    const out = [el('div', { class: 'btns', style: 'margin:0 0 16px' }, el('button', { class: 'btn small', text: 'Export my data', onclick: () => send('export') }))]
+    const out = [el('p', { class: 'muted', text: 'The figures below count all your tasks, from the web app and VS Code; the All tasks / IDE tasks filter above changes only the summary at the top.' }), el('div', { class: 'btns', style: 'margin:0 0 16px' }, el('button', { class: 'btn small', text: 'Export my data', onclick: () => send('export') }))]
     const p = d.progress, o = d.outcomes, l = d.learning, c = d.coaching
     const stats = el('div', { class: 'stats' })
     const stat = (label, value) => stats.append(el('div', { class: 'card' }, el('p', { class: 'eyebrow', text: label }), el('div', { class: 'stat', text: String(value) })))
@@ -2221,13 +2294,13 @@ function page(nonce: string, csp: string, tab: Tab): string {
     if (o && o.tasks > 0) {
       const dl = el('dl', { class: 'metrics' })
       const m = (k, v) => dl.append(el('div', null, el('dt', { text: k }), el('dd', { text: String(v) })))
-      m('Solved', (o.resolved + o.resolved_with_refinement) + ' of ' + o.tasks); m('After refining', o.resolved_with_refinement); m('Followed the recommendation', o.followed + ' of ' + o.tasks)
-      const rate = (hits, of, percent) => hits == null || of == null ? (percent == null ? 'n/a' : percent + '%') : of === 0 ? 'No tasks yet' : of < (o.min_rate_tasks || 5) ? hits + ' of ' + of + ' (too few for a rate)' : percent + '% (' + hits + ' of ' + of + ')'
+      m('Solved at once', o.resolved + ' of ' + o.tasks); m('Solved after refining', o.resolved_with_refinement + ' of ' + o.tasks); m('Solved in total', (o.resolved + o.resolved_with_refinement) + ' of ' + o.tasks); m('Followed the recommendation', o.followed + ' of ' + o.tasks)
+      const rate = (hits, of, percent) => hits == null || of == null ? (percent == null ? 'n/a' : percent + '%') : of === 0 ? 'No tasks yet' : of < (o.min_rate_tasks || 5) ? hits + ' of ' + of + ' (too few for a rate)' : Math.round((100 * hits) / of) + '% (' + hits + ' of ' + of + ')'
       m('Solved when following it', rate(o.solved_following, o.followed, o.solved_rate_following)); m('Solved with another model', rate(o.solved_not_following, o.not_followed, o.solved_rate_not_following)); m('Answers per task', o.mean_turns == null ? 'n/a' : o.mean_turns)
       S.append(dl)
       if (o.by_model.length) for (const x of o.by_model) S.append(row(x.model || 'Unknown model', x.solved + '/' + x.tasks + ' solved'))
       if (o.described_poorly > 0) S.append(el('p', { class: 'muted', text: o.described_poorly + ' not solved because the task was described poorly: the Coach can help before you send.' }))
-    } else S.append(el('p', { class: 'muted', text: 'After a task, say whether the model solved it. Your answers appear here.' }))
+    } else S.append(el('p', { class: 'muted', text: 'After a task, say whether the model solved it (“Did this solve your task?” under the answers in the chat). Your answers appear here.' }))
     S.append(el('p', { class: 'muted', style: 'margin-top:8px', text: 'Your own judgement of each task, not a measure of quality. Skipped: ' + (o ? o.skipped : 0) + '.' }))
     out.push(S)
 
@@ -2447,6 +2520,11 @@ function page(nonce: string, csp: string, tab: Tab): string {
     }
     if (m && m.type === 'selection') { selInfo = m.info || ''; const b = document.getElementById('selbtn'); if (b) b.textContent = selLabel(); drawSelPrev(); return }
     if (m && m.type === 'selectionPreview') { selPrev = m; drawSelPrev(); return }
+    if (m && m.type === 'restoreDraft') {
+      // A message that was not sent is not lost: it goes back to the box, unless something new was typed.
+      if (!draft) { draft = m.text; api.setState({ text: draft }); const box = document.getElementById('task'); if (box) { box.value = draft; box.dispatchEvent(new Event('input')) } }
+      return
+    }
     if (m && m.type === 'note') { const note = document.getElementById('note'); if (note) note.textContent = m.text; return }
     if (m && m.type === 'assistantState') {
       // The Analyse tab shows the same analysis as the chat.

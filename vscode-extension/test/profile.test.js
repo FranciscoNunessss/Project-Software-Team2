@@ -60,7 +60,7 @@ test('the progress report has the app\'s sections with real numbers', async () =
     const text = report.provideTextDocumentContent()
     assert.match(text, /4 sessions · 6 analyses · 3 choices · 2 matched the recommendation · agreement 67%/)
     assert.match(text, /Over: 1 · Under: 1/)
-    assert.match(text, /5 answered, 1 skipped: 3 solved · 1 solved after refining · 1 not solved \(1 because the task was described poorly\)/)
+    assert.match(text, /5 answered, 1 skipped: 3 solved at once · 1 solved after refining · 4 solved in total · 1 not solved \(1 because the task was described poorly\)/)
     assert.match(text, /Following the recommendation: solved 80% of 4 tasks; not following it: 50%/)
     assert.match(text, /\| groq \\\| gpt \| 5 \| 4 \|/, 'a pipe in a model name cannot break the table')
     assert.match(text, /Not enough sessions yet/)

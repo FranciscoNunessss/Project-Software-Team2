@@ -147,7 +147,7 @@ export function analysisPlan(
   }
   if (assessor) return { via: assessor, manual: false, body: { ...common, allow_external: assessor.external } }
   const chat = extra.chat
-  if (!chat) return { error: 'This backend has no assessment model and no model was chosen. Configure Groq on the backend or add a model in the app (LLM config). An OpenRouter model can chat but cannot assess a task: add Groq, LM Studio or another model for the analysis.' }
+  if (!chat) return { error: 'This backend has no assessment model and no model was chosen. Configure Groq on the backend or add a model in the app (LLM config). An OpenRouter or IAedu model can chat but cannot assess a task: add Groq, LM Studio or another model for the analysis.' }
   const auto = options.auto_configuration_id === chat.id
   return {
     via: chat,
@@ -160,6 +160,43 @@ export function analysisPlan(
       expected_model: chat.model ?? undefined,
       allow_external: chat.external,
     },
+  }
+}
+
+/** The web app's words (frontend/src/ModelPicker.tsx). */
+export const IAEDU_CHAT_NOTICE =
+  'GPT-5.5 via IAedu may respond more slowly than Groq. The free account has limited credits; the remaining number of messages is unknown. Analyse still uses the project Groq model.'
+
+/** Models that answer in the chat but cannot assess a task: the analysis needs strict JSON output. */
+export const canAssess = (provider: string): boolean => provider !== 'openrouter' && provider !== 'iaedu'
+
+/** Failures of the model that analyses, where another model can do the same request. */
+const PASSING = ['provider_rate_limit', 'provider_insufficient_credits', 'provider_timeout', 'provider_unavailable', 'provider_model_unavailable']
+
+/** Cheap OpenRouter models with structured output (openrouter.ai, 16/12/2026): an analysis costs a fraction of a cent. */
+export const CHEAP_ASSESSORS = ['openai/gpt-oss-20b', 'mistralai/mistral-nemo', 'google/gemini-2.5-flash-lite']
+
+/**
+ * The user's own models that could do an analysis the project's assessor could not. OpenRouter is offered
+ * with cheap models only, unless the user's own configuration names one. Nothing is chosen for the user.
+ */
+export function otherAssessors(options: LlmOptions, detail: string): LlmOption[] {
+  if (!PASSING.includes(detail)) return []
+  return options.options
+    .filter(item => item.source !== 'server' && item.provider !== 'demo' && item.provider !== 'iaedu')
+    .flatMap(item => {
+      if (item.provider !== 'openrouter') return item.model ? [item] : []
+      return [...new Set([...(item.model ? [item.model] : []), ...CHEAP_ASSESSORS])].map(model => ({ ...item, model }))
+    })
+}
+
+/** The same request, sent to a model the user chose. */
+export function planWith(body: Record<string, unknown>, option: LlmOption): { body: Record<string, unknown>; via: LlmOption; manual: boolean } {
+  const { expected_configuration_id, expected_provider, expected_model, ...rest } = body
+  return {
+    via: option,
+    manual: true,
+    body: { ...rest, configuration_id: option.id, model: option.provider === 'openrouter' ? option.model : undefined, allow_external: option.external },
   }
 }
 
@@ -187,7 +224,12 @@ export function servedBy(analysis: Pick<Analysis, 'provider' | 'assessment_model
 
 // ---- errors in plain words ------------------------------------------------------------------------
 
+const NOT_RESPONDING = 'AdaptAI is not responding right now. Try again in a moment.'
+
 const GENERIC: Record<string, string> = {
+  invalid_origin: 'This page is not allowed to talk to the AdaptAI server. Open AdaptAI from its usual address and try again.',
+  invalid_characters: 'The text contains a character AdaptAI cannot store (a NUL byte). Remove it and try again.',
+  invalid_value: 'One of the values is not valid. Check it and try again.',
   // The codes below were missing; the words are the web app's (frontend/src/api.ts errorMessages).
   no_eligible_candidate: 'No catalogue model meets the required capabilities. Review the task requirements or update the catalogue.',
   no_history_for_coaching: 'Analyse a task first to generate guidance from your usage metadata.',
@@ -267,6 +309,12 @@ export function describeFailure(status: number, detail: string, provider?: strin
   if (status === 401) return `You are signed out, or the token was revoked or expired. ${SIGN_IN_AGAIN}`
   if (provider === 'lmstudio' && LM_STUDIO[detail]) return LM_STUDIO[detail]
   if (provider === 'groq' && detail === 'provider_unavailable') return 'Groq could not be reached or failed. Check your connection and the API key, then retry.'
+  // IAedu runs on the project's limited credits, so its quota errors say what to do.
+  if (provider === 'iaedu' && (detail === 'provider_rate_limit' || detail === 'provider_insufficient_credits'))
+    return 'The IAedu project credits are used up for now. Answer with Groq instead, or try IAedu again later.'
+  // A server error without a code (the detail is then the HTTP status text) says nothing to a person.
+  if (status >= 500 && (detail === 'internal_error' || detail === 'request_failed' || /\s/.test(detail))) return NOT_RESPONDING
+  if (status === 422 && GENERIC[detail]) return GENERIC[detail]
   if (status === 422) return `The backend rejected the request as invalid (${detail}).`
   return GENERIC[detail] ?? `The backend answered ${status} (${detail}).`
 }
@@ -359,4 +407,38 @@ export function checkLmStudioModels(body: unknown, model: string | null, base: s
     return { ok: false, reason: `LM Studio is running at ${base}, but the model “${model}” is not loaded. Loaded: ${loaded.join(', ')}. LM Studio would answer with a different model, so AdaptAI refuses to call that a pass.` }
   }
   return { ok: true, loaded }
+}
+
+/** The Coach's question blanks, "[Which sources must it use?]", still in the text. */
+export function unfilledBlanks(text: string): string[] {
+  return [...new Set(text.match(/\[[A-Z][^\]\n]{2,}\?\]/g) ?? [])]
+}
+
+/**
+ * Keeps a model's answer from loading images (the chat of VS Code would fetch any address the model
+ * writes): "![" loses its meaning with a zero-width space, outside fenced code blocks, where the text
+ * is copied and nothing is loaded. It keeps its state, so the answer can arrive in pieces.
+ */
+export function imageGuard(): (chunk: string) => string {
+  let line = ''
+  let last = ''
+  let fence: { mark: string; length: number } | undefined
+  return chunk => {
+    let out = ''
+    for (const char of chunk) {
+      if (char === '\n') {
+        const found = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line.replace(/\r$/, ''))
+        if (fence) {
+          if (found && found[1][0] === fence.mark && found[1].length >= fence.length && !found[2].trim()) fence = undefined
+        } else if (found && !(found[1][0] === '`' && found[2].includes('`'))) fence = { mark: found[1][0], length: found[1].length }
+        line = ''
+      } else {
+        if (char === '[' && last === '!' && !fence) out += '\u200B'
+        line += char
+      }
+      out += char
+      last = char
+    }
+    return out
+  }
 }

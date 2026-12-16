@@ -2,12 +2,13 @@ import * as vscode from 'vscode'
 import { ApiError, Backend } from './backend'
 import type { CoachMode, LlmOption, LlmOptions } from './api'
 import { Analyser, explain, type Result } from './analyse'
-import { SERVER_TIMEOUT_MS, describeFailure, destination, secretsIn } from './core'
+import { IAEDU_CHAT_NOTICE, SERVER_TIMEOUT_MS, describeFailure, destination, imageGuard, secretsIn, unfilledBlanks } from './core'
 import { renderAnalysis } from './format'
 import { MAX_MESSAGE, cleanTitle } from './codemsg'
 
-export type ChatSummary = { id: string; title: string; created_at: string; updated_at?: string; message_count: number }
-export type ChatMessage = { id: string; role: 'user' | 'assistant'; content: string; provider: string | null; model: string | null; analysis_id: string | null; status: string; error: string | null; created_at: string }
+export type ChatSummary = { id: string; title: string; created_at: string; updated_at?: string; message_count: number; analysis_count?: number }
+export type ChatMessage = { id: string; role: 'user' | 'assistant'; content: string; provider: string | null; model: string | null; analysis_id: string | null; status: string; error: string | null; created_at: string
+  outcome?: string | null; recommended?: { name: string | null; model: string | null; illustrative: boolean } | null }
 type ChatDetail = ChatSummary & { messages: ChatMessage[] }
 
 /** Where the chat writes: the native chat view in VS Code, or a stand-in in tests. */
@@ -58,10 +59,11 @@ export class ChatService {
 
   // ---- the model of the chat --------------------------------------------------------------------
 
-  /** The chat model: `adaptai.chatModel`, else Auto. OpenRouter models are picked in the app (live catalogue). */
+  /** IAedu is only ever an explicit choice: it spends a free account's credits.
+   *  The chat model: `adaptai.chatModel`, else Auto. OpenRouter models are picked in the app (live catalogue). */
   private model(options: LlmOptions): LlmOption | undefined {
     const wanted = vscode.workspace.getConfiguration('adaptai').get<string>('chatModel', '')
-    return options.options.find(item => item.id === wanted) ?? options.options.find(item => item.id === options.auto_configuration_id) ?? options.options.find(item => item.provider !== 'demo') ?? options.options[0]
+    return options.options.find(item => item.id === wanted) ?? options.options.find(item => item.id === options.auto_configuration_id) ?? options.options.find(item => item.provider !== 'demo' && item.provider !== 'iaedu') ?? options.options.find(item => item.provider !== 'iaedu')
   }
 
   private target(option: LlmOption, options: LlmOptions) {
@@ -83,7 +85,7 @@ export class ChatService {
     const send = 'Send'
     const always = 'Send and do not ask again'
     const choice = await vscode.window.showWarningMessage(
-      `AdaptAI will send your message (${characters} characters) through the backend at ${host} to ${destination(option)}, outside your machine. The chat stores it on the backend until you delete the chat.`,
+      `AdaptAI will send your message (${characters} characters) through the backend at ${host} to ${destination(option)}, outside your machine. The chat stores it on the backend until you delete the chat.${option.provider === 'iaedu' ? ` ${IAEDU_CHAT_NOTICE}` : ''}`,
       { modal: true },
       send,
       always,
@@ -118,6 +120,12 @@ export class ChatService {
     return chat.id
   }
 
+  private stored = false
+  /** Whether the last message reached the chat on the backend. */
+  get kept(): boolean {
+    return this.stored
+  }
+
   /** True, and written, when the sign-in or the backend is no longer the one the message was made under: it is not sent (FIX-14). */
   private unsent(target: string, sink: Sink): boolean {
     if (target === this.backend.target) return false
@@ -129,6 +137,8 @@ export class ChatService {
   private async stream(sink: Sink, path: string, body: Record<string, unknown>, signal: AbortSignal, provider?: string): Promise<void> {
     let failure: string | undefined
     this.outcome = 'ok'
+    this.stored = false
+    const guard = imageGuard()
     // An answer asked for under one sign-in or backend is stopped under another, and no more of it is shown (FIX-14).
     const target = this.backend.target
     const moved = () => target !== this.backend.target
@@ -143,8 +153,11 @@ export class ChatService {
       for await (const { event, data } of this.backend.events(path, 'POST', body, AbortSignal.any([signal, left.signal]), provider)) {
         if (moved()) break
         const payload = (data ?? {}) as Record<string, unknown>
-        if (event === 'message') this.lastAnswerId = typeof payload.answer_id === 'string' ? payload.answer_id : this.lastAnswerId
-        else if (event === 'delta') sink.markdown(String(payload.text ?? ''))
+        if (event === 'message') {
+          this.stored = true
+          this.lastAnswerId = typeof payload.answer_id === 'string' ? payload.answer_id : this.lastAnswerId
+        }
+        else if (event === 'delta') sink.markdown(guard(String(payload.text ?? '')))
         else if (event === 'error') failure = String(payload.code ?? 'provider_unavailable')
         else if (event === 'done') this.changed.fire()
       }
@@ -182,6 +195,7 @@ export class ChatService {
    */
   async send(prompt: string, sink: Sink, signal: AbortSignal, override?: { optionId: string; model?: string }, sendOptions: { code?: boolean } = {}): Promise<void> {
     this.outcome = 'refused'
+    this.stored = false
     const target = this.backend.target
     if (this.backend.auth === 'none' || this.backend.urlProblem) return sink.markdown(this.backend.urlProblem ? `**${this.backend.urlProblem}**` : '**Sign in first** (the AdaptAI view, or the command *AdaptAI: Sign in*).')
     if (prompt.length > MAX_MESSAGE) return sink.markdown(`**That message is ${prompt.length} characters; the chat takes up to ${MAX_MESSAGE}.**`)
@@ -198,9 +212,14 @@ export class ChatService {
       const go = await vscode.window.showWarningMessage(`The text looks like it contains ${secrets.join(', ')}. Nothing has been sent yet. If you continue, it goes to the model you chose. Send anyway?`, { modal: true }, 'Send anyway')
       if (!go) return sink.markdown('_Cancelled. Nothing was sent._')
     }
+    const blanks = unfilledBlanks(prompt)
+    if (blanks.length) {
+      const go = await vscode.window.showWarningMessage(`Your task still has ${blanks.length === 1 ? 'a blank' : 'blanks'} to fill in: ${blanks.join(' ')}. Replace ${blanks.length === 1 ? 'it' : 'them'} with your answer, or send anyway.`, { modal: true }, 'Send anyway')
+      if (!go) return sink.markdown('_Cancelled. Nothing was sent._')
+    }
     if (!(await this.confirm(option, prompt.length))) return sink.markdown('_Cancelled. Nothing was sent._')
     if (this.unsent(target, sink)) return
-    sink.progress(`Asking ${destination(option)}…`)
+    sink.progress(`Asking ${destination(option)}…${option.provider === 'iaedu' ? ` ${IAEDU_CHAT_NOTICE}` : ''}`)
     const id = await this.ensureChat()
     // Without a chat, the change came while it was asked for or made.
     if (this.unsent(target, sink) || id === null) return
@@ -219,6 +238,7 @@ export class ChatService {
     if (!options || !option) return sink.markdown('**No model is available for the chat.**')
     if (!(await this.confirm(option, 0))) return sink.markdown('_Cancelled. Nothing was sent._')
     if (this.unsent(target, sink)) return
+    if (option.provider === 'iaedu') sink.progress(IAEDU_CHAT_NOTICE)
     const { configuration_id, model, allow_external, provider } = this.target(option, options)
     await this.stream(sink, `/api/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(lastAnswerId)}/retry`, { provider, configuration_id, model, allow_external }, signal, option.provider)
   }
@@ -240,7 +260,7 @@ export class ChatService {
     if (!result) return sink.markdown('_No analysis was made (it was cancelled or failed; the reason is in the notification)._')
     this.remember(sessionId ?? undefined, result.task, result.analysis.id)
     sink.markdown(renderAnalysis(result.analysis, { source: result.source, at: result.at }))
-    sink.button({ command: 'adaptai.taskOutcome', title: 'Task solved?', arguments: [result.analysis.id] })
+    sink.button({ command: 'adaptai.taskOutcome', title: 'Did this solve your task?', arguments: [result.analysis.id] })
     sink.button({ command: 'adaptai.useModel', title: 'Use this model in the chat', arguments: [result.analysis.id] })
     sink.button({ command: 'adaptai.chatSendText', title: 'Send it to the chat', arguments: [result.task] })
   }
@@ -294,7 +314,7 @@ export class ChatService {
     const lines = [`# ${cleanTitle(chat.title)}`, '']
     for (const message of chat.messages) {
       const who = message.role === 'user' ? 'You' : `AdaptAI${message.model ? ` · ${message.provider ?? ''} ${message.model}` : ''}`
-      lines.push(`## ${who}`, '', message.content || '_(empty)_', '')
+      lines.push(`## ${who}`, '', (message.role === 'user' ? message.content : imageGuard()(message.content)) || '_(empty)_', '')
       if (message.status === 'failed' || message.error) lines.push(`_${message.error ? describeFailure(502, message.error, message.provider ?? undefined) : 'This answer failed.'}_`, '')
       if (message.status === 'stopped') lines.push('_Stopped by you._', '')
     }

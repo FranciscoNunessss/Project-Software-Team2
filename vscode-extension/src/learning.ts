@@ -150,7 +150,7 @@ export function learningView(surface: Surface, indicators: Partial<Indicators> |
     {
       label: 'Tasks solved',
       value: answered >= MIN_RATE_TASKS ? `${Math.round((100 * solved) / answered)}%` : answered > 0 ? `${solved} of ${answered}` : '—',
-      sub: answered > 0 ? `${solved} of ${answered} tasks with feedback` : 'Answer "Did it solve it?" to see this.',
+      sub: answered > 0 ? `${solved} of ${answered} tasks with feedback, at once or after refining` : 'Answer "Did this solve your task?" to see this.',
     },
     {
       label: 'Level',
@@ -158,8 +158,14 @@ export function learningView(surface: Surface, indicators: Partial<Indicators> |
       sub: indicators.overall_level ? `Based on ${indicators.tasks} tasks` : `After ${MIN_TASKS} assessed tasks`,
     },
   ]
-  if (indicators.tasks < MIN_TASKS) view.radarNote = `Your learning profile is on its way. After ${MIN_TASKS} analysed tasks this shows the 7 dimensions of how you describe tasks. You have ${indicators.tasks} of ${MIN_TASKS} tasks so far.`
-  else if (!indicators.assessed_tasks) view.radarNote = 'How you describe tasks is not assessed yet: the assessment of request quality is not switched on in this version, so there are no levels.'
+  // The radar waits for assessed tasks, not just analysed ones: 8 analyses with 1 scored would show it empty.
+  if (indicators.tasks >= MIN_TASKS && !indicators.assessed_tasks) view.radarNote = 'How you describe tasks is not assessed yet: the assessment of request quality is not switched on in this version, so there are no levels.'
+  else if (indicators.assessed_tasks < MIN_TASKS) {
+    const count = indicators.tasks < MIN_TASKS
+      ? `You have ${indicators.tasks} of ${MIN_TASKS} tasks so far.`
+      : `You have ${indicators.assessed_tasks} of ${MIN_TASKS} assessed tasks so far. ${indicators.tasks - indicators.assessed_tasks} of your ${indicators.tasks} tasks have no quality scores yet.`
+    view.radarNote = `Your learning profile is on its way. After ${MIN_TASKS} analysed tasks this shows the 7 dimensions of how you describe tasks. ${count}`
+  }
   else {
     view.axes = (Object.keys(DIMENSION_LABELS) as QualityDimension[]).map(name => {
       const item = indicators.dimensions[name]
@@ -169,7 +175,7 @@ export function learningView(surface: Surface, indicators: Partial<Indicators> |
         name: DIMENSION_LABELS[name],
         level,
         word: level ? `${LEVEL_NAMES[level]}${trend(level, indicators.previous?.dimensions[name])}` : '—',
-        basis: item?.tasks ? `${item.tasks} tasks` : 'Not needed yet',
+        basis: item?.tasks ? `${item.tasks} ${item.tasks === 1 ? 'task' : 'tasks'}` : 'Not needed yet',
         confidence: item?.confidence ? `${item.confidence}${reasons.length ? ` (${reasons.map(reason => CONFIDENCE_REASONS[reason] ?? reason).join(', ')})` : ''}` : '—',
       }
     })

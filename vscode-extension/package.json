@@ -1,8 +1,8 @@
 {
   "name": "adaptai",
   "displayName": "AdaptAI",
-  "description": "AdaptAI in VS Code: analyse a prompt, see which model covers the task, improve it with the Prompt Coach (diff and apply), and chat, without leaving the editor.",
-  "version": "1.0.0",
+  "description": "AdaptAI in VS Code: analyse a prompt, see which model covers the task, improve it with the Prompt Coach (diff and apply), and chat, without leaving the editor. Final version 1.1.0.",
+  "version": "1.1.0",
   "publisher": "adaptai-dev",
   "private": true,
   "engines": {

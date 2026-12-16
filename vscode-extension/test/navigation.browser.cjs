@@ -60,6 +60,25 @@ const progress = require('./fixtures/progress-with-coaching.json')
       assert.match(await page.locator('#main').innerText(), /Could not update/)
     })
 
+    await check('iae_01 the IAedu notice shows in the model list and under the chat box', async (page, post) => {
+      const iaedu = { id: 'server:iaedu', provider: 'iaedu', label: 'IAedu', model: 'gpt-5.5', source: 'server', external: true, status: { state: 'none', text: 'Not evaluated' } }
+      await post({ ...assistant, options: [iaedu] })
+      assert.doesNotMatch(await page.locator('#main').innerText(), /limited credits/)
+      await post({ ...assistant, options: [iaedu], chatModel: 'server:iaedu' })
+      assert.match(await page.locator('#main p.notice[role="status"]').innerText(), /slowly than Groq.*limited credits/)
+      await page.click('.composer2 .trigger')
+      assert.match(await page.locator('.pop .opt', { hasText: 'IAedu' }).innerText(), /Slower; limited project credits\./)
+    })
+
+    await check('par_05 the chat asks whether the task was solved, and a message that was not sent comes back', async (page, post) => {
+      await post({ ...assistant, ask: { id: 'a1', models: 'You used model-x' } })
+      await page.evaluate(() => { window.__sent = [] })
+      await page.locator('.ask button', { hasText: 'Yes, after refining' }).click()
+      assert.deepEqual(await page.evaluate(() => window.__sent), [{ type: 'taskSolved', id: 'a1', outcome: 'resolved_with_refinement' }])
+      await post({ type: 'restoreDraft', text: 'Typed and not sent' })
+      assert.equal(await page.locator('#task').inputValue(), 'Typed and not sent')
+    })
+
     await check('New chat emits one action and its acknowledgement clears the old conversation and draft', async (page, post) => {
       await post({ ...assistant, current: 'old', chats: [{ id: 'old', title: 'Synthetic old chat' }], messages: [{ role: 'user', who: 'You', text: 'Old synthetic message' }] })
       await page.locator('#task').fill('Previous draft')

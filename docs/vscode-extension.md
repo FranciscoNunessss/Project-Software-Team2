@@ -561,6 +561,7 @@ Requirements F-IDE-04 and F-IDE-05 ([requirement](vscode-extension-requirement.m
 | RES-02 | The Prompt Coach follows the same rule. LM Studio, Ollama and the demonstration model of the backend are not external: for them the Coach asks nothing about a selection, never says the text goes outside the machine, and sends no consent. Every other provider, one the extension does not know included, asks as before. When the analysed text was a whole file, the Coach request that uses that analysis again still asks, whatever the model and the `adaptai.confirmExternal` setting. |
 | RES-03 | RES-02 holds for every command that asks the Coach with an analysis made earlier, **Coach the clipboard** included: nothing goes to an external model without a question (unless the user chose not to be asked again, for text that is not a whole file), and a model that is not external asks nothing about that text. The question names what is sent now: the selection, the whole file, the clipboard text or the typed text. |
 | RES-04 | The question before a Coach request names the model that made the analysis, which is the one the Coach uses, also when the assessor handed the task over to another model. It says the text is sent to the Prompt Coach, not that it is analysed, and its button is **Send**. |
+| RES-05 | When the model of the analysis cannot answer the Coach (rate limit, no credit, time limit, unavailable), the panel offers your own models, with cheap ones for OpenRouter, and asks only the Coach again. The text goes to that model only if you pick it; Escape keeps the general suggestions. |
 
 **Fixes found in testing (FIX).** Defects found while testing the extension on 30 Nov and 1 Dec 2026.
 
@@ -716,3 +717,17 @@ Requirements for the cards of the plan "What Remains". The tasks that change wha
   views of members who share are only in the web app. Not clicked through in a real VS Code window.
 * The 4 `test_postgres.py` SQLite-import tests fail on Windows (`WinError 32`); they are in code this change does not touch and were not run on a clean develop.
 * Supabase mode is only tested with a stubbed Supabase.
+
+**IAedu in the chat (IAE, after [iaedu.md](iaedu.md)).** The backend can offer GPT-5.5 through IAedu as a chat model, off until it is configured there. The extension lists what the backend lists.
+
+| Id | Requirement |
+|---|---|
+| IAE-01 | With IAedu chosen, the web app's notice (slower than Groq, limited credits, Analyse still uses Groq) shows under the chat box, in the confirmation before sending and while the answer is awaited. The model list carries the short line "Slower; limited project credits." and lists IAedu after the other models. A quota error says that the project credits are used up and to answer with Groq. |
+| IAE-02 | IAedu is only an explicit choice: it is never picked by itself and is never used to analyse a task or to test a connection. |
+| WEB-01 | My progress: the radar waits for 5 **assessed** tasks and says how many there are; solved tasks are split into at once, after refining and in total, with rates worked out from the counts; a note says the lower figures count all tasks. Team pages name the last closed day. |
+| WEB-02 | Recommendation: a one-sentence summary first; a model that does not cover every need is "Best available for you" (the alternatives keep "Falls short"), its table says "Not fully"; the level notes and the technical line are folded. |
+| WEB-03 | Under the answers of the open task the chat asks **Did this solve your task?** (Yes / Yes, after refining / No) and saves at once. |
+| WEB-04 | A message with a Coach question still in square brackets is not sent before **Send anyway**; a message that did not reach the chat goes back to the box. |
+| WEB-05 | An answer never loads an image: outside fenced code, "![" is broken with a zero-width space. |
+| WEB-06 | Model status badges explain themselves; an analysed or used chat is listed, an empty one is not; `invalid_origin`, `invalid_characters`, `invalid_value` and server errors without a code read as sentences. |
+| WEB-07 | When the project's assessor hits a rate limit, has no credit, times out or fails, the extension offers the user's own models for that request (OpenRouter with cheap structured-output models, or the configuration's own). Nothing is chosen or sent without the user's choice. The web app does not offer this yet. |

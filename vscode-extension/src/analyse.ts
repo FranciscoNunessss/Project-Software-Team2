@@ -1,7 +1,7 @@
 import * as vscode from 'vscode'
 import { ApiError, Backend } from './backend'
 import type { Analysis, Coach, CoachMode, LlmOption, LlmOptions, OutcomeReason, OutcomeValue } from './api'
-import { SERVER_TIMEOUT_MS,
+import { canAssess, SERVER_TIMEOUT_MS,
   analysisPlan,
   checkLmStudioModels,
   connectionLabel,
@@ -16,7 +16,9 @@ import { SERVER_TIMEOUT_MS,
   servedBy,
   taskFrom,
   type Connection,
-} from './core'
+  otherAssessors,
+  otherModels,
+  planWith } from './core'
 import { assessedBy, renderAnalysis, summaryLine, textSummary, qualityView, type Disputes } from './format'
 import { hintsOn, missingParts } from './hints'
 import { PROVIDERS } from './models'
@@ -153,7 +155,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
     if (!result) return []
     const top = new vscode.Range(0, 0, 0, 0)
     const lens = (title: string, command: string) => new vscode.CodeLens(top, { title, command, arguments: [id] })
-    const lenses = [lens('$(copy) Copy summary', 'adaptai.copySummary'), lens('$(check) Task solved?', 'adaptai.taskOutcome'), lens('$(pass) Use this model in the chat', 'adaptai.useModel')]
+    const lenses = [lens('$(copy) Copy summary', 'adaptai.copySummary'), lens('$(check) Did this solve your task?', 'adaptai.taskOutcome'), lens('$(pass) Use this model in the chat', 'adaptai.useModel')]
     if (result.coachAvailable) lenses.unshift(lens('$(lightbulb) Prompt Coach: improve', 'adaptai.coachResult'))
     return lenses
   }
@@ -416,12 +418,12 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
   /** The model chosen for the chat (`adaptai.chatModel`, an option id), used only when the backend has no assessor. */
   private chatModel(options: LlmOptions): LlmOption | undefined {
     const wanted = vscode.workspace.getConfiguration('adaptai').get<string>('chatModel', '')
-    const usable = options.options.filter(item => item.provider !== 'openrouter')
+    const usable = options.options.filter(item => canAssess(item.provider))
     const exact = usable.find(item => item.id === wanted) ?? usable.find(item => item.id === options.auto_configuration_id)
     if (exact) return exact
-    // An OpenRouter chat model cannot assess a task (the assessment needs strict JSON output): use a model of
+    // An OpenRouter or IAedu chat model cannot assess a task (the assessment needs strict JSON output): use a model of
     // yours that can, never the demonstration model by accident.
-    if (options.options.some(item => item.id === wanted && item.provider === 'openrouter')) return usable.find(item => item.provider !== 'demo' && item.source === 'personal') ?? usable.find(item => item.provider !== 'demo')
+    if (options.options.some(item => item.id === wanted && !canAssess(item.provider))) return usable.find(item => item.provider !== 'demo' && item.source === 'personal') ?? usable.find(item => item.provider !== 'demo')
     return usable.length === 1 ? usable[0] : undefined
   }
 
@@ -512,13 +514,23 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
     const options = await this.options()
     if (!options) return undefined
     const project = await this.projectLine()
-    const plan = analysisPlan(task.text, options, { chat: this.chatModel(options), sessionId: session.sessionId, previousId: session.previousId, context: project })
+    let plan = analysisPlan(task.text, options, { chat: this.chatModel(options), sessionId: session.sessionId, previousId: session.previousId, context: project })
     if ('error' in plan) return void vscode.window.showWarningMessage(`AdaptAI: ${plan.error}`)
     if (!(await this.confirmSend({ source: request.source, name: request.name, characters: task.text.length, noSelection: request.noSelection, thenCoach: request.thenCoach }, plan.via))) return undefined
     if (this.dropped(target)) return undefined
     const started = Date.now()
     try {
-      const analysis = await this.cancellable(`AdaptAI: analysing with ${destination(plan.via)}`, signal => this.backend.api<Analysis>('/api/analyze', 'POST', plan.body, signal, plan.via?.provider))
+      const send = (to: { body: Record<string, unknown>; via: LlmOption | undefined }) => this.cancellable(`AdaptAI: analysing with ${destination(to.via)}`, signal => this.backend.api<Analysis>('/api/analyze', 'POST', to.body, signal, to.via?.provider))
+      let analysis: Analysis | undefined
+      try {
+        analysis = await send(plan)
+      } catch (error) {
+        const other = await this.anotherModel(error, plan, options)
+        if (!other) throw error
+        if (this.dropped(target)) return undefined
+        plan = other
+        analysis = await send(plan)
+      }
       // Only a model chosen by hand must be the one that answered; the assessor may hand over (the result says so).
       const mismatch = plan.manual ? servedBy(analysis, plan.via) : undefined
       if (mismatch) throw new ApiError(0, `${mismatch} The result was discarded.`)
@@ -567,13 +579,24 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
     const options = await this.options()
     if (!options) return undefined
     const project = await this.projectLine()
-    const plan = analysisPlan(task.text, options, { chat: this.chatModel(options), sessionId: extra.sessionId, previousId: extra.previousId, context: project })
+    let plan = analysisPlan(task.text, options, { chat: this.chatModel(options), sessionId: extra.sessionId, previousId: extra.previousId, context: project })
     if ('error' in plan) return void vscode.window.showWarningMessage(`AdaptAI: ${plan.error}`)
     if (!(await this.confirmSend({ source: 'text', characters: task.text.length, thenCoach: extra.thenCoach }, plan.via))) return undefined
     if (this.dropped(target)) return undefined
     try {
       const signal = extra.signal ? AbortSignal.any([extra.signal, AbortSignal.timeout(this.timeoutMs)]) : AbortSignal.timeout(this.timeoutMs)
-      const analysis = await this.backend.api<Analysis>('/api/analyze', 'POST', plan.body, signal, plan.via?.provider)
+      let analysis: Analysis
+      try {
+        analysis = await this.backend.api<Analysis>('/api/analyze', 'POST', plan.body, signal, plan.via?.provider)
+      } catch (error) {
+        const other = await this.anotherModel(error, plan, options)
+        if (!other) throw error
+        if (this.dropped(target)) return undefined
+        plan = other
+        // A new time limit: the first one kept running while the user chose.
+        const again = AbortSignal.timeout(this.timeoutMs)
+        analysis = await this.backend.api<Analysis>('/api/analyze', 'POST', plan.body, extra.signal ? AbortSignal.any([extra.signal, again]) : again, plan.via?.provider)
+      }
       const mismatch = plan.manual ? servedBy(analysis, plan.via) : undefined
       if (mismatch) throw new ApiError(0, `${mismatch} The result was discarded.`)
       const features = await this.backend.api<{ prompt_coach?: boolean }>('/api/features').catch(() => ({ prompt_coach: false }))
@@ -628,6 +651,18 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
     return true
   }
 
+  /** When the assessor hits a limit or fails, the user may pick one of their own models for the same request. */
+  private async anotherModel(error: unknown, plan: { body: Record<string, unknown>; manual: boolean }, options: LlmOptions) {
+    if (plan.manual || !(error instanceof ApiError)) return undefined
+    const choices = otherAssessors(options, error.detail)
+    if (!choices.length) return undefined
+    const picked = await vscode.window.showQuickPick(
+      choices.map(option => ({ label: option.model ?? option.provider, description: option.label, detail: `Your key: the text of this request goes to ${option.provider}.`, option })),
+      { title: `The project's model could not analyse: ${error.friendly}`, placeHolder: 'Choose one of your models for this analysis, or press Escape to stop', ignoreFocusOut: true },
+    )
+    return picked ? planWith(plan.body, picked.option) : undefined
+  }
+
   /** A failed attempt is never presented as an answer: it is an error with the reason and a way to retry. */
   private failed(task: string, error: unknown, via: LlmOption | undefined, quiet = false): undefined {
     const message = explain(error, via?.provider)
@@ -655,10 +690,10 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
       await vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.Beside, preview: false, preserveFocus: true })
     }
     if (!offer) return
-    const buttons = ['Copy summary', 'Task solved?', ...(result.coachAvailable ? ['Improve with the Coach'] : [])]
+    const buttons = ['Copy summary', 'Did this solve your task?', ...(result.coachAvailable ? ['Improve with the Coach'] : [])]
     const choice = await vscode.window.showInformationMessage(`AdaptAI: ${summaryLine(result.analysis)} · assessed by ${assessedBy(result.analysis)} · through ${new URL(this.backend.url).host}${result.project ? ` · ${result.project}` : ''}`, ...buttons)
     if (choice === 'Copy summary') await vscode.commands.executeCommand('adaptai.copySummary', id)
-    else if (choice === 'Task solved?') await vscode.commands.executeCommand('adaptai.taskOutcome', id)
+    else if (choice === 'Did this solve your task?') await vscode.commands.executeCommand('adaptai.taskOutcome', id)
     else if (choice === 'Improve with the Coach') await vscode.commands.executeCommand('adaptai.coachResult', id)
   }
 
@@ -688,18 +723,18 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
     void vscode.window.showInformationMessage('AdaptAI: summary copied.')
   }
 
-  /** "Task solved?" (ADR-014 D9, D10): asked once per task, three answers, a reason only when it was not solved. Since the revision of 24 Nov 2026 the answer can be changed later in My progress on the web. */
+  /** "Did this solve your task?" (ADR-014 D9, D10): asked once per task, three answers, a reason only when it was not solved. Since the revision of 24 Nov 2026 the answer can be changed later in My progress on the web. */
   async taskOutcome(id?: string): Promise<void> {
     const result = this.find(id)
     if (!result) return
     const picked = await vscode.window.showQuickPick(
       [
-        { label: '$(check) Solved', outcome: 'resolved' as OutcomeValue },
-        { label: '$(sync) Solved after refining', outcome: 'resolved_with_refinement' as OutcomeValue },
-        { label: '$(x) Not solved', outcome: 'not_resolved' as OutcomeValue },
+        { label: '$(check) Yes', outcome: 'resolved' as OutcomeValue },
+        { label: '$(sync) Yes, after refining', outcome: 'resolved_with_refinement' as OutcomeValue },
+        { label: '$(x) No', outcome: 'not_resolved' as OutcomeValue },
         { label: '$(circle-slash) Skip', outcome: 'skipped' as OutcomeValue },
       ],
-      { title: 'AdaptAI: did the recommended model solve the task?', ignoreFocusOut: true },
+      { title: 'AdaptAI: did this solve your task?', ignoreFocusOut: true },
     )
     if (!picked) return
     let reason: OutcomeReason | undefined
@@ -813,9 +848,11 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
       const what = result.sent ?? { source: 'selection' as const }
       if (!consented && !(await this.confirmSend({ ...what, characters: result.task.length, toCoach: true }, model))) return changed()
       if (this.dropped(target)) return none(), changed()
-      const coach = await this.cancellable('AdaptAI: asking the Prompt Coach', signal =>
-        this.backend.api<Coach>('/api/prompt-coach', 'POST', { analysis_id: result.analysis.id, task: result.task, mode, allow_external: external }, signal, result.analysis.provider),
+      const body = { analysis_id: result.analysis.id, task: result.task, mode, allow_external: external }
+      let coach = await this.cancellable('AdaptAI: asking the Prompt Coach', signal =>
+        this.backend.api<Coach>('/api/prompt-coach', 'POST', body, signal, result.analysis.provider),
       )
+      if (coach.fallback && coach.fallback_reason) coach = await this.coachElsewhere(coach, body, model, target)
       if (this.dropped(target)) return none(), changed()
       result.under = { target, erasures }
       // Deleted while the Coach was answering: nothing of the answer is kept (FIX-09).
@@ -833,6 +870,32 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
       return changed()
     }
     return changed(true)
+  }
+
+  /**
+   * The model of the analysis could not answer the Coach (limit, outage): the user may pick one of
+   * their own for this request only. Escape, or a second failure, keeps the general suggestions.
+   */
+  private async coachElsewhere(general: Coach, body: Record<string, unknown>, failed: LlmOption, target: string): Promise<Coach> {
+    const reason = general.fallback_reason ?? ''
+    const options = await this.options()
+    if (!options || this.dropped(target)) return general
+    const choices = otherModels(options, reason, failed)
+    if (!choices.length) return general
+    const picked = await vscode.window.showQuickPick(
+      choices.map(option => ({ label: option.model ?? option.provider, description: option.label, detail: `Your key: the text of this request goes to ${option.provider}.`, option })),
+      { title: `The Prompt Coach could not use ${failed.model ?? failed.label}: ${describeFailure(502, reason, failed.provider)}`, placeHolder: 'Choose one of your models, or press Escape to keep the general suggestions', ignoreFocusOut: true },
+    )
+    if (!picked || this.dropped(target)) return general
+    const { option } = picked
+    try {
+      return await this.cancellable('AdaptAI: asking the Prompt Coach', signal =>
+        this.backend.api<Coach>('/api/prompt-coach', 'POST', { ...body, allow_external: option.external, configuration_id: option.id, model: option.provider === 'openrouter' ? option.model : undefined }, signal, option.provider),
+      )
+    } catch (error) {
+      void vscode.window.showWarningMessage(`AdaptAI: ${explain(error, option.provider)}`)
+      return general
+    }
   }
 
   /** Opens original and improved side by side, and returns the address of the improved side. */
@@ -883,7 +946,7 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
     if (!(await this.signedIn())) return
     const options = await this.options()
     if (!options) return
-    const usable = options.options.filter(item => item.provider !== 'openrouter' && item.provider !== 'demo')
+    const usable = options.options.filter(item => canAssess(item.provider) && item.provider !== 'demo')
     if (usable.length === 0) return void vscode.window.showWarningMessage('AdaptAI: this backend lists no Groq, LM Studio or personal model to test.')
     const items = usable.map(item => ({
       label: options.assessment?.id === item.id ? `$(beaker) Assessor · ${item.label}` : item.label,

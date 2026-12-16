@@ -163,6 +163,27 @@ export function analysisPlan(
   }
 }
 
+/** Failures after which another model may still answer (backend provider_error_code). */
+const PASSING = ['provider_rate_limit', 'provider_insufficient_credits', 'provider_timeout', 'provider_unavailable', 'provider_model_unavailable']
+
+/** Cheap OpenRouter models with structured output (openrouter.ai, 16/12/2026). */
+const CHEAP_MODELS = ['openai/gpt-oss-20b', 'mistralai/mistral-nemo', 'google/gemini-2.5-flash-lite']
+
+/**
+ * The user's own models that could answer when `failed` could not. OpenRouter is offered with its
+ * configured model and cheap ones. Nothing is chosen for the user.
+ */
+export function otherModels(options: LlmOptions, reason: string, failed: Pick<LlmOption, 'id' | 'model'>): LlmOption[] {
+  if (!PASSING.includes(reason)) return []
+  return options.options
+    .filter(item => item.source !== 'server' && item.provider !== 'demo' && item.provider !== 'iaedu')
+    .flatMap(item => {
+      if (item.provider !== 'openrouter') return item.model ? [item] : []
+      return [...new Set([...(item.model ? [item.model] : []), ...CHEAP_MODELS])].map(model => ({ ...item, model }))
+    })
+    .filter(item => !(item.id === failed.id && item.model === failed.model))
+}
+
 /** The providers whose model runs on the backend machine, or that call no model (backend/app/llm_config.py). */
 const LOCAL_PROVIDERS = ['demo', 'ollama', 'lmstudio']
 

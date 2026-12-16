@@ -15,8 +15,7 @@ import { SERVER_TIMEOUT_MS,
   secretsIn,
   servedBy,
   taskFrom,
-  type Connection,
-} from './core'
+  type Connection, otherModels } from './core'
 import { assessedBy, renderAnalysis, summaryLine, textSummary, qualityView, type Disputes } from './format'
 import { hintsOn, missingParts } from './hints'
 import { PROVIDERS } from './models'
@@ -813,9 +812,11 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
       const what = result.sent ?? { source: 'selection' as const }
       if (!consented && !(await this.confirmSend({ ...what, characters: result.task.length, toCoach: true }, model))) return changed()
       if (this.dropped(target)) return none(), changed()
-      const coach = await this.cancellable('AdaptAI: asking the Prompt Coach', signal =>
-        this.backend.api<Coach>('/api/prompt-coach', 'POST', { analysis_id: result.analysis.id, task: result.task, mode, allow_external: external }, signal, result.analysis.provider),
+      const body = { analysis_id: result.analysis.id, task: result.task, mode, allow_external: external }
+      let coach = await this.cancellable('AdaptAI: asking the Prompt Coach', signal =>
+        this.backend.api<Coach>('/api/prompt-coach', 'POST', body, signal, result.analysis.provider),
       )
+      if (coach.fallback && coach.fallback_reason) coach = await this.coachElsewhere(coach, body, model, target)
       if (this.dropped(target)) return none(), changed()
       result.under = { target, erasures }
       // Deleted while the Coach was answering: nothing of the answer is kept (FIX-09).
@@ -833,6 +834,32 @@ export class Analyser implements vscode.TextDocumentContentProvider, vscode.Code
       return changed()
     }
     return changed(true)
+  }
+
+  /**
+   * The model of the analysis could not answer the Coach (limit, outage): the user may pick one of
+   * their own for this request only. Escape, or a second failure, keeps the general suggestions.
+   */
+  private async coachElsewhere(general: Coach, body: Record<string, unknown>, failed: LlmOption, target: string): Promise<Coach> {
+    const reason = general.fallback_reason ?? ''
+    const options = await this.options()
+    if (!options || this.dropped(target)) return general
+    const choices = otherModels(options, reason, failed)
+    if (!choices.length) return general
+    const picked = await vscode.window.showQuickPick(
+      choices.map(option => ({ label: option.model ?? option.provider, description: option.label, detail: `Your key: the text of this request goes to ${option.provider}.`, option })),
+      { title: `The Prompt Coach could not use ${failed.model ?? failed.label}: ${describeFailure(502, reason, failed.provider)}`, placeHolder: 'Choose one of your models, or press Escape to keep the general suggestions', ignoreFocusOut: true },
+    )
+    if (!picked || this.dropped(target)) return general
+    const { option } = picked
+    try {
+      return await this.cancellable('AdaptAI: asking the Prompt Coach', signal =>
+        this.backend.api<Coach>('/api/prompt-coach', 'POST', { ...body, allow_external: option.external, configuration_id: option.id, model: option.provider === 'openrouter' ? option.model : undefined }, signal, option.provider),
+      )
+    } catch (error) {
+      void vscode.window.showWarningMessage(`AdaptAI: ${explain(error, option.provider)}`)
+      return general
+    }
   }
 
   /** Opens original and improved side by side, and returns the address of the improved side. */

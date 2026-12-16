@@ -1135,3 +1135,59 @@ test('fix_04 a notice acts on the proposal it announced, also after a later requ
     await server.close()
   }
 })
+
+// ---- the Coach when its model cannot answer -----------------------------------------------------
+
+const OWN = { id: 'own-1', provider: 'openrouter', label: 'My OpenRouter', model: '', external: true, source: 'user' }
+const GENERAL = { status: 'ok', fallback: true, dropped: 0, open_questions: [], rewrite: null, suggestions: [{ dimension: 'context', kind: 'question', title: 'General', rationale: 'r', quote: null, replacement: null }] }
+const BETTER = { ...GENERAL, fallback: false, rewrite: REWRITE }
+
+async function limitedCoach({ pick, reason = 'provider_rate_limit', second = BETTER, status = 200 }) {
+  reset()
+  const sent = []
+  const offered = []
+  const { server, analyser } = await backendStub({
+    options: { ...OPTIONS, options: [...OPTIONS.options, OWN] },
+    coach: (body, send) => (sent.push(body), body.configuration_id ? send(second, status) : send({ ...GENERAL, fallback_reason: reason })),
+  })
+  const original = vscode.window.showQuickPick
+  vscode.window.showQuickPick = async items => (offered.push(items.map(item => item.label)), pick(items))
+  try {
+    const result = await analyser.fromEditor({ wholeFile: true })
+    await analyser.coach(result, 'rewrite', true)
+    return { sent, offered, coach: result.coach }
+  } finally {
+    vscode.window.showQuickPick = original
+    await server.close()
+  }
+}
+
+test('a rate limited Coach offers the other models and asks only the Coach again', async () => {
+  const { sent, offered, coach } = await limitedCoach({ pick: items => items[0] })
+  assert.deepEqual(offered, [['openai/gpt-oss-20b', 'mistralai/mistral-nemo', 'google/gemini-2.5-flash-lite']])
+  assert.equal(sent.length, 2)
+  assert.equal(sent[1].configuration_id, 'own-1')
+  assert.equal(sent[1].model, 'openai/gpt-oss-20b')
+  assert.equal(sent[1].allow_external, true)
+  assert.equal(coach.fallback, false)
+})
+
+test('Escape keeps the general suggestions and sends nothing more', async () => {
+  const { sent, coach } = await limitedCoach({ pick: () => undefined })
+  assert.equal(sent.length, 1)
+  assert.equal(coach.fallback, true)
+})
+
+test('a second model that fails too is not offered again', async () => {
+  const { sent, offered, coach } = await limitedCoach({ pick: items => items[0], second: { detail: 'provider_not_configured' }, status: 409 })
+  assert.equal(sent.length, 2)
+  assert.equal(offered.length, 1)
+  assert.equal(coach.fallback, true)
+})
+
+test('an invalid answer does not offer another model', async () => {
+  const { sent, offered } = await limitedCoach({ pick: items => items[0], reason: 'invalid_provider_output' })
+  assert.equal(offered.length, 0)
+  assert.equal(sent.length, 1)
+})
+

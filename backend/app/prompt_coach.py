@@ -39,7 +39,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.accounts import AuthenticatedUser, surface_of
 from app.llm_config import ModelConfigurations
 from app.prompt_builder import SCORED_DIMENSIONS, Rubric, active_rubric
-from app.providers import Settings, structured_call
+from app.providers import Settings, provider_error_code, structured_call
 from app.storage import Storage
 
 CoachDimension = Literal["reasoning", "context", "ambiguity", "domain", "risk", "tools", "modality"]
@@ -56,6 +56,10 @@ class PromptCoachRequest(BaseModel):
     task: str = Field(min_length=1, max_length=8000)
     mode: Mode
     allow_external: bool = False
+    # Another model for this one request, when the model of the analysis could not answer
+    # (limit, outage). Only a configuration this user can already use.
+    configuration_id: str | None = Field(default=None, min_length=1, max_length=200)
+    model: str | None = Field(default=None, min_length=1, max_length=200)
 
     @field_validator("task")
     @classmethod
@@ -98,6 +102,8 @@ class CoachResponse(BaseModel):
     fallback: bool
     dropped: int
     event_id: str | None = None
+    # Why the model could not answer (an error code, never provider detail).
+    fallback_reason: str | None = None
 
 
 class CoachModel:
@@ -460,6 +466,14 @@ def build_coach_graph(
         if not row:
             raise HTTPException(404, "analysis_not_found")
         result = json.loads(row["result_json"])
+        context = {
+            "profile": result.get("profile") or {},
+            "capabilities": (result.get("needs") or {}).get("capabilities") or [],
+        }
+        if request.configuration_id:
+            return {**context, **another_model(state["user_id"], request)}
+        if request.model:
+            raise HTTPException(422, "model_override_not_supported")
         stored_provider = result.get("provider")
         configuration_id = result.get("configuration_id") or f"server:{stored_provider}"
         try:
@@ -489,13 +503,33 @@ def build_coach_graph(
         if provider in external_providers and not request.allow_external:
             raise HTTPException(403, "external_processing_requires_consent")
         return {
-            "profile": result.get("profile") or {},
+            **context,
             "provider": provider,
             "settings": settings,
             "model": model,
             "use_model": provider != "demo" and bool(model),
-            "capabilities": (result.get("needs") or {}).get("capabilities") or [],
         }
+
+    def another_model(user_id: str, request: PromptCoachRequest) -> dict:
+        provider, settings, model, resolved_id = configurations.resolve(
+            user_id,
+            SimpleNamespace(configuration_id=request.configuration_id, provider="auto"),
+            enabled,
+        )
+        if provider == "iaedu":
+            raise HTTPException(422, "model_not_compatible")
+        if request.model:
+            if provider != "openrouter":
+                raise HTTPException(422, "model_override_not_supported")
+            settings = settings.model_copy(update={"openrouter_model": request.model})
+            model = request.model
+        if provider == "demo" or not model:
+            raise HTTPException(409, "provider_not_configured")
+        if resolved_id.startswith("server:") and not enabled.get(provider):
+            raise HTTPException(409, "provider_not_configured")
+        if provider in external_providers and not request.allow_external:
+            raise HTTPException(403, "external_processing_requires_consent")
+        return {"provider": provider, "settings": settings, "model": model, "use_model": True}
 
     def select(state: CoachState):
         rubric = active_rubric()
@@ -529,9 +563,12 @@ def build_coach_graph(
                 build_human_message(request.task, targets, request.mode),
             )
             output = CoachLLMOutput.model_validate(parsed).model_dump()
-        except Exception:
-            # ProviderFailure, timeouts and invalid output alike; no detail is kept or logged.
-            return {"response": fallback_response(targets, code)}
+        except Exception as exc:
+            # ProviderFailure, timeouts and invalid output alike; only the code is told, and no
+            # detail is kept or logged.
+            response = fallback_response(targets, code)
+            response.fallback_reason = provider_error_code(exc)
+            return {"response": response}
         return {"output": output}
 
     def ground_node(state: CoachState):

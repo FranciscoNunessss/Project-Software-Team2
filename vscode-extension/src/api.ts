@@ -107,7 +107,7 @@ export type Analysis = {
 }
 
 export type Suggestion = { dimension: string; kind: 'question' | 'tip' | 'edit'; title: string; rationale: string; quote: string | null; replacement: string | null }
-export type Coach = { status: 'ok' | 'nothing_to_improve'; suggestions: Suggestion[]; rewrite: string | null; open_questions: string[]; fallback: boolean; dropped: number }
+export type Coach = { status: 'ok' | 'nothing_to_improve'; suggestions: Suggestion[]; rewrite: string | null; open_questions: string[]; fallback: boolean; dropped: number; fallback_reason?: string | null }
 export type CoachMode = 'tips' | 'edits' | 'rewrite'
 
 export type OutcomeValue = 'resolved' | 'resolved_with_refinement' | 'not_resolved' | 'skipped'

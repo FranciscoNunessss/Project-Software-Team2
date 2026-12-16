@@ -168,6 +168,7 @@ def test_ok_response_stays_in_contract():
         "fallback": False,
         "dropped": 0,
         "event_id": None,
+        "fallback_reason": None,
     }
     assert response.headers["cache-control"] == "no-store"
     call = FakeCoach.calls[0]
@@ -327,6 +328,7 @@ def test_embedded_instructions_and_off_target_echo_stay_in_contract():
         "fallback",
         "dropped",
         "event_id",
+        "fallback_reason",
     }
     assert [item["dimension"] for item in body["suggestions"]] == ["reasoning"]
     assert body["dropped"] == 1
@@ -743,3 +745,66 @@ def test_openrouter_model_picked_for_the_analysis_is_used_again(saved_model):
     assert response.status_code == 200
     assert response.json()["fallback"] is False
     assert used == [("openrouter", "acme/picked-model", "acme/picked-model")]
+
+
+def personal_model(client, payload=PERSONAL):
+    created = client.post("/api/llm-configs", json=payload)
+    assert created.status_code == 201
+    return created.json()["id"]
+
+
+def coach_with(client, analysis_id, configuration_id, **extra):
+    return client.post(
+        "/api/prompt-coach",
+        json={
+            "analysis_id": analysis_id,
+            "task": TASK,
+            "mode": "tips",
+            "allow_external": True,
+            "configuration_id": configuration_id,
+            **extra,
+        },
+    )
+
+
+def test_a_rate_limit_says_why_and_another_model_answers():
+    _, client, analysis_id = build()
+    FakeCoach.result = ProviderFailure("provider_rate_limit")
+    limited = coach(client, analysis_id).json()
+    assert limited["fallback"] is True and limited["fallback_reason"] == "provider_rate_limit"
+    identifier = personal_model(client)
+    FakeCoach.result = output([suggestion()])
+    body = coach_with(client, analysis_id, identifier).json()
+    assert body["fallback"] is False and body["fallback_reason"] is None
+
+
+def test_the_other_model_failing_too_gives_the_fallback_and_why():
+    _, client, analysis_id = build()
+    identifier = personal_model(client)
+    FakeCoach.result = ProviderFailure("provider_timeout")
+    body = coach_with(client, analysis_id, identifier).json()
+    assert body["fallback"] is True and body["fallback_reason"] == "provider_timeout"
+
+
+def test_another_users_configuration_is_not_used():
+    app, client, analysis_id = build()
+    identifier = personal_model(register(app))
+    response = coach_with(client, analysis_id, identifier)
+    assert response.status_code == 404
+    assert FakeCoach.calls == []
+
+
+def test_another_external_model_needs_consent():
+    _, client, analysis_id = build()
+    identifier = personal_model(client)
+    response = coach_with(client, analysis_id, identifier, allow_external=False)
+    assert response.status_code == 403
+    assert FakeCoach.calls == []
+
+
+def test_a_model_override_is_only_for_openrouter():
+    _, client, analysis_id = build()
+    identifier = personal_model(client)
+    response = coach_with(client, analysis_id, identifier, model="acme/other")
+    assert response.status_code == 422
+    assert response.json() == {"detail": "model_override_not_supported"}

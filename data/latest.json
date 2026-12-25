@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-24T14:01:37.695Z",
-  "date": "2026-12-24",
+  "generatedAt": "2026-12-25T13:59:23.027Z",
+  "date": "2026-12-25",
   "repo": "FranciscoNunessss/Project-Software-Team2",
   "branch": "develop",
   "semester": {
@@ -253,7 +253,7 @@
       "expected": 100,
       "status": "behind",
       "note": "Over-provisioning: 5/5 passing; Under-provisioning: 3/3 passing; Inflated prompting: no tests; controls: 20/20 passing",
-      "updated": "2026-12-24",
+      "updated": "2026-12-25",
       "source": "auto",
       "evidence": [
         {
@@ -308,7 +308,7 @@
       "expected": 100,
       "status": "done",
       "note": "Over-provisioning profile: 1/1 passing; Under-provisioning profile: 1/1 passing; controls: 1/1 passing",
-      "updated": "2026-12-24",
+      "updated": "2026-12-25",
       "source": "auto",
       "evidence": [
         {
@@ -400,7 +400,7 @@
       "expected": 100,
       "status": "on-track",
       "note": "91 of 95 pull requests merged since week 7 disclose AI use (AI co-author trailer, or the description names the tool or says none was used).",
-      "updated": "2026-12-24",
+      "updated": "2026-12-25",
       "source": "auto",
       "evidence": [
         {
@@ -454,7 +454,7 @@
       "expected": 100,
       "status": "behind",
       "note": "1 of 3 process changes closed within 14 days. Source: ClickUp.",
-      "updated": "2026-12-24",
+      "updated": "2026-12-25",
       "source": "auto",
       "evidence": [
         {
@@ -502,7 +502,7 @@
       "expected": 100,
       "status": "behind",
       "note": "33 of 67 AI-assisted pull requests merged since week 11 have at least one written finding by someone other than the author (50 findings in all; bots and \"LGTM\" do not count).",
-      "updated": "2026-12-24",
+      "updated": "2026-12-25",
       "source": "auto",
       "evidence": [
         {
